@@ -16,12 +16,13 @@ function rest(x, len) {
     return q + (len === 18 ? `<circle cx="${x + 14}" cy="38" r="2.6"/>` : '');
   }
   const hook = (dy) => `<circle cx="${x - 5}" cy="${30 + dy}" r="3.6"/><path d="M${x - 5} ${33 + dy} q6 4 13 -5" fill="none" stroke="currentColor" stroke-width="2.4"/>`;
-  return `<path d="M${x + 8} 27 L${x - 1} 60" stroke="currentColor" stroke-width="2.6"/>` + hook(0) + (len < 6 ? hook(10) : '');
+  return `<path d="M${x + 8} 27 L${x - 1} 60" stroke="currentColor" stroke-width="2.6"/>` + hook(0) + (len < 6 ? hook(10) : '') + (len < 3 ? hook(-10) : '');
 }
 
 export function svg(id) {
   const cell = CELLS[id];
-  const width = (cell.len / 12) * 100;
+  // Crowded figures get extra room so the note heads do not collide.
+  const width = Math.max((cell.len / 12) * 100, slots(id).length * 18);
   const notes = [];
   let at = 0;
   for (const p of cell.parts) {
@@ -46,13 +47,14 @@ export function svg(id) {
   }
   // Join neighbouring short notes with beams; a note on its own gets flags.
   const short = (n) => n && !n.rest && n.len < 12;
-  const two = (n) => short(n) && n.len === 3;
+  const two = (n) => short(n) && n.len <= 3;
+  const three = (n) => short(n) && n.len < 3;
   for (let i = 0; i < notes.length; i++) {
     if (!short(notes[i])) continue;
     let j = i;
     // Tied figures are beamed beat by beat.
     while (short(notes[j + 1]) && !(cell.ties.length && notes[j + 1].at % 12 === 0)) j++;
-    if (i === j) out += flag(notes[i].x - 2, notes[i].len === 3 ? 2 : 1);
+    if (i === j) out += flag(notes[i].x - 2, notes[i].len < 3 ? 3 : notes[i].len === 3 ? 2 : 1);
     else {
       out += beam(notes[i].x - 2, notes[j].x - 2, 14);
       for (let k = i; k <= j; k++) {
@@ -63,6 +65,12 @@ export function svg(id) {
           out += k === i ? beam(x, x + 9, 22.5) : beam(x - 9, x, 22.5);
         }
       }
+    }
+    if (i !== j) for (let k = i; k <= j; k++) {
+      if (!three(notes[k])) continue;
+      const x = notes[k].x - 2;
+      if (three(notes[k + 1]) && k < j) out += beam(x, notes[k + 1].x - 2, 31);
+      else if (!three(notes[k - 1]) || k === i) out += k === i ? beam(x, x + 8, 31) : beam(x - 8, x, 31);
     }
     i = j;
   }

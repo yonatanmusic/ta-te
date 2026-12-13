@@ -20,9 +20,10 @@ If you prefer a terminal (with Node.js installed): `npm install`, then `npm run 
 Team games use Cloudflare Durable Objects, which work on the free plan within its daily limits.
 Dragging the folder into a static-only upload will not run team games.
 
-## Battles (שלבים א׳–ז׳)
-Say the rhythm to fire. All seven levels are open, so you can assign any of them.
-Rhythms, speed and difficulty per level are in `public/js/battle-rules.js`; wording is in `public/js/i18n.js`.
+## Star map and battles
+The home page is a map of 18 planets, unlocked one by one. "Teacher: open every planet" at the bottom of the map
+unlocks them all on that device. Rhythms, time signatures and speed per level are in `public/js/battle-rules.js`;
+tea names are in `public/js/galaxy.js`.
 
 ## Running a team game
 1. On the computer connected to your speakers: Host a game.

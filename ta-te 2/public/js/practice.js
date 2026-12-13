@@ -3,7 +3,7 @@ import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS
 import { play, openMic, tapSound, audio } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { fits, full } from './slots.js';
-import { h, button, strip, choices, cellBlock, cellName, newFigures } from './ui.js';
+import { h, button, strip, choices, cellBlock, cellName, meterSelect } from './ui.js';
 
 const settings = {
   level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
@@ -34,7 +34,7 @@ export function practice(root, mode) {
 
   const toolbar = () => h('div', { class: 'toolbar' },
     choices(t('level'), LEVELS.map((n) => [n, String(n)]), settings.level, (v) => set('level', v)),
-    choices(t('meter'), Object.keys(METERS).map((m) => [m, m]), settings.meter, (v) => set('meter', v)),
+    meterSelect(settings.meter, (v) => set('meter', v)),
     choices(t('bars'), BARS.map((n) => [n, String(n)]), settings.bars, (v) => set('bars', v)),
     choices(t('speed'), [[55, t('slow')], [70, t('medium')], [90, t('fast')]], settings.bpm, (v) => set('bpm', v)));
 
@@ -50,7 +50,9 @@ export function practice(root, mode) {
   }
 
   function draw() {
-    root.replaceChildren(h('h1', {}, t(`${mode}It`)), toolbar(), ({ say: speak, tap: speak, match, build }[mode])());
+    root.replaceChildren(h('h1', {}, t('train')),
+      h('nav', { class: 'tabs' }, ['say', 'match', 'build', 'tap'].map((m) => h('a', { href: `#${m}`, 'aria-current': m === mode ? 'page' : null }, t(`${m}It`)))),
+      h('p', { class: 'note' }, t(`${mode}Hint`)), toolbar(), ({ say: speak, tap: speak, match, build }[mode])());
   }
 
   // Say it and Tap it share a screen: read, perform in time, see the result.

@@ -33,7 +33,7 @@ export function play(pattern, { meter = '4/4', bpm = 70, sound = true, onCount, 
   const tickTime = 60 / bpm / (pool === 'compound' ? 18 : 12);
   const bar = barTicks(meter);
   const starts = groups.map((_, i) => groups.slice(0, i).reduce((a, b) => a + b, 0));
-  const countBars = groups.length < 3 ? 2 : 1;
+  const countBars = groups.length < 3 ? 2 : 1; // at least three clicks
   const counts = Array.from({ length: countBars }, (_, b) => starts.map((s) => b * bar + s)).flat();
   const first = c.currentTime + 0.15;
   const start = first + countBars * bar * tickTime;

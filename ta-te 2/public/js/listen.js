@@ -41,7 +41,7 @@ export function score(expected, heard, lag = null) {
   }
   const hits = best.results.reduce((n, r) =>
     n + (r.status === 'good' ? 1 : r.status === 'missed' ? 0 : 0.6), 0);
-  const ratio = expected.length ? Math.max(0, hits - best.extra * 0.4) / expected.length : 0;
+  const ratio = expected.length ? Math.max(0, hits - best.extra * 1.5) / expected.length : 0;
   const stars = ratio >= 0.85 ? 3 : ratio >= 0.6 ? 2 : ratio >= 0.35 ? 1 : 0;
   return { results: best.results, extra: best.extra, stars };
 }

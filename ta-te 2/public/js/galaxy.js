@@ -1,0 +1,79 @@
+// The home page: a star map of the planets the coffee bosses are guarding.
+import { t, lang, store } from './i18n.js';
+import { h } from './ui.js';
+import { STAGES } from './battle-rules.js';
+import { BOSSES, SHIP } from './battle-art.js';
+import { logo } from './logo.js';
+
+const TEAS = [
+  ['צ׳אי רחוב', 'Street chai'], ['נענע ירחית', 'Moon mint'], ['ג׳ינג׳ר שביטים', 'Comet ginger'], ['מאצ׳ה סייבר', 'Cyber matcha'],
+  ['ארל גריי אסטרואידים', 'Asteroid Earl Grey'], ['יסמין הדממה', 'Silent jasmine'], ['אולונג זוהר', 'Glowing oolong'], ['לואיזה של הגלים', 'Tidal verbena'],
+  ['היביסקוס ערפילית', 'Nebula hibiscus'], ['עלי כסף', 'Silver needle'], ['לפסנג עשן כוכבים', 'Stardust lapsang'], ['רויבוס מאדים', 'Martian rooibos'],
+  ['דארג׳ילינג טבעות', 'Ring Darjeeling'], ['גנמאייצ׳ה מטאורים', 'Meteor genmaicha'], ['תה לבן של קוואזר', 'Quasar white'], ['סנצ׳ה על־חלל', 'Hyperspace sencha'],
+  ['תה פרפר חור שחור', 'Black-hole butterfly pea'], ['פו־אר הריק', 'Void pu-erh'],
+];
+export const teaName = (n) => TEAS[n - 1][lang === 'he' ? 0 : 1];
+
+const HEBREW = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳', 'ט׳', 'י׳', 'י״א', 'י״ב', 'י״ג', 'י״ד', 'ט״ו', 'ט״ז', 'י״ז', 'י״ח'];
+export const stageName = (n) => `${t('level')} ${lang === 'he' ? HEBREW[n - 1] : n}`;
+
+export const stars = (n) => Number(store.get(`won${n}`) || 0);
+export const owned = (n) => stars(n) > 0;
+export const unlocked = (n) => n === 1 || owned(n - 1) || owned(n) || store.get('openAll') === '1';
+export const bossLook = (n) => ({ art: BOSSES[(n - 1) % BOSSES.length], hue: Math.floor((n - 1) / BOSSES.length) * 115 });
+
+const PLANETS = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff', '#ff6b57', '#c58bff', '#4fd1ff', '#ffd84d'];
+const XS = [24, 68, 44, 76, 32, 60]; // where each planet sits across the map, in percent
+const STEP = 150;
+
+const art = (markup, cls, style) => { const d = h('div', { class: cls, style }); d.innerHTML = markup; return d; };
+
+export function galaxy(root) {
+  const count = STAGES.length;
+  const have = STAGES.filter((_, i) => owned(i + 1)).length;
+  const next = STAGES.findIndex((_, i) => !owned(i + 1)) + 1 || count;
+  const at = (n) => [XS[(n - 1) % XS.length], (n - 1) * STEP + 70];
+  const lines = STAGES.slice(1).map((_, i) => {
+    const [x1, y1] = at(i + 1), [x2, y2] = at(i + 2);
+    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" class="${owned(i + 1) && owned(i + 2) ? 'mine' : ''}"/>`;
+  }).join('');
+
+  const planets = STAGES.map((s, i) => {
+    const n = i + 1;
+    const [x, y] = at(n);
+    const open = unlocked(n);
+    const { art: boss, hue } = bossLook(n);
+    const inside = [
+      h('span', { class: `planet${i % 3 === 1 ? ' ringed' : ''}`, style: `--c:${PLANETS[i % PLANETS.length]}` }),
+      owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
+        : art(boss, 'guard', `filter:hue-rotate(${hue}deg)`),
+      h('span', { class: 'label' }, h('strong', {}, stageName(n)), h('span', { dir: 'ltr' }, s.meters.join('  ')),
+        owned(n) ? h('em', {}, teaName(n)) : null),
+      n === next && open ? art(SHIP, 'here') : null,
+    ];
+    const cls = `node${owned(n) ? ' mine' : ''}${open ? '' : ' locked'}${n === next ? ' next' : ''}`;
+    const style = `left:${x}%; top:${y}px`;
+    return open ? h('a', { class: cls, style, href: `#battle/${n}` }, inside)
+      : h('div', { class: cls, style, 'aria-label': `${stageName(n)}, ${t('locked')}` }, inside);
+  });
+
+  const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 20}px` });
+  map.innerHTML = `<svg class="routes" width="100%" height="100%">${lines}</svg>`;
+  map.append(...planets);
+  const openAll = store.get('openAll') === '1';
+  const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
+  const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
+  root.replaceChildren(
+    h('section', { class: 'empire' }, logo(),
+      h('div', {}, h('h1', {}, t('empire')), h('p', {}, t('territory', { a: have, b: count })),
+        h('div', { class: 'territory', dir: 'ltr' }, STAGES.map((_, i) => h('i', { class: owned(i + 1) ? 'mine' : '' }))))),
+    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn quiet', href: '#chart' }, t('chart'))),
+    map,
+    h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))));
+  // Team games need the game server. A static-only upload has none, so hide them there.
+  fetch('/api/rooms/0000').then((res) => {
+    if (res.headers.get('content-type')?.includes('json')) { party.hidden = false; join.hidden = false; }
+  }).catch(() => {});
+  // Bring the next planet to fight into view once the player has moved on.
+  if (next > 2) requestAnimationFrame(() => map.querySelector('.next')?.scrollIntoView({ block: 'center' }));
+}

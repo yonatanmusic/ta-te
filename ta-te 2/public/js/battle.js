@@ -5,25 +5,17 @@ import { lang } from './i18n.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { STAGES, full, newFight, loadRhythm, fire, outcome, starsFor } from './battle-rules.js';
-import { SHIP, BOSSES, sky } from './battle-art.js';
+import { SHIP, sky } from './battle-art.js';
+import { stageName, teaName, bossLook, unlocked } from './galaxy.js';
 
 const CAL_BPM = 70;
-export const stageName = (n) => `${t('level')} ${lang === 'he' ? ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳'][n - 1] : n}`;
-const starRow = (n) => h('div', { class: 'stars', dir: 'ltr', 'aria-label': `${n} / 3` }, [1, 2, 3].map((i) => h('span', { class: i <= n ? 'full' : '' })));
-
-// The level list.
-export function stages(root) {
-  root.replaceChildren(h('h1', {}, t('battleTitle')), h('p', {}, t('battleHint')),
-    h('div', { class: 'stage-list' }, STAGES.map((s, i) => h('a', { href: `#battle/${i + 1}`, class: `stage-card look-${i + 1}` },
-      art(BOSSES[i], 'thumb'),
-      h('div', {}, h('strong', {}, stageName(i + 1)), h('span', {}, t(`teach${i + 1}`)), starRow(Number(store.get(`stars${i + 1}`) || 0)))))));
-}
-
 const art = (markup, cls) => { const d = h('div', { class: cls }); d.innerHTML = markup; return d; };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const savedLag = () => (store.get('lag') === null ? null : Number(store.get('lag')));
+const starRow = (n) => h('div', { class: 'stars', dir: 'ltr', 'aria-label': `${n} / 3` }, [1, 2, 3].map((i) => h('span', { class: i <= n ? 'full' : '' })));
 
 export function battle(root, stage) {
+  if (!unlocked(stage)) { location.hash = '#'; return () => {}; }
   const config = STAGES[stage - 1];
   const max = full(stage);
   let fight = newFight(stage);
@@ -174,7 +166,9 @@ export function battle(root, stage) {
     const before = fight;
     const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1);
     fight = volley.fight;
-    status.textContent = t('hits', { a: volley.shots.filter((s) => s.status !== 'missed').length, b: volley.shots.length });
+    status.textContent = judged.extra
+      ? t('tooMany', { n: judged.extra })
+      : t('hits', { a: volley.shots.filter((s) => s.status !== 'missed').length, b: volley.shots.length });
     panel.querySelectorAll('.actions').forEach((a) => a.replaceChildren());
 
     const gap = 260;
@@ -209,18 +203,19 @@ export function battle(root, stage) {
   function finish(end) {
     halt();
     const stars = end === 'won' ? starsFor(fight) : 0;
-    if (stars > Number(store.get(`stars${stage}`) || 0)) store.set(`stars${stage}`, stars);
+    if (stars > Number(store.get(`won${stage}`) || 0)) store.set(`won${stage}`, stars);
     const loser = end === 'won' ? 'bot' : 'ship';
     [0, 180, 360].forEach((ms) => later(() => burst(loser, '#ffc62e'), ms));
     who[loser].classList.add('down');
     show(
       h('h2', { class: 'verdict' }, t(end === 'won' ? 'won' : 'lost')),
+      end === 'won' ? h('p', { class: 'reward' }, t('newTea', { tea: teaName(stage) })) : null,
       end === 'won' ? starRow(stars) : null,
       h('p', {}, t('accuracy', { n: Math.round((100 * fight.hit) / Math.max(1, fight.notes)), turns: fight.turns })),
       h('div', { class: 'actions' },
         end === 'won' && stage < STAGES.length ? h('a', { class: 'btn primary', href: `#battle/${stage + 1}` }, t('nextStage')) : null,
         button(t('playAgain'), () => { cleanup = battle(root, stage); }, end === 'won' ? '' : 'primary'),
-        h('a', { class: 'btn', href: '#battle' }, t('allStages'))));
+        h('a', { class: 'btn', href: '#' }, t('toMap'))));
   }
 
   // ---- The scene ----
@@ -231,7 +226,9 @@ export function battle(root, stage) {
   };
   const gauges = { shield: meter('shield'), hull: meter('hull'), ship: meter('ship'), heat: meter('heat') };
   const shipEl = art(SHIP, 'fighter ship');
-  const botEl = art(BOSSES[stage - 1], 'fighter bot');
+  const look = bossLook(stage);
+  const botEl = art(look.art, 'fighter bot');
+  botEl.firstChild.style.filter = `hue-rotate(${look.hue}deg)`;
   const bubble = h('div', { class: 'bubble' });
   botEl.append(bubble);
   function set(key, v) {
@@ -244,7 +241,7 @@ export function battle(root, stage) {
   const panelFor = (who, ...keys) => h('div', { class: `side ${who}`, dir: lang === 'he' ? 'rtl' : 'ltr' },
     h('strong', {}, t(who)), h('div', {}, keys.map((k) => gauges[k].el)));
   const skyEl = h('div');
-  skyEl.innerHTML = sky(stage);
+  skyEl.innerHTML = sky(((stage - 1) % 7) + 1);
   const scene = h('div', { class: 'scene', dir: 'ltr' }, skyEl.firstChild,
     panelFor('rival', 'shield', 'hull'), botEl, shipEl, panelFor('you', 'ship', 'heat'));
   const who = { ship: shipEl, bot: botEl, scene };
@@ -285,14 +282,15 @@ export function battle(root, stage) {
   }
 
   root.replaceChildren(
-    h('div', { class: 'battle-top' }, h('a', { href: '#battle', class: 'btn quiet' }, t('allStages')), h('h1', {}, stageName(stage))),
+    h('div', { class: 'battle-top' }, h('a', { href: '#', class: 'btn quiet' }, t('toMap')), h('h1', {}, stageName(stage))),
     scene, panel);
   Object.keys(gauges).forEach((k) => set(k, fight[k]));
   let cleanup = halt;
 
-  const fresh = config.fresh.split(' ');
-  const meterOf = (id) => (id.startsWith('c') ? '6/8' : '4/4');
+  const { fresh } = config;
+  const meterOf = (id) => (id.startsWith('c') ? '6/8' : id.startsWith('x') ? '17/16' : '4/4');
   show(
+    h('p', { class: 'meters' }, t('meter'), ' ', h('strong', { dir: 'ltr' }, config.meters.join('   '))),
     h('p', { class: 'story' }, t('newHere')),
     h('div', { class: 'figures', dir: 'ltr' }, fresh.map((id) => h('button', { type: 'button', class: 'brick', 'aria-label': cellName(id),
       onclick: () => { take?.stop(); take = play([id], { meter: meterOf(id), bpm: config.bpm }); } }, cellBlock(id)))),

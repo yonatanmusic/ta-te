@@ -38,7 +38,7 @@ export class Room extends DurableObject {
     if (await this.load()) return null;
     const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(Number(v)) || min));
     const teams = clamp(input.teams, 2, 4);
-    const level = clamp(input.level, 1, 7);
+    const level = clamp(input.level, 1, 8);
     const meter = METERS[input.meter] ? input.meter : '4/4';
     const bars = clamp(input.bars, 1, 2);
     const bpm = clamp(input.bpm, 40, 120);

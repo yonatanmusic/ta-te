@@ -1,7 +1,7 @@
 import { t, store } from './i18n.js';
-import { cellBlock, cellName, h, button, strip, choices, newFigures } from './ui.js';
+import { cellBlock, cellName, h, button, strip, choices, newFigures, meterSelect } from './ui.js';
 import { fits, full } from './slots.js';
-import { palette, METERS, LEVELS } from './rhythm.js';
+import { palette, LEVELS } from './rhythm.js';
 import { play, audio } from './audio.js';
 
 const session = {
@@ -24,7 +24,7 @@ export function hostSetup(root) {
         choices(t('teams'), [2, 3, 4].map((n) => [n, String(n)]), setup.teams, (v) => { setup.teams = v; draw(); }),
         choices(t('level'), LEVELS.map((n) => [n, String(n)]), setup.level, (v) => { setup.level = v; draw(); }),
         newFigures(setup.level, setup.meter),
-        choices(t('meter'), Object.keys(METERS).map((m) => [m, m]), setup.meter, (v) => { setup.meter = v; draw(); }),
+        meterSelect(setup.meter, (v) => { setup.meter = v; draw(); }),
         choices(t('bars'), [1, 2].map((n) => [n, String(n)]), setup.bars, (v) => { setup.bars = v; draw(); }),
         choices(t('speed'), [[55, t('slow')], [70, t('medium')], [90, t('fast')]], setup.bpm, (v) => { setup.bpm = v; draw(); }),
         choices(t('rounds'), [2, 3, 5].map((n) => [n, String(n)]), setup.rounds, (v) => { setup.rounds = v; draw(); }),

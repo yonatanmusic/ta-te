@@ -1,5 +1,5 @@
 import { t, lang } from './i18n.js';
-import { CELLS, WORDS, slots, split, barTicks, palette } from './rhythm.js';
+import { CELLS, WORDS, METERS, slots, split, barTicks, palette } from './rhythm.js';
 import { svg } from './notation.js';
 
 // Small DOM builder. Text is always inserted as text, never as HTML.
@@ -22,9 +22,9 @@ export function cellBlock(id, words = true) {
   const art = document.createElement('div');
   art.innerHTML = svg(id);
   const under = slots(id);
-  return h('div', { class: `cell c-${CELLS[id].color} len-${CELLS[id].len}`, style: `flex-grow:${CELLS[id].len}` },
+  return h('div', { class: `cell c-${CELLS[id].color} len-${CELLS[id].len} n-${under.length}${under.length > 5 ? ' dense' : ''}`, style: `flex-grow:${CELLS[id].len}` },
     art.firstChild,
-    h('div', { class: `syllables${under.length > 3 ? ' tight' : ''}`, lang },
+    h('div', { class: `syllables${under.length > 5 ? ' tiny' : under.length > 3 ? ' tight' : ''}`, lang },
       under.map((s) => h('span', { class: `${s.key === 'rest' ? 'silent' : ''}${words || s.key === 'rest' ? '' : ' hidden'}` }, WORDS[lang][s.key]))));
 }
 
@@ -39,12 +39,24 @@ export function strip(pattern, { meter = '4/4', words = true, small = false, ope
   let next = 0;
   const bars = split(pattern, meter);
   while (bars.length < open) bars.push([]);
-  const rows = bars.map((bar, i) => {
-    const used = bar.reduce((n, id) => n + CELLS[id].len, 0);
+  const rows = bars.flatMap((bar) => {
+    // Long bars break onto a second line between figures, so they stay readable.
+    const lines = [[]];
+    let width = 0, used = 0;
+    // Split a long bar into lines of similar length.
+    const total = bar.reduce((n, id) => n + CELLS[id].len, 0);
+    const limit = total > 48 ? total / Math.ceil(total / 48) + 6 : 48;
+    for (const id of bar) {
+      if (width && width + CELLS[id].len > limit) { lines.push([]); width = 0; }
+      lines.at(-1).push(cells[next++]);
+      width += CELLS[id].len;
+      used += CELLS[id].len;
+    }
     const room = open ? barTicks(meter) - used : 0;
-    return h('div', { class: 'bar' }, meterSign(meter),
-      bar.map(() => cells[next++]),
-      room > 0 ? h('div', { class: 'cell empty', style: `flex-grow:${room}` }) : null);
+    return lines.map((line, j) => h('div', { class: 'bar' },
+      j === 0 ? meterSign(meter) : h('div', { class: 'meter' }),
+      line,
+      room > 0 && j === lines.length - 1 ? h('div', { class: 'cell empty', style: `flex-grow:${Math.min(room, 48)}` }) : null));
   });
   const dot = h('div', { class: 'dot' });
   const el = h('div', { class: `strip${small ? ' small' : ''}`, dir: 'ltr', role: 'img',
@@ -81,4 +93,10 @@ export function choices(label, options, value, onchange) {
 export function newFigures(level, meter) {
   return h('div', { class: 'figures', dir: 'ltr' },
     palette(level, meter).filter((id) => CELLS[id].level === level).map((id) => h('div', { class: 'brick' }, cellBlock(id))));
+}
+
+export function meterSelect(value, onchange) {
+  const select = h('select', { dir: 'ltr', onchange: (e) => onchange(e.target.value) },
+    Object.keys(METERS).map((m) => h('option', { value: m, selected: m === value }, m)));
+  return h('label', { class: 'pick' }, t('meter'), select);
 }
