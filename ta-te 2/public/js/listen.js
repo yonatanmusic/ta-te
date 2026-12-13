@@ -1,0 +1,65 @@
+// Turns microphone loudness into syllable start times, then compares them
+// with the rhythm. Only timing is judged, not which syllable was said.
+
+export function detectOnsets(frames) {
+  if (frames.length < 20) return [];
+  const e = frames.map((f, i) => (f.e + (frames[i - 1]?.e ?? f.e) + (frames[i + 1]?.e ?? f.e)) / 3);
+  const sorted = [...e].sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length * 0.1)];
+  const peak = sorted[Math.floor(sorted.length * 0.98)];
+  if (peak < 0.008 || peak < floor * 3) return []; // silence or steady noise
+  const threshold = Math.max(floor * 3, peak * 0.12);
+  const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
+  const back = Math.max(2, Math.round(0.06 / hop));
+  const onsets = [];
+  let last = -1;
+  for (let i = 0; i < e.length; i++) {
+    const dip = Math.min(...e.slice(Math.max(0, i - back), i + 1));
+    const before = i < back ? floor : dip;
+    if (e[i] > threshold && e[i] > before * 1.7 && frames[i].t - last > 0.11) {
+      onsets.push(frames[i].t);
+      last = frames[i].t;
+    }
+  }
+  return onsets;
+}
+
+// expected and heard are times in seconds.
+export function score(expected, heard, lag = null) {
+  // Phones add a fixed delay to sound in and picture out. Try a range of
+  // shifts and keep the one that explains the take best.
+  // Fast notes sit close together, so the allowed error shrinks with them.
+  const gap = Math.min(...expected.slice(1).map((t, i) => t - expected[i]), 1);
+  const close = Math.min(0.19, Math.max(0.09, gap * 0.65));
+  let best = null;
+  const centre = lag ?? 0.06;
+  const reach = lag === null ? [-0.16, 0.24] : [-0.05, 0.05];
+  for (let shift = centre + reach[0]; shift <= centre + reach[1] + 0.001; shift += 0.01) {
+    const r = match(expected, heard.map((t) => t - shift), close);
+    const value = r.points - Math.abs(shift - centre) * 0.2;
+    if (!best || value > best.value) best = { ...r, value };
+  }
+  const hits = best.results.reduce((n, r) =>
+    n + (r.status === 'good' ? 1 : r.status === 'missed' ? 0 : 0.6), 0);
+  const ratio = expected.length ? Math.max(0, hits - best.extra * 0.4) / expected.length : 0;
+  const stars = ratio >= 0.85 ? 3 : ratio >= 0.6 ? 2 : ratio >= 0.35 ? 1 : 0;
+  return { results: best.results, extra: best.extra, stars };
+}
+
+function match(expected, heard, close) {
+  const used = new Set();
+  let points = 0;
+  const results = expected.map((want) => {
+    let found = -1;
+    heard.forEach((t, i) => {
+      if (used.has(i) || Math.abs(t - want) > close) return;
+      if (found < 0 || Math.abs(t - want) < Math.abs(heard[found] - want)) found = i;
+    });
+    if (found < 0) return { status: 'missed' };
+    used.add(found);
+    const d = heard[found] - want;
+    points += 1 - Math.abs(d) / close / 2;
+    return { status: Math.abs(d) <= close * 0.6 ? 'good' : d < 0 ? 'early' : 'late' };
+  });
+  return { results, extra: heard.length - used.size, points };
+}

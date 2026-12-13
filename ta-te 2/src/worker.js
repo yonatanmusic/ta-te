@@ -1,0 +1,182 @@
+// The game server. Each game code is one "Room" (a Cloudflare Durable Object).
+import { DurableObject } from 'cloudflare:workers';
+import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
+
+const LIFETIME = 6 * 60 * 60 * 1000; // idle games are deleted after 6 hours
+const MAX_PLAYERS = 60;
+const json = (data, status = 200) => Response.json(data, { status });
+const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/rooms' && request.method === 'POST') {
+      const settings = await request.json().catch(() => ({}));
+      for (let i = 0; i < 20; i++) {
+        const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
+        const token = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(settings);
+        if (token) return json({ code, token });
+      }
+      return json({ error: 'busy' }, 503);
+    }
+    const found = url.pathname.match(/^\/api\/rooms\/(\d{4})(\/ws)?$/);
+    if (found) return env.ROOMS.get(env.ROOMS.idFromName(found[1])).fetch(request);
+    if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    return env.ASSETS.fetch(request);
+  },
+};
+
+export class Room extends DurableObject {
+  load() { return this.ctx.storage.get('game'); }
+
+  async save(game) {
+    await this.ctx.storage.put('game', game);
+    await this.ctx.storage.setAlarm(Date.now() + LIFETIME);
+  }
+
+  async create(input) {
+    if (await this.load()) return null;
+    const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(Number(v)) || min));
+    const teams = clamp(input.teams, 2, 4);
+    const level = clamp(input.level, 1, 7);
+    const meter = METERS[input.meter] ? input.meter : '4/4';
+    const bars = clamp(input.bars, 1, 2);
+    const bpm = clamp(input.bpm, 40, 120);
+    const rounds = clamp(input.rounds, 1, 5);
+    const types = ['say', 'match', 'build'].filter((x) => input.types?.includes(x));
+    if (!types.length) types.push('say');
+    // "Say it" gives every team its own turn and rhythm; the others are played by all at once.
+    const steps = [];
+    for (let round = 1; round <= rounds; round++) {
+      for (const kind of types) {
+        if (kind === 'say') for (let turn = 0; turn < teams; turn++) steps.push({ kind, round, turn });
+        else steps.push({ kind, round });
+      }
+    }
+    const token = randomHex();
+    await this.save({ token, level, meter, bars, bpm, rounds, steps, step: -1, phase: 'lobby', players: {}, scores: Array(teams).fill(0) });
+    return token;
+  }
+
+  async fetch(request) {
+    const game = await this.load();
+    if (!game) return json({ error: 'no game' }, 404);
+    if (request.headers.get('Upgrade') !== 'websocket') return json({ ok: true });
+
+    const url = new URL(request.url);
+    const role = url.searchParams.get('role');
+    const token = url.searchParams.get('token') || '';
+    let id = 'host';
+    if (role === 'host') {
+      if (token !== game.token) return json({ error: 'forbidden' }, 403);
+    } else {
+      if (!/^[0-9a-f]{24}$/.test(token)) return json({ error: 'bad request' }, 400);
+      id = token;
+      if (!game.players[id]) {
+        if (Object.keys(game.players).length >= MAX_PLAYERS) return json({ error: 'full' }, 403);
+        const sizes = game.scores.map((_, team) => Object.values(game.players).filter((p) => p.team === team).length);
+        const name = (url.searchParams.get('name') || '').trim().slice(0, 16) || '?';
+        game.players[id] = { name, team: sizes.indexOf(Math.min(...sizes)) };
+        await this.save(game);
+      }
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [id]);
+    this.broadcast(game);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  begin(game, step) {
+    game.step = step;
+    if (step >= game.steps.length) { game.phase = 'done'; return; }
+    game.phase = 'question';
+    game.startedAt = Date.now();
+    game.pattern = generate(game, game.pattern);
+    game.options = game.steps[step].kind === 'match' ? makeOptions(game.pattern, game) : null;
+    for (const p of Object.values(game.players)) delete p.answer;
+  }
+
+  reveal(game) {
+    game.phase = 'reveal';
+    game.scores = game.scores.map((score, team) => {
+      const members = Object.values(game.players).filter((p) => p.team === team);
+      if (!members.length) return score;
+      // The average, so a team with one extra player has no advantage.
+      return score + Math.round(members.reduce((sum, p) => sum + (p.answer?.gain || 0), 0) / members.length);
+    });
+  }
+
+  online(game) {
+    return Object.keys(game.players).filter((id) => this.ctx.getWebSockets(id).length);
+  }
+
+  async webSocketMessage(socket, raw) {
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    const [id] = this.ctx.getTags(socket);
+    const game = await this.load();
+    if (!game) return;
+    const step = game.steps[game.step];
+
+    if (id === 'host') {
+      if (msg.type === 'start' && game.phase === 'lobby' && Object.keys(game.players).length) this.begin(game, 0);
+      else if (msg.type === 'judge' && game.phase === 'question' && step.kind === 'say' && [0, 50, 100, 150].includes(msg.points)) {
+        game.scores[step.turn] += msg.points;
+        game.phase = 'reveal';
+      } else if (msg.type === 'reveal' && game.phase === 'question' && step.kind !== 'say') this.reveal(game);
+      else if (msg.type === 'next' && game.phase === 'reveal') this.begin(game, game.step + 1);
+      else if (msg.type === 'end') game.phase = 'done';
+      else if (msg.type === 'leave') { await this.close(); return; }
+      else return;
+    } else {
+      const player = game.players[id];
+      if (!player) return;
+      if (msg.type === 'leave' && game.phase === 'lobby') delete game.players[id];
+      else if (msg.type === 'answer' && game.phase === 'question' && step.kind !== 'say' && msg.step === game.step && !player.answer) {
+        const correct = step.kind === 'match'
+          ? Boolean(game.options[msg.choice]) && same(game.options[msg.choice], game.pattern)
+          : Array.isArray(msg.pattern) && same(msg.pattern, game.pattern);
+        // 100 for a right answer, up to 50 more for speed.
+        const speed = Math.max(0, 1 - (Date.now() - game.startedAt) / 30000);
+        player.answer = { correct, gain: correct ? 100 + Math.round(50 * speed) : 0 };
+        if (this.online(game).every((p) => game.players[p].answer)) this.reveal(game);
+      } else return;
+    }
+    await this.save(game);
+    this.broadcast(game);
+  }
+
+  // Each person is sent only what they are allowed to see.
+  broadcast(game) {
+    const step = game.steps[game.step];
+    const players = Object.values(game.players).map(({ name, team }) => ({ name, team }));
+    const answered = Object.values(game.players).filter((p) => p.answer).length;
+    for (const socket of this.ctx.getWebSockets()) {
+      const [id] = this.ctx.getTags(socket);
+      const me = game.players[id];
+      if (id !== 'host' && !me) continue;
+      const open = id === 'host' || step?.kind === 'say' || game.phase === 'reveal';
+      try {
+        socket.send(JSON.stringify({
+          phase: game.phase, step: game.step, level: game.level, meter: game.meter, bars: game.bars, bpm: game.bpm, scores: game.scores, players, answered,
+          rounds: game.rounds, round: step?.round, kind: step?.kind, turn: step?.turn,
+          pattern: open ? game.pattern : null,
+          options: game.options,
+          you: me && { team: me.team, answered: Boolean(me.answer), correct: game.phase === 'reveal' && me.answer?.correct, gain: game.phase === 'reveal' ? me.answer?.gain || 0 : 0 },
+        }));
+      } catch { /* socket is closing */ }
+    }
+  }
+
+  async webSocketClose(socket, code) {
+    try { socket.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ }
+  }
+
+  async close() {
+    for (const socket of this.ctx.getWebSockets()) socket.close(1000, 'game over');
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  async alarm() { await this.close(); }
+}
