@@ -106,7 +106,7 @@ const DECOR = [
 
 function guardianArt(index) {
   const [body, light, accent] = PALETTES[index];
-  const decoration = DECOR[index].replaceAll('{a}', accent).replaceAll('{b}', light).replaceAll('{ink}', INK);
+  const decoration = (DECOR[index] || DECOR[index % DECOR.length]).replaceAll('{a}', accent).replaceAll('{b}', light).replaceAll('{ink}', INK);
   const eye = index % 3 === 0
     ? '<ellipse cx="62" cy="78" rx="6" ry="8" fill="#fff7e6" stroke="{ink}" stroke-width="2"/><ellipse cx="98" cy="78" rx="6" ry="8" fill="#fff7e6" stroke="{ink}" stroke-width="2"/>'
     : index % 3 === 1
