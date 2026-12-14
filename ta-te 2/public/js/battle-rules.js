@@ -1,5 +1,5 @@
 // The numbers of the battles. Change them here to make them easier or harder.
-import { CELLS, fillBar, syllableCount } from './rhythm.js';
+import { CELLS, barTicks, fillBar, syllableCount } from './rhythm.js';
 
 // 30-level campaign: true beginners → academy dictation.
 // Each planet has three guards: learn (slow/short), mix (medium + breathers), master (fast/longer).
@@ -46,6 +46,9 @@ export const STAGES = [
 export const WEAPONS = { cannon: { shield: 36, hull: 16 }, blasters: { shield: 8, hull: 38 } };
 export const SHIELD = 55;
 export const full = (stage) => ({ shield: SHIELD, hull: STAGES[stage - 1].hull, ship: 100 });
+
+export const countBars = (pattern, meter) =>
+  Math.round(pattern.reduce((ticks, id) => ticks + CELLS[id].len, 0) / barTicks(meter));
 
 export function newFight(stage) {
   return { stage, hull: STAGES[stage - 1].hull, shield: SHIELD, ship: 100, turns: 0, hit: 0, notes: 0, accuracySum: 0 };
