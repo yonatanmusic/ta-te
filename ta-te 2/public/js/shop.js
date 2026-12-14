@@ -55,7 +55,7 @@ export function shopPage(root) {
               try {
                 if (account) {
                   const result = await api('/api/shop/buy', { item: item.id });
-                  balance = result.rhythmPoints; owned = result.ownedItems;
+                  balance = result.rhythmPoints; owned = result.ownedItems; store.set('rp', balance); store.set('ownedItems', JSON.stringify(owned));
                 } else {
                   if (balance < item.cost) throw new Error('not_enough_points');
                   balance -= item.cost; owned = [...owned, item.id];
