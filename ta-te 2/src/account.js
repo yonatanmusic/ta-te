@@ -62,6 +62,12 @@ async function startSession(request, env, playerId) {
   return sessionCookie(token);
 }
 
+async function clearLoginAttempts(env, request, identifier) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const key = await digest(`${ip}| ${identifier}`);
+  await env.DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').bind(key).run();
+}
+
 async function recordLoginAttempt(env, request, identifier) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const key = await digest(`${ip}| ${identifier}`);
@@ -167,6 +173,7 @@ export async function handleAccountApi(request, env) {
     if (!validName(username)) return json({ error: 'username_invalid' }, 400);
     if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
+    if (!await recordLoginAttempt(env, request, 'register:' + username)) return json({ error: 'rate_limited' }, 429);
     const id = crypto.randomUUID();
     const salt = randomToken(16);
     const hash = await passwordHash(password, salt);
@@ -181,6 +188,7 @@ export async function handleAccountApi(request, env) {
       console.error('Account registration failed:', error instanceof Error ? error.message : 'unknown error');
       return json({ error: 'registration_unavailable' }, 503);
     }
+    await clearLoginAttempts(env, request, 'register:' + username);
     const cookie = await startSession(request, env, id);
     return json({ user: { id, username, email: email || null, emailVerified: false }, progress: await progressSnapshot(env, id) }, 201, { 'Set-Cookie': cookie });
   }
@@ -197,6 +205,7 @@ export async function handleAccountApi(request, env) {
     const salt = player?.password_salt || 'ta-te-dummy-salt';
     const hash = await passwordHash(password, salt);
     if (!player || !safeEqual(hash, player.password_hash)) return json({ error: 'credentials_invalid' }, 401);
+    await clearLoginAttempts(env, request, identifier);
     const cookie = await startSession(request, env, player.id);
     return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
   }
