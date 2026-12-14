@@ -110,6 +110,13 @@ test('campaign bar count uses note duration and the selected meter', () => {
   assert.throws(() => countBars(['not-a-cell'], '4/4'), /Unknown rhythm cell/);
 });
 
+test('campaign stages retain the full thirty-planet structure without equipment choices', () => {
+  assert.equal(STAGES.length, 30);
+  assert.ok(STAGES.every((stage) => typeof stage.figures === 'string' && stage.figures.length > 0));
+  assert.ok(STAGES.every((stage) => typeof stage.need === 'string' && stage.need.length > 0));
+  assert.ok(STAGES.every((stage) => !Object.hasOwn(stage, 'weapons')));
+});
+
 test('guardian blessing rewards accurate rhythms and mistakes cool the teacup', () => {
   const start = { warmth: 100, blessing: 0, turns: 0, accuracySum: 0 };
   const perfect = scoreGuardian(start, [{status:'good'},{status:'good'},{status:'good'},{status:'good'}]);
