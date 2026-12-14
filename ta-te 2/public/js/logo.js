@@ -10,6 +10,11 @@ export const LOGO = `<svg class="teacup" viewBox="0 0 160 160" aria-hidden="true
   <path d="M118 92 h10 a18 18 0 0 1 0 36 h-14" fill="none" stroke="var(--tomato)" stroke-width="9"/>
   <path d="M34 82 h92 l-6 42 q-3 20 -24 20 h-32 q-21 0 -24 -20z" fill="var(--tomato)"/>
   <ellipse cx="80" cy="82" rx="46" ry="7" fill="var(--lemon)"/>
+  <circle cx="63" cy="92" r="6" fill="#bdfff0" stroke="var(--ink)" stroke-width="2.5"/>
+  <circle cx="97" cy="92" r="6" fill="#bdfff0" stroke="var(--ink)" stroke-width="2.5"/>
+  <circle cx="64.5" cy="91" r="2.2" fill="var(--ink)"/>
+  <circle cx="98.5" cy="91" r="2.2" fill="var(--ink)"/>
+  <path d="M69 106 q11 7 22 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
   <rect x="24" y="147" width="112" height="9" rx="4.5" fill="var(--blue)"/>
 </svg>`;
 

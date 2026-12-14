@@ -2,20 +2,30 @@
 
 ## Product intent & audience
 
-- Unknown; no project details shared yet.
+- Casual browser game site themed around a flying teacup hero ("teacup dude") conquering planets across a star map; game has levels with rhythm-based content and coffee-boss characters guarding planets.
+- Includes a marketing/site shell (header logo, routes) around the game.
 
 ## Brand personality & voice
 
-- Not yet established.
+- Playful, friendly character art: teacup hero with eyes, smile, handle, steam; deep-space backdrop with glowing green routes and cartoon planets.
+- Copy/structure of level text is considered authoritative — do not alter level definitions or their text.
 
 ## Visual design & UX direction
 
-- Not yet established.
+- Star map screen: absolutely positioned nodes on a map, planet dots (some ringed), guarded planets show boss character above them, flags on conquered planets, ship marker hovering next to the next level, faded/locked planets, empire/territory header, floating pill-shaped dock bar at bottom.
+- Class vocabulary in use: `node`, `planet`, `ringed`, `flag`, `guard`, `here`, `label`, `empire`, `territory`, `dockbar`.
+- Site logo and favicon should match the teacup character's face (was previously a blank cup); favicons are browser-cached — refresh may be needed.
+- Avoid: bare stacked columns for map elements; duplicated/near-empty CSS blocks that silently drop rules.
 
 ## Decisions, constraints & rationale
 
-- Working context: assistant sees only the current project file state per turn; past versions are available to the user via Bolt's Version history (clock icon) with free restore that doesn't affect database data.
+- Fixed broken star map layout by rebuilding missing styles (map markup existed but most CSS rules were absent, plus one duplicated block); planets now anchor at coordinates via absolute positioning.
+- Replaced site icon/logo with the in-game teacup character for brand consistency.
+- Explicit constraint: main site text and game level content must not be changed.
+- Watch for conflicting duplicate CSS rules (e.g., a later `position: relative` overriding map placement).
 
 ## Open questions & assumptions
 
-- No information about the project's purpose, stack, or design yet — awaiting first project-specific request.
+- Stack details and full site structure beyond header/routes not yet confirmed.
+- Assumed the star map coordinate data and level logic in game code are correct and only styling was at fault.
+- Whether other screens (e.g., battle) have similar missing-style issues is unknown.
