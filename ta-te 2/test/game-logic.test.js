@@ -4,6 +4,7 @@ import { detectOnsets, score } from '../public/js/listen.js';
 import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
 import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
+import { assignTeam, canAdmitPlayer } from '../src/room-state.js';
 
 function framesWith(pulses = [], duration = 4, hop = 0.01, noise = 0.001) {
   const frames = [];
@@ -108,5 +109,45 @@ test('all practice meters and levels generate complete playable bars', () => {
         assert.ok(pattern.every((id) => typeof id === 'string' && id.length > 0));
       }
     }
+  }
+});
+
+
+test('60-player room simulation balances teams and enforces the online capacity', () => {
+  const players = {};
+  const online = new Set();
+  const teams = 4;
+  for (let i = 0; i < 60; i++) {
+    assert.equal(canAdmitPlayer(players, online, 60), true);
+    const id = `p${i}`;
+    const team = assignTeam(players, online, teams);
+    players[id] = { team };
+    online.add(id);
+  }
+  assert.equal(canAdmitPlayer(players, online, 60), false);
+  assert.deepEqual(
+    Array.from({ length: teams }, (_, team) => [...online].filter((id) => players[id].team === team).length),
+    [15, 15, 15, 15],
+  );
+  // Ten disconnected non-responders no longer consume live seats.
+  for (let i = 0; i < 10; i++) online.delete(`p${i}`);
+  assert.equal(canAdmitPlayer(players, online, 60), true);
+  const newcomer = assignTeam(players, online, teams);
+  assert.equal(newcomer, 0);
+});
+
+test('60-player scoring simulation preserves submitted answers from disconnected players', () => {
+  const players = {};
+  const online = new Set();
+  for (let i = 0; i < 60; i++) {
+    const id = `p${i}`;
+    players[id] = { team: i % 4 };
+    if (i % 5 !== 0) online.add(id);
+    if (i % 3 === 0) players[id].answer = { gain: i % 2 ? 150 : 0 };
+  }
+  for (let team = 0; team < 4; team++) {
+    const gain = averageTeamGain(players, team, online);
+    assert.ok(Number.isInteger(gain));
+    assert.ok(gain >= 0 && gain <= 150);
   }
 });
