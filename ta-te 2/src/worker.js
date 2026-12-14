@@ -11,6 +11,8 @@ const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const accountResponse = await handleAccountApi(request, env);
+    if (accountResponse) return accountResponse;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const settings = await request.json().catch(() => ({}));
       for (let i = 0; i < 20; i++) {
