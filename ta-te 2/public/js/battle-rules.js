@@ -17,7 +17,7 @@ export const STAGES = [
   { meters: ['2/4','4/4'], bpm: {learn:58, mix:72, master:90}, fresh: ['ssss'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q ee ssss','ssss'), blasters: w('ee ssss','ssss')} },
   { meters: ['2/4','4/4'], bpm: {learn:60, mix:74, master:92}, fresh: ['ess','sse'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee ess sse','ess sse'), blasters: w('ee ssss ess sse','ssss')} },
   { meters: ['2/4','4/4'], bpm: {learn:62, mix:76, master:94}, fresh: ['re'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q ee re','re'), blasters: w('q ee re','re')} },
-  { meters: ['2/4','3/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['dqe'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dqe','dqe'), blasters: w('q ee dqe','dqe')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['dqe','edq'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dqe edq','dqe edq'), blasters: w('q ee dqe edq','dqe edq')} },
   { meters: ['2/4','4/4'], bpm: {learn:66, mix:80, master:98}, fresh: ['des','sde'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee des sde','des sde'), blasters: w('ee des sde','des')} },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:68, mix:82, master:100}, fresh: ['syn'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h syn','syn'), blasters: w('q ee syn','syn')} },
   // Galaxy 3: Flow and swing
