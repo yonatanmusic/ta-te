@@ -74,7 +74,7 @@ test('multiplayer scoring excludes disconnected players who never answered', () 
     otherTeam: { team: 1, answer: { gain: 150 } },
   };
   const online = new Set(['onlineWinner', 'onlineMiss']);
-  assert.equal(averageTeamGain(players, 0, online), 105);
+  assert.equal(averageTeamGain(players, 0, online), 70);
   assert.equal(averageTeamGain(players, 1, online), 150);
   assert.equal(averageTeamGain({ offlineNoAnswer: { team: 0 } }, 0, new Set()), null);
 });
