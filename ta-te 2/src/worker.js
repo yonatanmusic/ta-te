@@ -1,6 +1,7 @@
 // The game server. Each game code is one "Room" (a Cloudflare Durable Object).
 import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
+import { averageTeamGain } from './room-scoring.js';
 
 const LIFETIME = 6 * 60 * 60 * 1000; // idle games are deleted after 6 hours
 const MAX_PLAYERS = 60;
@@ -98,11 +99,10 @@ export class Room extends DurableObject {
 
   reveal(game) {
     game.phase = 'reveal';
+    const online = new Set(this.online(game));
     game.scores = game.scores.map((score, team) => {
-      const members = Object.values(game.players).filter((p) => p.team === team);
-      if (!members.length) return score;
-      // The average, so a team with one extra player has no advantage.
-      return score + Math.round(members.reduce((sum, p) => sum + (p.answer?.gain || 0), 0) / members.length);
+      const gain = averageTeamGain(game.players, team, online);
+      return gain === null ? score : score + gain;
     });
   }
 
