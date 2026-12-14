@@ -176,8 +176,10 @@ export async function handleAccountApi(request, env) {
           .bind(id, username, email || null, hash, salt),
         env.DB.prepare('INSERT INTO player_progress (player_id) VALUES (?)').bind(id),
       ]);
-    } catch {
-      return json({ error: 'account_exists' }, 409);
+    } catch (error) {
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'account_exists' }, 409);
+      console.error('Account registration failed:', error instanceof Error ? error.message : 'unknown error');
+      return json({ error: 'registration_unavailable' }, 503);
     }
     const cookie = await startSession(request, env, id);
     return json({ user: { id, username, email: email || null, emailVerified: false }, progress: await progressSnapshot(env, id) }, 201, { 'Set-Cookie': cookie });
