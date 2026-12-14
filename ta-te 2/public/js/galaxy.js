@@ -1,4 +1,4 @@
-// The home page: a star map of the planets the coffee bosses are guarding.
+// The home page: a star map of the planets the coffee bosses are guarding. (refresh)
 import { t, lang, store } from './i18n.js';
 import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
