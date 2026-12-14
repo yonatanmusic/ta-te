@@ -8,15 +8,15 @@ export function detectOnsets(frames) {
   const floor = sorted[Math.floor(sorted.length * 0.1)];
   const peak = sorted[Math.floor(sorted.length * 0.98)];
   if (peak < 0.008 || peak < floor * 3) return []; // silence or steady noise
-  const threshold = Math.max(floor * 3, peak * 0.12);
+  // Quiet room noise stays well under a spoken syllable, so ignore it.
+  const threshold = Math.max(floor * 4.5, peak * 0.28);
   const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
-  const back = Math.max(2, Math.round(0.06 / hop));
+  const back = Math.max(2, Math.round(0.08 / hop));
   const onsets = [];
   let last = -1;
-  for (let i = 0; i < e.length; i++) {
-    const dip = Math.min(...e.slice(Math.max(0, i - back), i + 1));
-    const before = i < back ? floor : dip;
-    if (e[i] > threshold && e[i] > before * 1.7 && frames[i].t - last > 0.11) {
+  for (let i = 1; i < e.length - 1; i++) {
+    const dip = Math.min(...e.slice(Math.max(0, i - back), i));
+    if (e[i] > threshold && e[i] >= e[i - 1] && e[i] >= e[i + 1] && e[i] > dip * 2.4 && frames[i].t - last > 0.14) {
       onsets.push(frames[i].t);
       last = frames[i].t;
     }
@@ -41,7 +41,7 @@ export function score(expected, heard, lag = null) {
   }
   const hits = best.results.reduce((n, r) =>
     n + (r.status === 'good' ? 1 : r.status === 'missed' ? 0 : 0.6), 0);
-  const ratio = expected.length ? Math.max(0, hits - best.extra * 1.5) / expected.length : 0;
+  const ratio = expected.length ? Math.max(0, hits - best.extra * 0.35) / expected.length : 0;
   const stars = ratio >= 0.85 ? 3 : ratio >= 0.6 ? 2 : ratio >= 0.35 ? 1 : 0;
   return { results: best.results, extra: best.extra, stars };
 }

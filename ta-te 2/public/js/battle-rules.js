@@ -88,7 +88,9 @@ export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1, sta
   const good = results.filter((s) => s === 'good').length;
   const partial = results.filter((s) => s === 'early' || s === 'late').length;
   const raw = (good + partial * 0.5) / n;
-  const accuracy = Math.max(0, raw - (extra * 1.5) / n);
+  const missed = results.filter((s) => s === 'missed').length;
+  // Extra noises weaken the shot, they do not cancel a phrase that was said.
+  const accuracy = Math.max(0, raw - Math.min(0.28, extra * 0.06));
   f.accuracySum += accuracy;
   f.turns += 1;
   f.notes += n;
@@ -96,7 +98,8 @@ export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1, sta
   let tier = 'miss';
   if (accuracy >= 0.9) tier = 'full';
   else if (accuracy >= 0.75) tier = 'normal';
-  else if (accuracy >= 0.6) tier = 'graze';
+  else if (accuracy >= 0.55) tier = 'graze';
+  if (stance !== 'defend' && missed === 0 && n > 0 && tier === 'miss') tier = 'graze';
 
   const base = weapon === 'cannon' ? (f.shield > 0 ? WEAPONS.cannon.shield : WEAPONS.cannon.hull) : (f.shield > 0 ? WEAPONS.blasters.shield : WEAPONS.blasters.hull);
   const lengthBonus = bars >= 4 ? 2.2 : bars >= 3 ? 1.6 : bars >= 2 ? 1.25 : 1;

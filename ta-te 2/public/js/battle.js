@@ -168,9 +168,7 @@ export function battle(root, stage) {
     const bars = Math.round(bar.reduce((n, id) => n + 1, 0) / 4) || 1;
     const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars, stance);
     fight = volley.fight;
-    status.textContent = judged.extra
-      ? t('tooMany', { n: judged.extra })
-      : `${Math.round(volley.accuracy * 100)}% (${volley.tier})`;
+    status.textContent = `${Math.round(volley.accuracy * 100)}%` + (judged.extra ? ` · ${t('tooMany', { n: judged.extra })}` : '');
     panel.querySelectorAll('.actions').forEach((a) => a.replaceChildren());
 
     const gap = 260;
