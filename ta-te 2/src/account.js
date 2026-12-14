@@ -1,5 +1,9 @@
 const SESSION_DAYS = 30;
 const PBKDF2_ITERATIONS = 210000;
+const SHOP_ITEMS = [
+  { id: 'cup_mint', cost: 80 }, { id: 'cup_lavender', cost: 120 },
+  { id: 'cup_solar', cost: 150 }, { id: 'cup_ocean', cost: 180 },
+];
 const encoder = new TextEncoder();
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -137,9 +141,11 @@ async function progressSnapshot(env, playerId) {
     env.DB.prepare('SELECT tea_id FROM player_teas WHERE player_id = ? ORDER BY tea_id').bind(playerId).all(),
     env.DB.prepare('SELECT achievement_id, earned_at FROM player_achievements WHERE player_id = ? ORDER BY earned_at').bind(playerId).all(),
   ]);
+  let settings = {}; try { settings = JSON.parse(summary?.settings_json || '{}'); } catch { settings = {}; }
   return {
     unlockedStage: Number(summary?.unlocked_stage || 1),
     rhythmPoints: Number(summary?.rhythm_points || 0),
+    settings,
     planets: result(planets).map((p) => ({ stage: Number(p.stage_id), stars: Number(p.best_stars), attempts: Number(p.attempts) })),
     teas: result(teas).map((p) => Number(p.tea_id)),
     achievements: result(achievements).map((p) => ({ id: p.achievement_id, earnedAt: p.earned_at })),
@@ -203,6 +209,52 @@ export async function handleAccountApi(request, env) {
     const token = cookieToken(request);
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run();
     return json({ ok: true }, 200, { 'Set-Cookie': clearCookie });
+  }
+
+  if (path === '/api/shop' && request.method === 'GET') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+  }
+
+  if (path === '/api/shop/buy' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const item = SHOP_ITEMS.find((entry) => entry.id === data.item);
+    if (!item) return json({ error: 'item_invalid' }, 400);
+    const row = await env.DB.prepare('SELECT rhythm_points, settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+    const oldSettings = row?.settings_json || '{}';
+    let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+    const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
+    if (owned.includes(item.id)) return json({ error: 'item_owned' }, 409);
+    if (Number(row?.rhythm_points || 0) < item.cost) return json({ error: 'not_enough_points' }, 400);
+    settings.ownedItems = [...owned, item.id];
+    const update = await env.DB.prepare('UPDATE player_progress SET rhythm_points = rhythm_points - ?, settings_json = ?, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id = ? AND rhythm_points >= ? AND settings_json = ?')
+      .bind(item.cost, JSON.stringify(settings), player.id, item.cost, oldSettings).run();
+    if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+  }
+
+  if (path === '/api/shop/equip' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const selected = data.item === 'default' ? 'default' : SHOP_ITEMS.find((entry) => entry.id === data.item)?.id;
+    if (!selected) return json({ error: 'item_invalid' }, 400);
+    const row = await env.DB.prepare('SELECT settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+    const oldSettings = row?.settings_json || '{}';
+    let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+    const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
+    if (selected !== 'default' && !owned.includes(selected)) return json({ error: 'item_not_owned' }, 403);
+    settings.selectedItem = selected;
+    const update = await env.DB.prepare('UPDATE player_progress SET settings_json = ?, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id = ? AND settings_json = ?')
+      .bind(JSON.stringify(settings), player.id, oldSettings).run();
+    if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
   }
 
   if (path === '/api/progress' && request.method === 'GET') {
