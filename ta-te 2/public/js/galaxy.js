@@ -1,4 +1,4 @@
-// The home page: a star map of the planets the coffee bosses are guarding. (refresh-2)
+// The home page: a star map of the planets the coffee bosses are guarding. (refresh-spirals-v2)
 import { t, lang, store } from './i18n.js';
 import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
@@ -44,10 +44,12 @@ function galaxyArt(count) {
   const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2 + 40;
     const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
-    return `<g opacity="0.35" stroke="${color}" fill="none" stroke-width="2">
-      <path d="M50% ${cy - 70} a70 70 0 1 1 0 140 a90 90 0 1 0 0 -180 a110 110 0 1 1 0 220" />
-      <path d="M50% ${cy - 40} a40 40 0 1 1 0 80 a55 55 0 1 0 0 -110" />
-      <circle cx="50%" cy="${cy}" r="9" fill="${color}" opacity="0.6"/>
+    return `<g opacity="0.45" stroke="${color}" fill="none" stroke-width="2.5">
+      <path d="M50% ${cy - 55} 
+               a55 55 0 1 1 0 110 
+               a70 70 0 1 0 0 -140 
+               a85 85 0 1 1 0 170" />
+      <circle cx="50%" cy="${cy}" r="6" fill="${color}" opacity="0.55"/>
     </g>`;
   }).join('');
   return `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none;z-index:0">
