@@ -414,3 +414,24 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .skin-preview.cup_ocean span { filter: hue-rotate(180deg); }
 .shop-current { margin-block: 1rem; font-weight: 700; }
 @media (max-width: 34rem) { .shop-grid { grid-template-columns: 1fr; } .shop-item p { min-height: 0; } }
+
+
+/* Gentle shared idle motion makes the cast feel like one living world. */
+.node .guard { animation: guardian-map-float 3.8s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.node:nth-child(3n+1) .guard { animation-delay: -1.25s; }
+.node:nth-child(3n+2) .guard { animation-delay: -2.4s; }
+.node .planet { transition: transform .25s ease, box-shadow .25s ease; }
+.node:hover .planet { transform: scale(1.06); }
+.player-cup { animation: teacup-idle 2.8s ease-in-out infinite alternate; }
+@keyframes guardian-map-float {
+  from { transform: translateY(1px) rotate(-1deg); }
+  to { transform: translateY(-5px) rotate(1deg); }
+}
+@keyframes teacup-idle {
+  from { transform: translateX(-50%) translateY(0); }
+  to { transform: translateX(-50%) translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node .guard, .player-cup { animation: none !important; }
+  .node .planet { transition: none; }
+}
