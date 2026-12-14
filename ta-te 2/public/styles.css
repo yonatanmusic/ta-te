@@ -265,14 +265,9 @@ select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radi
 
 .node { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: .35rem;
   width: 9.5rem; margin-left: -4.75rem; text-decoration: none; color: inherit; text-align: center; pointer-events: auto; }
-.node .planet-wrap { position: relative; display: block; flex: none; width: 4.4rem; height: 4.4rem; transition: transform .15s; }
-.node .planet { position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 50%;
+.node .planet { position: relative; display: block; flex: none; width: 4.4rem; height: 4.4rem; border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff8, transparent 42%), var(--c, #aaa);
-  box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 3px rgb(255 255 255 / .15); }
-.node .planet-wrap .ring { position: absolute; left: 50%; top: 50%; width: 190%; height: 48%; border-radius: 50%;
-  border: 4px solid transparent; transform: translate(-50%, -50%) rotate(-18deg); pointer-events: none; }
-.node .planet-wrap .ring.back { z-index: 0; border-top-color: #a9a18e; }
-.node .planet-wrap .ring.front { z-index: 2; border-bottom-color: #fff6e4; border-bottom-width: 5px; }
+  box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 3px rgb(255 255 255 / .15); transition: transform .15s; }
 .node .flag, .node .guard, .node .here { position: absolute; }
 .node .flag { width: 3.4rem; top: -2.6rem; left: 50%; margin-left: -1.7rem; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .4)); }
 .node .guard { width: 6rem; top: -3.4rem; left: 50%; margin-left: -3rem; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .45)); }
@@ -286,7 +281,7 @@ select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radi
 .node.locked { opacity: .45; filter: grayscale(.8); }
 .node.mine .label strong { color: #19f0c0; }
 .node.next .planet { box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 4px #19f0c0, 0 0 18px #19f0c0; }
-a.node:hover .planet-wrap, a.node:focus-visible .planet-wrap { transform: scale(1.12); }
+a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 
 .empire { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .empire h1 { margin: 0; font-size: clamp(2.2rem, 8vw, 3.6rem); }
@@ -304,7 +299,7 @@ a.node:hover .planet-wrap, a.node:focus-visible .planet-wrap { transform: scale(
 @media (max-width: 40rem) {
   header, main { padding-inline: .7rem; }
   .node { width: 7.4rem; margin-left: -3.7rem; }
-  .node .planet-wrap { width: 3.5rem; height: 3.5rem; }
+  .node .planet { width: 3.5rem; height: 3.5rem; }
   .node .label { font-size: 1.2rem; }
   .node .guard { width: 4.4rem; top: -2.2rem; margin-left: -2.2rem; }
   .node .flag { width: 2.6rem; top: -1.8rem; margin-left: -1.3rem; }
