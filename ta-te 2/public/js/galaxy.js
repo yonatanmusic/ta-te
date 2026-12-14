@@ -1,4 +1,4 @@
-// FORCE ASSET UPLOAD 1797268629
+// FORCE 1797269014.5813935\n// FORCE ASSET UPLOAD 1797268629
 // This block exists solely to change the file hash so Cloudflare uploads it.
 // xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 // The home page: a star map of the planets the coffee bosses are guarding. (refresh-spirals-v2)
@@ -37,29 +37,34 @@ const art = (markup, cls, style) => { const d = h('div', { class: cls, style });
 
 function galaxyArt(count) {
   const height = count * STEP + 40;
-  const W = 800;
-  const stars = Array.from({ length: 160 }, (_, i) => {
-    const x = (i * 137 + (i % 7) * 53) % W;
-    const y = (i * 89 + (i % 11) * 17) % height;
-    const r = i % 7 === 0 ? 2.4 : i % 4 === 0 ? 1.5 : 0.9;
-    const op = 0.4 + (i % 5) * 0.1;
-    return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity="${op}"/>`;
+  // Stars as a full-size background SVG using percentage so it scales
+  const stars = Array.from({ length: 100 }, (_, i) => {
+    const x = (i * 37 + (i % 5) * 13) % 100;
+    const y = (i * 53 + (i % 7) * 11) % height;
+    const r = i % 6 === 0 ? 1.8 : 1;
+    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.5 + (i % 4) * 0.1}"/>`;
   }).join('');
-  const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
-    const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2 + 40;
-    const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
-    // Larger spirals centered and spread across the width
-    return `<g opacity="0.5" stroke="${color}" fill="none" stroke-width="3">
-      <path d="M400 ${cy - 120} a120 120 0 1 1 0 240 a150 150 0 1 0 0 -300 a180 180 0 1 1 0 360"/>
-      <path d="M400 ${cy - 70} a70 70 0 1 1 0 140 a90 90 0 1 0 0 -180"/>
-      <circle cx="400" cy="${cy}" r="12" fill="${color}" opacity="0.7"/>
-    </g>`;
-  }).join('');
-  return `<svg class="galaxy-bg" viewBox="0 0 ${W} ${height}" preserveAspectRatio="xMidYMin meet" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0">
-    <rect width="${W}" height="${height}" fill="#000"/>
+  const bg = `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none;z-index:0">
+    <rect width="100%" height="100%" fill="#000"/>
     ${stars}
-    ${spirals}
   </svg>`;
+
+  // One spiral per galaxy group, positioned absolutely so it stays with its planets
+  const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
+    const top = g * GALAXY_SIZE * STEP + 20;
+    const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
+    return `<div class="galaxy-spiral" style="position:absolute;left:0;right:0;top:${top}px;height:${GALAXY_SIZE * STEP - 20}px;pointer-events:none;z-index:0;opacity:0.45">
+      <svg viewBox="0 0 200 200" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+        <g stroke="${color}" fill="none" stroke-width="2">
+          <path d="M100 20 a80 80 0 1 1 0 160 a100 100 0 1 0 0 -200 a120 120 0 1 1 0 240"/>
+          <path d="M100 50 a50 50 0 1 1 0 100 a65 65 0 1 0 0 -130"/>
+        </g>
+        <circle cx="100" cy="100" r="8" fill="${color}" opacity="0.8"/>
+      </svg>
+    </div>`;
+  }).join('');
+
+  return bg + spirals;
 }
 
 export function galaxy(root) {
