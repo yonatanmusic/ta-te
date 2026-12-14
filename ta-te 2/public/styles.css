@@ -293,5 +293,6 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 /* Bottom dock bar */
 .dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap;
   margin: 1rem auto; max-width: 30rem; padding: .5rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
-.dockbar .btn { min-height: 2.6rem; min-width: 7.5rem; font-size: 1rem; padding: .35rem 1.2rem; white-space: nowrap; text-align: center; }
+.dockbar .btn { flex: 1 1 0; min-height: 2.6rem; min-width: 7.5rem; font-size: 1rem; padding: .35rem 1.2rem; white-space: nowrap; text-align: center; }
+.dockbar .btn.party { margin-top: 0; }
 
