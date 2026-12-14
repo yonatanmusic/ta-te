@@ -1,30 +1,34 @@
-# Ta-Te accounts and D1 rollout
+# Ta-Te accounts and progression
 
-## Current state
-- Cloudflare D1 databases exist for Production and Preview.
-- The Worker config binds them as `DB` and uses the preview database for Preview builds.
-- `migrations/0001_initial.sql` defines player identities, sessions, optional email verification/recovery challenges, rate-limit counters, and campaign progression.
-- The app still plays as a guest; account screens and authenticated API routes are not enabled yet.
+## Current implementation on the feature branch
+- Production and Preview D1 databases are bound as `DB`; their existing schema supports player accounts and progression.
+- The Worker now exposes registration, username login, logout, session lookup, progress sync, guest-progress import, and account-backed shop endpoints.
+- Passwords are stored as salted PBKDF2-HMAC-SHA-256 hashes using Web Crypto. Session tokens are random, stored only as hashes, and issued in Secure, HttpOnly, SameSite cookies.
+- Login and registration attempts are throttled. Successful sign-in clears the attempt counter.
+- Email is optional at registration. An email address remains unverified until an outbound verification flow is configured; email-based login, verification, and password recovery are therefore not enabled yet.
+- Guest play remains available. When a player signs in, their local planet results are imported once and merged into their account.
 
-## Account choices
-1. Username + password, with no email required at registration.
-2. Email + password, with email verification before email-based recovery is enabled.
-3. A username account can add and verify an email later.
-4. Guest play remains available.
+## Progression rules
+- A planet's best result is 1–3 stars, based on rhythm accuracy: 92% for three stars, 78% for two, and a completed trial below that for one.
+- The first successful harvest of a planet adds that planet's unique tea to the player's collection.
+- First harvest reward: 50 Rhythm Points plus 10 per star earned. Replays award 10 points for each newly improved star tier; replaying without improvement does not farm currency.
+- Rhythm Points are saved to the account and can be spent on optional teacup glazes in the Tea Cup Atelier.
+- Achievements are awarded once for harvest milestones, tea collection, star milestones, and perfect three-star planets.
+- Account-backed progress, tea, achievements, and cosmetics are stored in D1. Guest progress and shop purchases remain in that browser until an account import.
 
-Both methods map to one player record. Passwords must be stored as salted PBKDF2 hashes using Web Crypto, never plaintext. Session tokens must be random, stored only as hashes, and issued in Secure, HttpOnly, SameSite cookies. Login attempts need server-side throttling. Email verification and recovery require a configured outbound email provider; the Worker must not claim an email was verified before a user proves control of that address.
+## Guardians and visual direction
+- All 30 planets have individually named guardian characters and distinct vector silhouettes/palettes.
+- Guardians, planets, and the teacup share an outlined, softly shaded illustrated style with gentle idle animation.
+- The guardian is a keeper of the planet's tea. A successful musical trial grants permission to harvest; it is not described as a blessing.
 
-## Progression data
-- `player_progress`: unlocked stage, Rhythm Points, and optional settings.
-- `planet_progress`: best stars, attempts, and first blessing.
-- `player_teas`: unique tea collection entries.
-- `player_achievements`: one-time achievement awards.
+## Test coverage
+- Node tests cover rhythm generation, audio onset detection, guardian uniqueness, and planet star ratings.
+- Workers integration tests cover the 60-player room and account registration, login/logout, progress rewards, tea collection, achievements, and shop purchases.
+- Frontend modules are syntax-checked as part of `npm test`.
+- Real microphone performance and multi-device browser testing still require hands-on Preview testing.
 
-Progression writes must be calculated and validated server-side. Guest progress remains local until an explicit account-link/import step; merging should preserve the best star result and union unique tea and achievement IDs without duplicate rewards.
-
-## Deployment gates
-1. Apply the migration to both D1 databases.
-2. Implement and test account registration, login, logout, session expiry, optional email verification/recovery, and guest-progress import.
-3. Configure an outbound email sender before enabling email verification.
-4. Test on Preview, including two-device sync and duplicate requests.
-5. Only then enable account registration in Production.
+## Remaining deployment gates
+1. Run the complete test suite and confirm the Preview build.
+2. Confirm account registration, login, guest import, star/tea/Rhythm Point rewards, shop purchases, and guardian visuals on Preview.
+3. Configure an outbound email sender before enabling email verification or password recovery.
+4. After the checks pass, merge and deploy to Production, then verify the live Worker and Production D1 binding.
