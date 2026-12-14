@@ -1,10 +1,7 @@
-// The numbers of the battles. Change them here to make them easier or harder.
+// Planet guardian challenge settings: musical figures, time signatures, tempo, and difficulty.
 import { CELLS, METERS, barTicks, fillBar, syllableCount } from './rhythm.js';
 
-// 30-level campaign: true beginners → academy dictation.
-// Each planet has three guards: learn (slow/short), mix (medium + breathers), master (fast/longer).
-const w = (figures, need) => ({ figures: figures.split(' '), need: need.split(' ') });
-
+// 30-level campaign: true beginners → academy dictation. Each planet offers three musical difficulty settings.
 export const STAGES = [
   // Galaxy 1: First sips
   { meters: ['2/4','4/4'], bpm: {learn:50, mix:64, master:80}, fresh: ['q','h'], bars: {learn:1, mix:1, master:2}, figures: 'q h', need: 'q h' },
