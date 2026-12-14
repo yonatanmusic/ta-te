@@ -2,6 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
+import { assignTeam, canAdmitPlayer } from './room-state.js';
 
 const LIFETIME = 6 * 60 * 60 * 1000; // idle games are deleted after 6 hours
 const MAX_PLAYERS = 60;
@@ -32,7 +33,8 @@ export class Room extends DurableObject {
 
   async save(game) {
     await this.ctx.storage.put('game', game);
-    await this.ctx.storage.setAlarm(Date.now() + LIFETIME);
+    // Finished rooms keep their result briefly, then release the code and storage.
+    await this.ctx.storage.setAlarm(Date.now() + (game.phase === 'done' ? 10 * 60 * 1000 : LIFETIME));
   }
 
   async create(input) {
@@ -74,10 +76,10 @@ export class Room extends DurableObject {
       if (!/^[0-9a-f]{24}$/.test(token)) return json({ error: 'bad request' }, 400);
       id = token;
       if (!game.players[id]) {
-        if (Object.keys(game.players).length >= MAX_PLAYERS) return json({ error: 'full' }, 403);
-        const sizes = game.scores.map((_, team) => Object.values(game.players).filter((p) => p.team === team).length);
+        const online = new Set(this.online(game));
+        if (!canAdmitPlayer(game.players, online, MAX_PLAYERS)) return json({ error: 'full' }, 403);
         const name = (url.searchParams.get('name') || '').trim().slice(0, 16) || '?';
-        game.players[id] = { name, team: sizes.indexOf(Math.min(...sizes)) };
+        game.players[id] = { name, team: assignTeam(game.players, online, game.scores.length) };
         await this.save(game);
       }
     }
@@ -131,7 +133,10 @@ export class Room extends DurableObject {
     } else {
       const player = game.players[id];
       if (!player) return;
-      if (msg.type === 'leave' && game.phase === 'lobby') delete game.players[id];
+      if (msg.type === 'leave') {
+        // Keep an already-submitted answer for scoring; remove non-responders immediately.
+        if (!player.answer) delete game.players[id];
+      }
       else if (msg.type === 'answer' && game.phase === 'question' && step.kind !== 'say' && msg.step === game.step && !player.answer) {
         const correct = step.kind === 'match'
           ? Boolean(game.options[msg.choice]) && same(game.options[msg.choice], game.pattern)
@@ -170,6 +175,17 @@ export class Room extends DurableObject {
 
   async webSocketClose(socket, code) {
     try { socket.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ }
+    const [id] = this.ctx.getTags(socket);
+    if (!id || id === 'host') return;
+    const game = await this.load();
+    if (!game?.players[id]) return;
+    // A token may have multiple tabs; only mark it offline after its last socket closes.
+    const remaining = this.ctx.getWebSockets(id).filter((open) => open !== socket);
+    if (!remaining.length && !game.players[id].answer) {
+      delete game.players[id];
+      await this.save(game);
+      this.broadcast(game);
+    }
   }
 
   async close() {
