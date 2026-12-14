@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectOnsets, score } from '../public/js/listen.js';
-import { countBars, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
+import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
 
 function framesWith(pulses = [], duration = 4, hop = 0.01, noise = 0.001) {
@@ -77,4 +77,21 @@ test('multiplayer scoring excludes disconnected players who never answered', () 
   assert.equal(averageTeamGain(players, 0, online), 70);
   assert.equal(averageTeamGain(players, 1, online), 150);
   assert.equal(averageTeamGain({ offlineNoAnswer: { team: 0 } }, 0, new Set()), null);
+});
+
+
+test('every campaign stage can generate valid rhythms for every guard and weapon', () => {
+  for (let stage = 1; stage <= STAGES.length; stage++) {
+    for (const weapon of ['cannon', 'blasters']) {
+      for (const guard of ['learn', 'mix', 'master']) {
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const loaded = loadRhythm(stage, weapon, guard);
+          assert.equal(countBars(loaded.bar, loaded.meter), STAGES[stage - 1].bars[guard],
+            `stage ${stage}, ${weapon}, ${guard}`);
+          assert.ok(loaded.bar.length > 0);
+          assert.ok(loaded.bar.every((id) => /^[a-z0-9]+$/.test(id)));
+        }
+      }
+    }
+  }
 });
