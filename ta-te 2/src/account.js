@@ -155,7 +155,7 @@ async function progressSnapshot(env, playerId) {
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress')) return null;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop')) return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
 
   if (path === '/api/auth/register' && request.method === 'POST') {
