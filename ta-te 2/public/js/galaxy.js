@@ -29,11 +29,6 @@ const PLANETS = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff', '#ff6b57
 const XS = [24, 68, 44, 76, 32, 60];
 const STEP = 150;
 const GALAXY_SIZE = 6;
-const GALAXY_COLORS = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'];
-const GALAXY_NAMES = {
-  en: ['First sips', 'Splitting the beat', 'Flow and swing', 'Strange worlds', 'The Academy'],
-  he: ['לגימות ראשונות', 'פיצול הפעמה', 'זרימה ונדנוד', 'עולמות מוזרים', 'האקדמיה'],
-};
 
 const art = (markup, cls, style) => { const d = h('div', { class: cls, style }); d.innerHTML = markup; return d; };
 
@@ -46,16 +41,19 @@ export function galaxy(root) {
   const galaxyOf = (n) => Math.floor((n - 1) / GALAXY_SIZE);
   const lines = STAGES.slice(1).map((_, i) => {
     const [x1, y1] = at(i + 1), [x2, y2] = at(i + 2);
-    const g = galaxyOf(i + 1);
-    const color = GALAXY_COLORS[g] || '#fff';
+    const sameGalaxy = galaxyOf(i + 1) === galaxyOf(i + 2);
     const mine = owned(i + 1) && owned(i + 2);
-    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#19f0c0' : color}" stroke-width="${mine ? 4 : 2}" opacity="${mine ? 1 : 0.55}"/>`;
+    const opacity = sameGalaxy ? (mine ? 1 : 0.4) : 0.15;
+    const width = sameGalaxy ? (mine ? 4 : 2) : 1;
+    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#19f0c0' : '#fff'}" stroke-width="${width}" opacity="${opacity}"/>`;
   }).join('');
 
-  const labels = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
-    const y = g * GALAXY_SIZE * STEP + 30;
-    const name = GALAXY_NAMES[lang][g] || `Galaxy ${g + 1}`;
-    return h('div', { class: 'galaxy-label', style: `top:${y}px; color:${GALAXY_COLORS[g]}` }, name);
+  // Soft background bands for each galaxy (no text)
+  const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
+    const top = g * GALAXY_SIZE * STEP + 20;
+    const height = GALAXY_SIZE * STEP - 40;
+    const alpha = g % 2 === 0 ? 0.04 : 0.08;
+    return h('div', { class: 'galaxy-band', style: `top:${top}px; height:${height}px; background:rgb(255 255 255 / ${alpha})` });
   });
 
   const planets = STAGES.map((s, i) => {
@@ -79,7 +77,7 @@ export function galaxy(root) {
 
   const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 40}px` });
   map.innerHTML = `<svg class="routes" width="100%" height="100%">${lines}</svg>`;
-  map.append(...labels, ...planets);
+  map.append(...bands, ...planets);
   const openAll = store.get('openAll') === '1';
   const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
   const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
