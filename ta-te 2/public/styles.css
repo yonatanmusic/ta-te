@@ -20,7 +20,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.05rem/1.5 'Rubik', sans-serif; }
+body { margin: 0; overflow-x: clip; background: var(--paper); color: var(--ink); font: 400 1.05rem/1.5 'Rubik', sans-serif; }
 header, main { max-width: 46rem; margin-inline: auto; padding-inline: 1rem; }
 header { display: flex; justify-content: space-between; align-items: center; padding-block: .75rem; }
 header > div { display: flex; align-items: center; gap: .5rem; }
@@ -253,19 +253,23 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .pick { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
 select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radius: 99px; border: 2.5px solid var(--ink); background: var(--card); color: var(--ink); }
 
-.galaxy { position: relative; height: 100%; overflow: hidden; }
-.galaxy-band { position: absolute; left: 0; right: 0; border-radius: 1rem; pointer-events: none; }
-.routes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0 !important; z-index: 1 !important; }
-.routes line { stroke-linecap: round; }
 
-/* Nodes are absolutely placed on the map by inline left/top. */
-.node { position: absolute; z-index: 10 !important; z-index: 5 !important; display: flex; flex-direction: column; align-items: center; gap: .35rem;
-  width: 11rem; margin-left: -5.5rem; text-decoration: none; color: inherit; text-align: center; }
+.galaxy { position: relative; overflow: visible; background: #000; }
+.sky-layer, .routes, .nodes-layer, .galaxy-spiral { position: absolute; left: 0; right: 0; pointer-events: none; }
+.sky-layer { top: 0; z-index: 0; }
+.galaxy-spiral { z-index: 0; }
+.routes { inset: 0; width: 100%; height: 100%; z-index: 1; }
+.routes line { stroke-linecap: round; }
+.nodes-layer { inset: 0; z-index: 2; pointer-events: none; }
+
+.node { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: .35rem;
+  width: 9.5rem; margin-left: -4.75rem; text-decoration: none; color: inherit; text-align: center; pointer-events: auto; }
 .node .planet { position: relative; display: block; width: 4.4rem; height: 4.4rem; border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff8, transparent 42%), var(--c, #aaa);
   box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 3px rgb(255 255 255 / .15); transition: transform .15s; }
-.node .planet.ringed::after { content: ''; position: absolute; width: 7rem; height: 1.1rem;
-  margin: 1.6rem 0 0 -1.3rem; border-radius: 50%; border: 3px solid rgb(255 255 255 / .5); transform: rotate(-14deg); }
+.node .planet.ringed::after { content: ''; position: absolute; left: 50%; top: 50%; width: 158%; height: 34%;
+  border-radius: 50%; border: 3px solid rgb(255 255 255 / .6); transform: translate(-50%, -50%) rotate(-16deg);
+  pointer-events: none; box-sizing: border-box; }
 .node .flag, .node .guard, .node .here { position: absolute; }
 .node .flag { width: 3.4rem; top: -2.6rem; left: 50%; margin-left: -1.7rem; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .4)); }
 .node .guard { width: 6rem; top: -3.4rem; left: 50%; margin-left: -3rem; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .45)); }
@@ -281,19 +285,32 @@ select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radi
 .node.next .planet { box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 4px #19f0c0, 0 0 18px #19f0c0; }
 a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 
-/* Empire header above the map */
-.empire { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.empire h1 { margin: 0; }
+.empire { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.empire h1 { margin: 0; font-size: clamp(2.2rem, 8vw, 3.6rem); }
 .empire p { margin: .2rem 0 .5rem; color: var(--soft); }
 .empire .teacup { width: 4.5rem; height: 4.5rem; flex: none; }
-.territory { display: flex; gap: .3rem; direction: ltr; }
-.territory i { width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid var(--soft); }
+.territory { display: flex; flex-wrap: wrap; gap: .28rem; width: 9.2rem; direction: ltr; }
+.territory i { width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid var(--soft); flex: none; }
 .territory i.mine { background: #19f0c0; border-color: #19f0c0; }
 
-/* Bottom dock bar */
-.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap;
-  margin: 1rem auto; max-width: 30rem; padding: .5rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
-.dockbar .btn { flex: 1 1 0; min-height: 2.6rem; min-width: 7.5rem; font-size: 1rem; padding: .35rem 1.2rem; white-space: nowrap; text-align: center; }
+.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap;
+  margin: 1rem auto; max-width: 32rem; padding: .4rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
+.dockbar .btn { flex: 1 1 0; min-height: 2.6rem; min-width: 0; font-size: 1rem; padding: .35rem .9rem; white-space: nowrap; text-align: center; }
 .dockbar .btn.party { margin-top: 0; }
 
-\n/* lines behind planets forced */\n\n/* z-index forced again */\n
+@media (max-width: 40rem) {
+  header, main { padding-inline: .7rem; }
+  .node { width: 7.4rem; margin-left: -3.7rem; }
+  .node .planet { width: 3.5rem; height: 3.5rem; }
+  .node .label { font-size: 1.2rem; }
+  .node .guard { width: 4.4rem; top: -2.2rem; margin-left: -2.2rem; }
+  .node .flag { width: 2.6rem; top: -1.8rem; margin-left: -1.3rem; }
+  .node .here { width: 3.4rem; bottom: 2.4rem; margin-left: -1.7rem; }
+  .empire .teacup { width: 3.4rem; height: 3.4rem; }
+  .territory { width: 7.2rem; gap: .18rem; }
+  .territory i { width: .62rem; height: .62rem; }
+  .dockbar { border-radius: 1.1rem; margin-inline: 0; }
+  .dockbar .btn { font-size: .92rem; padding: .3rem .45rem; }
+}
+
+\n\n\n\n
