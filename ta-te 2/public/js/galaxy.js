@@ -2,7 +2,7 @@
 import { t, lang, store } from './i18n.js';
 import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
-import { BOSSES, SHIP } from './battle-art.js';
+import { GUARDIANS, SHIP, planetLook } from './battle-art.js';
 import { logo } from './logo.js';
 
 const TEAS = [
@@ -23,9 +23,8 @@ export const stageName = (n) => `${t('level')} ${lang === 'he' ? HEBREW[n - 1] :
 export const stars = (n) => Number(store.get(`won${n}`) || 0);
 export const owned = (n) => stars(n) > 0;
 export const unlocked = (n) => n === 1 || owned(n - 1) || owned(n) || store.get('openAll') === '1';
-export const bossLook = (n) => ({ art: BOSSES[(n - 1) % BOSSES.length], hue: Math.floor((n - 1) / BOSSES.length) * 115 });
+export const bossLook = (n) => ({ art: GUARDIANS[(n - 1) % GUARDIANS.length].art, hue: 0 });
 
-const PLANETS = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff', '#ff6b57', '#c58bff', '#4fd1ff', '#ffd84d'];
 const XS = [28, 68, 40, 72, 32, 58];
 const STEP = 150;
 const GALAXY_SIZE = 6;
@@ -141,7 +140,9 @@ export function galaxy(root) {
     const n = i + 1;
     const [x, y] = at(n);
     const open = unlocked(n);
-    const { art: boss, hue } = bossLook(n);
+    const guardian = GUARDIANS[n - 1];
+    const boss = guardian.art;
+    const look = planetLook(n);
     const inside = [
       (() => {
         const ringCount = [0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 1, 0][i] || 0;
@@ -158,12 +159,15 @@ export function galaxy(root) {
         }).flat();
         return h('span', { class: 'planet-system' },
           ...ringLayers.filter((_, ringIndex) => ringIndex % 2 === 0),
-          h('span', { class: 'planet', style: `--c:${PLANETS[i % PLANETS.length]}` }),
+          h('span', { class: 'planet', style: `--c:${look.color};--planet-light:${look.light};--planet-accent:${look.accent};--planet-pattern:${look.pattern}` }),
           ...ringLayers.filter((_, ringIndex) => ringIndex % 2 === 1));
       })(),
       owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
-        : art(boss, 'guard', `filter:hue-rotate(${hue}deg)`),
-      h('span', { class: 'label' }, h('strong', {}, stageName(n)), h('span', { dir: 'ltr' }, s.meters.join('  ')),
+        : art(boss, 'guard'),
+      h('span', { class: 'label' }, h('strong', {}, stageName(n)),
+        h('small', { class: 'guardian-name' }, lang === 'he' ? guardian.he : guardian.name),
+        h('span', { dir: 'ltr' }, s.meters.join('  ')),
+        h('span', { class: 'planet-stars', dir: 'ltr', 'aria-label': `${stars(n)} / 3 stars` }, [1, 2, 3].map((v) => h('i', { class: v <= stars(n) ? 'full' : '' }, '★'))),
         owned(n) ? h('em', {}, teaName(n)) : null),
       n === next && open ? art(SHIP, 'here') : null,
     ];
