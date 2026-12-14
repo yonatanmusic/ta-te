@@ -39,7 +39,7 @@ export const STAGES = [
   { meters: ['2/4','4/4'], bpm: {learn:76, mix:92, master:112}, fresh: ['ssss','re','ess'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ssss re ess','re'), blasters: w('ssss','ssss')} },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:80, mix:96, master:116}, fresh: ['syn','dqe','tri'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('syn dqe tri','syn'), blasters: w('tri','tri')} },
   { meters: ['6/8','9/8'], bpm: {learn:70, mix:84, master:100}, fresh: ['cq','ceee','cdot'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('cq ceee cdot','cdot'), blasters: w('ceee','ceee')} },
-  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cqe','ceee'), blasters: w('ssss','ssss')} },
+  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cqe ssss','ceee'), blasters: w('ssss ceee','ssss')} },
   { meters: ['4/4','6/8','7/8'], bpm: {learn:80, mix:96, master:120}, fresh: ['syn','tri','ssss','ceee'], bars: {learn:3, mix:4, master:4}, weapons: {cannon: w('syn tri ssss','syn'), blasters: w('ceee ssss','ceee')} },
 ].map((s, i) => ({ ...s, hull: 120 + i * 3, hit: 18 + Math.floor(i / 5) }));
 
