@@ -50,6 +50,17 @@ describe("Ta-Te account and progression API", () => {
       { stage: 2, stars: 2, attempts: 1 },
     ]);
 
+    const bought = await api('/api/shop/buy', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'cup_mint' }) });
+    expect(bought.status).toBe(200);
+    const boughtData = await bought.json();
+    expect(boughtData.rhythmPoints).toBe(70);
+    expect(boughtData.ownedItems).toContain('cup_mint');
+    const equipped = await api('/api/shop/equip', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'cup_mint' }) });
+    expect(equipped.status).toBe(200);
+    expect((await equipped.json()).selectedItem).toBe('cup_mint');
+    const shop = await api('/api/shop', { headers: { Cookie: cookie } });
+    expect((await shop.json()).rhythmPoints).toBe(70);
+
     const logout = await api("/api/auth/logout", {
       method: "POST",
       headers: { Cookie: cookie, "Content-Type": "application/json" },
@@ -65,7 +76,7 @@ describe("Ta-Te account and progression API", () => {
       body: json({ identifier: username, password }),
     });
     expect(login.status).toBe(200);
-    expect((await login.json()).progress.rhythmPoints).toBe(150);
+    expect((await login.json()).progress.rhythmPoints).toBe(70);
   });
 
   it("rejects weak passwords and invalid usernames", async () => {
