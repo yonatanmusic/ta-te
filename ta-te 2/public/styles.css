@@ -167,10 +167,9 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .brick:has(.len-48) { width: 11rem; }
 .cell svg { align-self: flex-start; }
 
-/* Battles */
+/* Planet guardian trials */
 .battle-link { display: flex; flex-direction: column; text-align: center; margin-top: 1.5rem; padding: 1.4rem 1rem; border-radius: 6rem 6rem 1rem 1rem; background: linear-gradient(#150f36, #4a1d6e); color: #f4f1ff; text-decoration: none; border: 3px solid var(--mint); }
 .battle-link strong { font: 700 3.6rem/1 var(--display); }
-
 .stage-list { display: grid; gap: .7rem; }
 .stage-card { display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; border-radius: 2.5rem 2.5rem 1rem 1rem; color: #fff; text-decoration: none; background: linear-gradient(120deg, var(--a), var(--b)); border: 2px solid var(--n); }
 .stage-card .thumb { width: 5.5rem; flex: none; }
@@ -183,54 +182,17 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .look-3 { --a: #062a22; --b: #1f6b3f; --n: #b6ff5c; } .look-4 { --a: #1b1030; --b: #6b3a25; --n: #ffb13d; }
 .look-5 { --a: #0a0a24; --b: #2d2a66; --n: #8fd6ff; } .look-6 { --a: #240818; --b: #7a1233; --n: #ff5a47; }
 .look-7 { --a: #05051a; --b: #3b1670; --n: #ff6be6; }
-
 .in-battle header { display: none; }
 .battle-top { display: flex; justify-content: space-between; align-items: center; padding-block: .3rem; }
 .battle-top h1 { margin: 0; font-size: 2rem; }
 .battle-top .btn { min-height: 2.2rem; font-size: .95rem; }
-
-/* The arena: rival on top with its bars, you at the bottom with yours. */
 .scene { position: relative; height: 21rem; margin-bottom: .5rem; border-radius: 1.5rem; overflow: hidden; background: #0b0724; color: #fff; }
 .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stars circle { animation: twinkle 2.4s ease-in-out infinite alternate; }
 .stars .s1 { animation-delay: .8s; } .stars .s2 { animation-delay: 1.6s; }
 @keyframes twinkle { to { opacity: .2; } }
-.side { position: absolute; left: .5rem; right: .5rem; z-index: 2; display: flex; align-items: center; gap: .7rem; padding: .35rem .8rem; border-radius: 1rem; background: rgb(11 7 36 / .82); border: 2.5px solid var(--who); box-shadow: 0 0 14px var(--who); }
-.side.rival { top: .5rem; --who: #ff3d6e; }
-.side.you { bottom: .5rem; --who: #19f0c0; }
-.side > strong { font: 700 2rem/1 var(--display); color: var(--who); min-width: 3rem; }
-.side > div { flex: 1; display: grid; gap: .15rem; }
-.gauge { display: grid; grid-template-columns: 4.6rem 1fr 2rem; align-items: center; gap: .4rem; font-size: .75rem; line-height: 1.2; }
-.gauge div { height: .6rem; border-radius: 99px; background: rgb(255 255 255 / .18); overflow: hidden; }
-.gauge i { display: block; height: 100%; background: var(--fill); transition: width .25s; }
-.g-shield { --fill: #4db8ff; } .g-hull { --fill: #ff3d6e; } .g-ship { --fill: #19f0c0; } .g-heat { --fill: #ffb13d; }
 .fighter { position: absolute; }
 .fighter svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 8px rgb(255 255 255 / .25)); }
-.fighter.bot { right: 8%; top: 4.6rem; width: 8.5rem; height: 8.5rem; animation: hover 2.2s ease-in-out infinite alternate; }
-.fighter.ship { left: 4%; bottom: 4.6rem; width: 9.5rem; height: 6.7rem; animation: hover 2.8s ease-in-out infinite alternate; }
-.fighter.down { animation: fall .9s ease-in forwards; }
-.ship.hot svg { filter: drop-shadow(0 0 10px #ff3d2e) saturate(1.6); }
-.flame { animation: flicker .18s steps(2) infinite; transform-origin: 38px 92px; }
-.steam { animation: twinkle 1.1s ease-in-out infinite alternate; }
-.bubble { position: absolute; inset: -.6rem; border-radius: 50%; border: 3px solid #8fd6ff; background: radial-gradient(circle, transparent 55%, rgb(77 184 255 / .35)); box-shadow: 0 0 16px #4db8ff; transition: opacity .3s, transform .3s; }
-.bubble.gone { opacity: 0; transform: scale(1.35); }
-@keyframes hover { to { transform: translateY(-9px); } }
-@keyframes flicker { to { transform: scaleX(.7); } }
-@keyframes fall { to { transform: translateY(5rem) rotate(35deg); opacity: 0; } }
-.shot { position: absolute; z-index: 3; left: -14px; top: -14px; width: 28px; height: 28px; }
-.shot.leaf { background: linear-gradient(135deg, #fff6b0, #ffb300); border-radius: 100% 0; box-shadow: 0 0 20px 4px #ffc62e; }
-.shot.flower { background: radial-gradient(circle, #ffc62e 22%, #fff 26%); border-radius: 45% 55% 45% 55%; box-shadow: 0 0 16px 3px #9ff5e0; }
-.shot.bean { background: linear-gradient(115deg, #7a4a2e 44%, #2a1509 48% 54%, #7a4a2e 58%); border-radius: 50%; box-shadow: 0 0 20px 6px #ff3d6e; }
-.spark { position: absolute; z-index: 3; width: 7px; height: 7px; margin: -4px; border-radius: 50%; pointer-events: none; }
-.float { position: absolute; z-index: 4; transform: translateX(-50%); color: #fff; font: 700 2.4rem/1 var(--display); text-shadow: 0 0 8px #0b0724, 0 0 8px #0b0724; white-space: nowrap; }
-.story { margin-block: .4rem; }
-.story:empty { display: none; }
-.weapons { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-.weapon { display: flex; flex-direction: column; gap: .3rem; padding: 1rem .6rem .8rem; border: 0; border-radius: 3.5rem 3.5rem .8rem .8rem; font: 600 .95rem 'Rubik', sans-serif; cursor: pointer; }
-.weapon strong { font: 700 2.1rem/1 var(--display); }
-.weapon.cannon { background: var(--lemon); color: #1c1450; }
-.weapon.blasters { background: var(--mint); color: #1c1450; }
-.weapon.defend { grid-column: 1 / -1; background: var(--blue); color: #fff; }
 .wave { display: block; width: 100%; height: 28px; direction: ltr; }
 .verdict { font-size: 2.6rem; }
 .panel h2 { font-size: 1.7rem; margin-block: .2rem; }
@@ -239,8 +201,7 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .panel .cell svg { height: 3rem; }
 .panel .status { font-size: 1.8rem; margin-block: .4rem; min-height: 1.8rem; }
 .panel .actions { margin-block: .4rem; }
-@media (prefers-reduced-motion: reduce) { .fighter, .stars circle, .flame, .steam { animation: none; } .fighter.down { opacity: .3; } .gauge i, .bubble { transition: none; } }
-
+@media (prefers-reduced-motion: reduce) { .stars circle { animation: none; } }
 /* Star map home */
 .c-thirty { background: #ffe0a3; }
 .syllables.tiny { font-size: 1.05rem !important; }
@@ -332,3 +293,45 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   .planet-system .ring { width: 174%; height: 42%; }
 }
 @media (prefers-reduced-motion: reduce) { .galaxy-spiral svg { animation: none; } }
+
+
+/* Ancient Celestial Coffee Sphinx guardian trial */
+.guardian-scene { height: 25rem; background: radial-gradient(ellipse at 50% 60%, #5a3b70, #120b38 70%); }
+.guardian-status, .warmth-status { position: absolute; z-index: 3; left: .65rem; right: .65rem; display: grid; grid-template-columns: 1fr auto; gap: .25rem .6rem; align-items: center; padding: .45rem .8rem; border: 2px solid rgb(255 255 255 / .7); border-radius: 1rem; background: rgb(11 7 36 / .88); color: #fff; }
+.guardian-status { top: .55rem; border-color: #ffc62e; box-shadow: 0 0 14px rgb(255 198 46 / .45); }
+.warmth-status { bottom: .55rem; border-color: #9ff5e0; box-shadow: 0 0 14px rgb(159 245 224 / .35); }
+.meter-caption { display: flex; justify-content: space-between; align-items: center; grid-column: 1 / -1; gap: .5rem; font-size: .82rem; }
+.meter-caption strong { font: 700 1.55rem/1 var(--display); }
+.meter-caption span { opacity: .9; }
+.progress-track { height: .8rem; border-radius: 99px; background: rgb(255 255 255 / .18); overflow: hidden; }
+.progress-track i { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .35s ease; }
+.blessing-track i { background: linear-gradient(90deg, #c58bff, #ffc62e); box-shadow: 0 0 12px #ffc62e; }
+.warmth-track i { background: linear-gradient(90deg, #59a9ff, #9ff5e0, #ffc62e); }
+.meter-number { min-width: 2.6rem; text-align: end; font-weight: 800; font-variant-numeric: tabular-nums; }
+.guardian { z-index: 1; right: 50%; transform: translateX(50%); top: 4.1rem; width: 9.5rem; height: 9rem; filter: drop-shadow(0 0 15px rgb(255 198 46 / .4)); animation: guardian-float 3s ease-in-out infinite alternate; }
+.guardian-speech { position: absolute; z-index: 2; top: 13rem; left: 50%; transform: translateX(-50%); width: min(86%, 24rem); margin: 0; padding: .5rem .8rem; border-radius: 1rem; text-align: center; background: rgb(255 248 220 / .95); color: #24162d; font-weight: 700; box-shadow: 0 3px 12px #0006; }
+.player-cup { z-index: 2; left: 50%; transform: translateX(-50%); bottom: 4rem; width: 7.5rem; height: 6.4rem; transition: filter .5s, opacity .5s; }
+.player-cup svg { overflow: visible; }
+.player-cup.cold-1 svg { filter: hue-rotate(145deg) saturate(.9); }
+.player-cup.cold-2 svg { filter: hue-rotate(160deg) saturate(.65) brightness(1.12); }
+.player-cup.cold-3 svg { filter: hue-rotate(170deg) saturate(.45) brightness(1.25); }
+.player-cup.cold-4 svg { filter: hue-rotate(180deg) saturate(.25) brightness(1.45); }
+.player-cup::after { content: ' '; position: absolute; inset: 18% 17% 3%; border-radius: 0 0 40% 40%; pointer-events: none; opacity: 0; background: linear-gradient(135deg, #eaffff99, #7ddcff33); border: 2px solid #eaffff; clip-path: polygon(0 0,100% 0,88% 100%,12% 100%); transition: opacity .4s; }
+.player-cup.cold-2::after { opacity: .25; }
+.player-cup.cold-3::after { opacity: .55; }
+.player-cup.cold-4::after, .player-cup.frozen::after { opacity: .9; background: repeating-linear-gradient(135deg, #eaffffbb 0 5px, #8edbff55 5px 10px); }
+.player-cup.frozen { filter: drop-shadow(0 0 16px #9deaff); }
+.player-cup.frozen::before { content: '❄'; position: absolute; z-index: 4; left: 50%; top: -1rem; transform: translateX(-50%); font-size: 2.5rem; color: #eaffff; text-shadow: 0 0 10px #65cfff; }
+.cup-frozen .guardian-speech { background: #dff7ff; }
+.guardian-panel .story { max-width: 42rem; }
+.guardian-panel .status { font-size: 1.65rem; }
+.challenge-rhythm, .result-rhythm { margin-block: .8rem; }
+@keyframes guardian-float { to { transform: translate(50%, -7px); } }
+@media (max-width: 34rem) {
+  .guardian-scene { height: 23rem; }
+  .guardian { width: 7.5rem; height: 7.2rem; top: 4.2rem; }
+  .guardian-speech { top: 12rem; font-size: .9rem; }
+  .player-cup { width: 6.2rem; height: 5.4rem; bottom: 4.1rem; }
+  .meter-caption strong { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: reduce) { .guardian { animation: none; } .progress-track i { transition: none; } }
