@@ -1,3 +1,4 @@
+/* FORCE-V2 1797265460.4430408 */
 @font-face { font-family: 'Karantina'; font-weight: 700; font-display: swap; src: url('/fonts/karantina-hebrew-700-normal.woff2') format('woff2'); unicode-range: U+0591-05F4, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
 @font-face { font-family: 'Karantina'; font-weight: 700; font-display: swap; src: url('/fonts/karantina-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+2013-2014, U+2018-201E, U+2022-2026, U+2212; }
 @font-face { font-family: 'Rubik'; font-weight: 400; font-display: swap; src: url('/fonts/rubik-hebrew-400-normal.woff2') format('woff2'); unicode-range: U+0591-05F4, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
@@ -294,7 +295,3 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   margin: 1rem auto; max-width: 30rem; padding: .5rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
 .dockbar .btn { min-height: 2.6rem; min-width: 7.5rem; font-size: 1rem; padding: .35rem 1.2rem; white-space: nowrap; text-align: center; }
 
-
-/* dock buttons equalized */
-
-/* buttons equalized v2 */
