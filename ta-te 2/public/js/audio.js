@@ -76,7 +76,7 @@ export function play(pattern, { meter = '4/4', bpm = 70, sound = true, onCount, 
 export async function openMic(onLevel) {
   const c = audio();
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false },
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
   });
   try {
     await (c.moduleLoaded ??= c.audioWorklet.addModule('/js/meter-worklet.js'));

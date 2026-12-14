@@ -265,14 +265,9 @@ select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radi
 
 .node { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: .35rem;
   width: 9.5rem; margin-left: -4.75rem; text-decoration: none; color: inherit; text-align: center; pointer-events: auto; }
-.node .planet { position: relative; display: block; width: 4.4rem; height: 4.4rem; border-radius: 50%;
+.node .planet { position: relative; display: block; flex: none; width: 4.4rem; height: 4.4rem; border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff8, transparent 42%), var(--c, #aaa);
   box-shadow: inset -0.6rem -0.6rem 0 rgb(0 0 0 / .25), 0 0 0 3px rgb(255 255 255 / .15); transition: transform .15s; }
-.node .planet.ringed { isolation: isolate; }
-.node .planet .ring { position: absolute; left: 50%; top: 50%; width: 168%; height: 38%; border-radius: 50%;
-  border: 4px solid transparent; transform: translate(-50%, -50%) rotate(-18deg); pointer-events: none; }
-.node .planet .ring.back { z-index: -1; border-top-color: #8f8a74; }
-.node .planet .ring.front { z-index: 2; border-bottom-color: #fff6e4; border-bottom-width: 5px; }
 .node .flag, .node .guard, .node .here { position: absolute; }
 .node .flag { width: 3.4rem; top: -2.6rem; left: 50%; margin-left: -1.7rem; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .4)); }
 .node .guard { width: 6rem; top: -3.4rem; left: 50%; margin-left: -3rem; filter: drop-shadow(0 3px 5px rgb(0 0 0 / .45)); }
@@ -315,3 +310,25 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   .dockbar { border-radius: 1.1rem; margin-inline: 0; }
   .dockbar .btn { font-size: .92rem; padding: .3rem .45rem; }
 }
+
+
+/* Galaxy atmosphere, comet dust, and layered planetary rings */
+.galaxy-spiral { overflow: visible; opacity: .9; }
+.galaxy-spiral svg { transform-origin: 50% 50%; animation: galaxy-cloud-drift 34s ease-in-out infinite alternate; }
+.galaxy-spiral:nth-of-type(even) svg { animation-delay: -13s; }
+@keyframes galaxy-cloud-drift {
+  from { transform: scale(1) rotate(-1.2deg); }
+  to { transform: scale(1.035) rotate(1.2deg); }
+}
+.planet-system { position: relative; display: block; width: 4.4rem; height: 4.4rem; isolation: isolate; }
+.planet-system .planet { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
+.planet-system .ring { position: absolute; left: 50%; top: 50%; width: 174%; height: 42%;
+  border: 0; border-radius: 50%; transform: translate(-50%, -50%) rotate(-18deg); pointer-events: none; }
+.planet-system .ring.back { z-index: 0; border-top: 4px solid #b6b09a; border-left: 2px solid #918a76; opacity: .78; }
+.planet-system .ring.front { z-index: 2; border-bottom: 5px solid #fff0d0; border-right: 2px solid #d4c8a9;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .55)); }
+@media (max-width: 40rem) {
+  .planet-system { width: 3.5rem; height: 3.5rem; }
+  .planet-system .ring { width: 174%; height: 42%; }
+}
+@media (prefers-reduced-motion: reduce) { .galaxy-spiral svg { animation: none; } }
