@@ -124,7 +124,7 @@ export const syllableCount = (pattern) => pattern.reduce((n, id) => n + slots(id
 // Change them here if you teach other syllables.
 export const WORDS = {
   en: { 0: 'ta', 3: 'fa', 6: 'te', 9: 'fe', 4: 'te', 8: 'ti', 12: 'ti', hold: 'a', rest: '_', na: 'na', sin: 'sin', ko: 'ko', pa: 'pa', tied: '' },
-  he: { 0: 'תָאָ', 3: 'פָאָ', 6: 'תֶה', 9: 'פֶה', 4: 'תֶה', 8: 'תִי', 12: 'תִי', hold: 'אָ', rest: '_', na: 'נָאָ', sin: 'סִנ', ko: 'קוֹ', pa: 'פָּה', tied: '' },
+  he: { 0: 'תָאָ', 3: 'פָאָ', 6: 'תֶה', 9: 'פֶה', 4: 'תֶה', 8: 'תִי', 12: 'תִי', hold: 'אָ', rest: '_', na: 'נָאָ', sin: 'סִנְ', ko: 'קוֹ', pa: 'פָּה', tied: '' },
 };
 
 // What appears under a figure: one entry per syllable, held beat or rest.
