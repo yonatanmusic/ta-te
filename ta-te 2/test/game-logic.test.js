@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { detectOnsets, score } from '../public/js/listen.js';
+import { countBars, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
+
+function framesWith(pulses = [], duration = 4, hop = 0.01, noise = 0.001) {
+  const frames = [];
+  for (let i = 0; i <= duration / hop; i++) {
+    const t = i * hop;
+    const pulse = pulses.some(([start, end]) => t >= start && t <= end);
+    frames.push({ t, e: pulse ? 0.05 : noise });
+  }
+  return frames;
+}
+
+test('microphone detector ignores silence and steady background noise', () => {
+  assert.deepEqual(detectOnsets(framesWith([], 3, 0.01, 0)), []);
+  assert.deepEqual(detectOnsets(framesWith([], 3, 0.01, 0.012)), []);
+});
+
+test('microphone detector rejects a brief isolated transient', () => {
+  const frames = framesWith([], 3);
+  frames[100].e = 0.09;
+  assert.deepEqual(detectOnsets(frames), []);
+});
+
+test('microphone detector detects sustained syllable-like pulses', () => {
+  const found = detectOnsets(framesWith([[0.5, 0.62], [1.5, 1.62]]));
+  assert.equal(found.length, 2);
+  assert.ok(Math.abs(found[0] - 0.5) < 0.04);
+  assert.ok(Math.abs(found[1] - 1.5) < 0.04);
+});
+
+test('timing scorer gives full credit for consistently delayed correct notes', () => {
+  const result = score([1, 2, 3], [1.06, 2.06, 3.06]);
+  assert.deepEqual(result.results.map((item) => item.status), ['good', 'good', 'good']);
+  assert.equal(result.extra, 0);
+  assert.equal(result.stars, 3);
+});
+
+test('timing scorer reports missed and extra notes', () => {
+  const result = score([1, 2, 3], [1.06, 3.06, 4.06]);
+  assert.equal(result.results.filter((item) => item.status === 'missed').length, 1);
+  assert.equal(result.extra, 1);
+});
+
+test('campaign bar count uses note duration and the selected meter', () => {
+  assert.equal(countBars(['q', 'q', 'q', 'q'], '4/4'), 1);
+  assert.equal(countBars(['h', 'h', 'h', 'h'], '4/4'), 2);
+  assert.equal(countBars(['q', 'cq'], '5/8'), 1);
+  assert.equal(countBars(['q', 'cq', 'q', 'cq'], '5/8'), 2);
+});
+
+test('battle damage, victory and star thresholds remain coherent', () => {
+  const start = newFight(1);
+  const volley = fire(start, 'cannon', ['good', 'good'], 0, 1, 1);
+  assert.equal(volley.tier, 'full');
+  assert.equal(volley.fight.shield, 19);
+  assert.equal(volley.fight.ship, 100);
+  const defeated = { ...volley.fight, hull: 0 };
+  assert.equal(outcome(defeated), 'won');
+  assert.equal(starsFor({ turns: 1, accuracySum: 0.95 }), 3);
+  assert.equal(starsFor({ turns: 1, accuracySum: 0.8 }), 2);
+  assert.equal(starsFor({ turns: 1, accuracySum: 0.4 }), 1);
+});
