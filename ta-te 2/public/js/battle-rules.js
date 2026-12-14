@@ -81,7 +81,7 @@ export function loadRhythm(number, weapon, guard = 'mix', previous) {
 }
 
 // Percent scoring on the whole phrase. Longer = more rewarding.
-export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1) {
+export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1, stance = 'attack') {
   const f = { ...fight };
   const max = full(f.stage);
   const n = results.length || 1;
@@ -101,23 +101,39 @@ export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1) {
   const base = weapon === 'cannon' ? (f.shield > 0 ? WEAPONS.cannon.shield : WEAPONS.cannon.hull) : (f.shield > 0 ? WEAPONS.blasters.shield : WEAPONS.blasters.hull);
   const lengthBonus = bars >= 4 ? 2.2 : bars >= 3 ? 1.6 : bars >= 2 ? 1.25 : 1;
   const strength = tier === 'full' ? 1 : tier === 'normal' ? 0.7 : tier === 'graze' ? 0.4 : 0;
-  const damage = Math.ceil(base * strength * power * lengthBonus);
-
-  const onShield = f.shield > 0;
-  if (onShield) f.shield = Math.max(0, f.shield - damage);
-  else f.hull = Math.max(0, f.hull - damage);
-
-  f.hit += strength * n;
+  let damage = 0;
+  let onShield = f.shield > 0;
+  if (stance !== 'defend') {
+    damage = Math.ceil(base * strength * power * lengthBonus);
+    if (onShield) f.shield = Math.max(0, f.shield - damage);
+    else f.hull = Math.max(0, f.hull - damage);
+    f.hit += strength * n;
+  }
   const shots = [{ status: tier, damage, onShield, shield: f.shield, hull: f.hull }];
 
   f.raised = !f.shieldBack && f.hull > 0 && f.hull <= max.hull / 2;
   if (f.raised) { f.shield = 30; f.shieldBack = true; }
 
   const hit = STAGES[f.stage - 1].hit;
-  f.incoming = f.hull <= 0 ? 0 : Math.round(hit * (1 - accuracy * 0.8));
-  f.ship = Math.max(0, f.ship - f.incoming);
+  if (stance === 'defend') {
+    const block = tier === 'full' ? 1 : tier === 'normal' ? 0.7 : tier === 'graze' ? 0.35 : 0;
+    f.incoming = Math.round(hit * (1 - block));
+    f.ship = Math.max(0, f.ship - f.incoming);
+    const poke = tier === 'full' ? Math.ceil(10 * power) : 0;
+    if (poke) {
+      if (f.shield > 0) f.shield = Math.max(0, f.shield - poke);
+      else f.hull = Math.max(0, f.hull - poke);
+    }
+    shots[0].damage = poke;
+    shots[0].shield = f.shield;
+    shots[0].hull = f.hull;
+  } else {
+    const back = tier === 'full' ? 0 : tier === 'normal' ? 0.15 : tier === 'graze' ? 0.55 : 1;
+    f.incoming = f.hull <= 0 ? 0 : Math.round(hit * back);
+    f.ship = Math.max(0, f.ship - f.incoming);
+  }
 
-  return { fight: f, shots, accuracy, tier, bars };
+  return { fight: f, shots, accuracy, tier, bars, stance };
 }
 
 export const outcome = (f) => (f.hull <= 0 ? 'won' : f.ship <= 0 ? 'lost' : null);
