@@ -3,23 +3,39 @@
 
 export function detectOnsets(frames) {
   if (frames.length < 20) return [];
-  const e = frames.map((f, i) => (f.e + (frames[i - 1]?.e ?? f.e) + (frames[i + 1]?.e ?? f.e)) / 3);
+
+  const raw = frames.map((f) => Math.max(0, f.e));
+  const e = raw.map((value, i) =>
+    (value + (raw[i - 1] ?? value) + (raw[i + 1] ?? value)) / 3);
   const sorted = [...e].sort((a, b) => a - b);
-  const floor = sorted[Math.floor(sorted.length * 0.1)];
+  const floor = sorted[Math.floor(sorted.length * 0.2)];
   const peak = sorted[Math.floor(sorted.length * 0.98)];
-  if (peak < 0.008 || peak < floor * 3) return []; // silence or steady noise
-  // Quiet room noise stays well under a spoken syllable, so ignore it.
-  const threshold = Math.max(floor * 4.5, peak * 0.28);
+  if (peak < 0.008 || peak < floor * 3.2) return []; // silence or mostly steady noise
+
+  // A single click or bump can be loud, but usually lasts only one or two
+  // microphone frames. Require a short run of real input energy as well as
+  // a clear rise above the take's background level.
+  const threshold = Math.max(floor * 5, peak * 0.32, 0.008);
   const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
   const back = Math.max(2, Math.round(0.08 / hop));
+  const sustainFrames = Math.max(4, Math.round(0.03 / hop));
+  const sustainFloor = Math.max(floor * 2.2, threshold * 0.12);
+  const requiredActive = Math.ceil(sustainFrames * 0.6);
   const onsets = [];
-  let last = -1;
+  let last = -Infinity;
+
   for (let i = 1; i < e.length - 1; i++) {
+    if (e[i] <= threshold || e[i] < e[i - 1] || e[i] < e[i + 1]) continue;
     const dip = Math.min(...e.slice(Math.max(0, i - back), i));
-    if (e[i] > threshold && e[i] >= e[i - 1] && e[i] >= e[i + 1] && e[i] > dip * 2.4 && frames[i].t - last > 0.14) {
-      onsets.push(frames[i].t);
-      last = frames[i].t;
-    }
+    if (e[i] <= dip * 2.4 || frames[i].t - last <= 0.14) continue;
+
+    const end = Math.min(raw.length, i + sustainFrames);
+    let active = 0;
+    for (let j = i; j < end; j++) if (raw[j] > sustainFloor) active++;
+    if (active < requiredActive) continue;
+
+    onsets.push(frames[i].t);
+    last = frames[i].t;
   }
   return onsets;
 }
