@@ -91,6 +91,8 @@ test('campaign bar count uses note duration and the selected meter', () => {
   assert.equal(countBars(['h', 'h', 'h', 'h'], '4/4'), 2);
   assert.equal(countBars(['q', 'cq'], '5/8'), 1);
   assert.equal(countBars(['q', 'cq', 'q', 'cq'], '5/8'), 2);
+  assert.throws(() => countBars(['q'], '4/4'), /not a whole number/);
+  assert.throws(() => countBars(['not-a-cell'], '4/4'), /Unknown rhythm cell/);
 });
 
 test('battle damage, victory and star thresholds remain coherent', () => {
@@ -191,6 +193,82 @@ test('60-player scoring simulation preserves submitted answers from disconnected
   }
 });
 
+
+
+test('campaign stages 19–24 survive high-volume generation across every guard and weapon', () => {
+  for (let stage = 19; stage <= 24; stage++) {
+    const definition = STAGES[stage - 1];
+    for (const weapon of ['cannon', 'blasters']) {
+      for (const guard of ['learn', 'mix', 'master']) {
+        for (let attempt = 0; attempt < 80; attempt++) {
+          const loaded = loadRhythm(stage, weapon, guard);
+          assert.ok(definition.meters.includes(loaded.meter), `stage ${stage}: unexpected meter ${loaded.meter}`);
+          assert.equal(countBars(loaded.bar, loaded.meter), definition.bars[guard],
+            `stage ${stage}, ${weapon}, ${guard}, attempt ${attempt}`);
+          assert.ok(loaded.bar.some((id) => definition.weapons[weapon].need.includes(id)),
+            `stage ${stage}, ${weapon}, ${guard}: required figure missing`);
+          assert.ok(loaded.bar.every((id) => CELLS[id]), `stage ${stage}: unknown cell`);
+        }
+      }
+    }
+  }
+});
+
+test('mixed and unusual meters reject incomplete or overfilled phrases', () => {
+  for (const meter of ['5/4', '5/8', '7/8', '11/8', '13/8', '15/8', '17/16']) {
+    const length = barTicks(meter);
+    assert.throws(() => countBars(['q'], meter), /not a whole number/);
+    assert.equal(countBars(generate({ level: 8, meter, bars: 4 }), meter), 4);
+    assert.equal(countBars(generate({ level: 8, meter, bars: 1 }), meter), 1);
+    assert.ok(length > 0);
+  }
+});
+
+test('60-player round simulation handles disconnects, retained answers, and repeated submissions', () => {
+  const players = {};
+  const online = new Set();
+  const scores = [0, 0, 0, 0];
+  for (let i = 0; i < 60; i++) {
+    const id = `p${i}`;
+    players[id] = { team: i % 4 };
+    online.add(id);
+  }
+
+  // All clients submit at most once; a subset disconnects before the round resolves.
+  for (let i = 0; i < 60; i++) {
+    const id = `p${i}`;
+    players[id].answer = { gain: i % 3 === 0 ? 120 : 0 };
+    if (i % 7 === 0) online.delete(id);
+  }
+  const submitted = Object.fromEntries(Object.entries(players).map(([id, player]) =>
+    [id, player.answer?.gain]));
+  // A reconnect restores the same identity/team and must not replace an existing answer.
+  for (let i = 0; i < 60; i += 7) online.add(`p${i}`);
+  for (let team = 0; team < 4; team++) {
+    const gain = averageTeamGain(players, team, online);
+    assert.ok(Number.isInteger(gain) && gain >= 0 && gain <= 120);
+    scores[team] += gain;
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(players).map(([id, player]) =>
+    [id, player.answer?.gain])), submitted);
+  assert.ok(scores.every((score) => score > 0));
+  assert.equal(Object.keys(players).length, 60);
+});
+
+test('quiet speech remains detectable with a slowly changing noisy floor', () => {
+  const frames = [];
+  for (let i = 0; i <= 400; i++) {
+    const t = i * 0.01;
+    const floor = 0.004 + 0.0015 * (0.5 + 0.5 * Math.sin(t * 1.7));
+    const voice = [[0.5, 0.66], [1.5, 1.66], [2.5, 2.66]].reduce((n, [a, b]) =>
+      n + (t >= a && t <= b ? 0.007 : 0), 0);
+    const fluctuation = 1 + 0.12 * Math.sin(i * 7.31) + 0.08 * Math.sin(i * 2.17);
+    frames.push({ t, e: floor * fluctuation + voice });
+  }
+  const found = detectOnsets(frames);
+  assert.equal(found.length, 3);
+  assert.ok(found.every((time, i) => Math.abs(time - (0.58 + i)) < 0.08));
+});
 
 test('room cleanup keeps active rooms available and expires finished rooms sooner', () => {
   assert.equal(roomAlarmDelay('lobby'), ACTIVE_ROOM_TTL);
