@@ -32,6 +32,29 @@ const GALAXY_SIZE = 6;
 
 const art = (markup, cls, style) => { const d = h('div', { class: cls, style }); d.innerHTML = markup; return d; };
 
+function galaxyArt(count) {
+  const height = count * STEP + 40;
+  const stars = Array.from({ length: 80 }, (_, i) => {
+    const x = (i * 137) % 100;
+    const y = (i * 89) % height;
+    const r = (i % 5 === 0) ? 1.8 : (i % 3 === 0 ? 1.2 : 0.7);
+    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.4 + (i % 4) * 0.15}"/>`;
+  }).join('');
+  const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
+    const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2;
+    const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
+    return `<g opacity="0.18" stroke="${color}" fill="none" stroke-width="1.5">
+      <path d="M50% ${cy} m0 -40 a40 40 0 1 1 0 80 a50 50 0 1 0 0 -100 a60 60 0 1 1 0 120" />
+      <circle cx="50%" cy="${cy}" r="8" fill="${color}" opacity="0.4"/>
+    </g>`;
+  }).join('');
+  return `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none">
+    <rect width="100%" height="100%" fill="#000"/>
+    ${stars}
+    ${spirals}
+  </svg>`;
+}
+
 export function galaxy(root) {
   const count = STAGES.length;
   const have = STAGES.filter((_, i) => owned(i + 1)).length;
@@ -43,18 +66,10 @@ export function galaxy(root) {
     const [x1, y1] = at(i + 1), [x2, y2] = at(i + 2);
     const sameGalaxy = galaxyOf(i + 1) === galaxyOf(i + 2);
     const mine = owned(i + 1) && owned(i + 2);
-    const opacity = sameGalaxy ? (mine ? 1 : 0.4) : 0.15;
-    const width = sameGalaxy ? (mine ? 4 : 2) : 1;
-    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#19f0c0' : '#fff'}" stroke-width="${width}" opacity="${opacity}"/>`;
+    const opacity = sameGalaxy ? (mine ? 0.9 : 0.35) : 0.12;
+    const width = sameGalaxy ? (mine ? 3 : 1.5) : 1;
+    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#19f0c0' : '#aaa'}" stroke-width="${width}" opacity="${opacity}"/>`;
   }).join('');
-
-  // Soft background bands for each galaxy (no text)
-  const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
-    const top = g * GALAXY_SIZE * STEP + 20;
-    const height = GALAXY_SIZE * STEP - 40;
-    const alpha = g % 2 === 0 ? 0.04 : 0.08;
-    return h('div', { class: 'galaxy-band', style: `top:${top}px; height:${height}px; background:rgb(255 255 255 / ${alpha})` });
-  });
 
   const planets = STAGES.map((s, i) => {
     const n = i + 1;
@@ -75,9 +90,9 @@ export function galaxy(root) {
       : h('div', { class: cls, style, 'aria-label': `${stageName(n)}, ${t('locked')}` }, inside);
   });
 
-  const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 40}px` });
-  map.innerHTML = `<svg class="routes" width="100%" height="100%">${lines}</svg>`;
-  map.append(...bands, ...planets);
+  const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 40}px; background:#000` });
+  map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" style="position:absolute;inset:0">${lines}</svg>`;
+  map.append(...planets);
   const openAll = store.get('openAll') === '1';
   const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
   const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
