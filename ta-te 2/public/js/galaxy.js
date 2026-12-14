@@ -1,6 +1,3 @@
-// STYLE MATCH 1797269228.003395\n// FORCE 1797269014.5813935\n// FORCE ASSET UPLOAD 1797268629
-// This block exists solely to change the file hash so Cloudflare uploads it.
-// xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 // The home page: a star map of the planets the coffee bosses are guarding. (refresh-spirals-v2)
 import { t, lang, store } from './i18n.js';
 import { h } from './ui.js';
@@ -29,54 +26,57 @@ export const unlocked = (n) => n === 1 || owned(n - 1) || owned(n) || store.get(
 export const bossLook = (n) => ({ art: BOSSES[(n - 1) % BOSSES.length], hue: Math.floor((n - 1) / BOSSES.length) * 115 });
 
 const PLANETS = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff', '#ff6b57', '#c58bff', '#4fd1ff', '#ffd84d'];
-const XS = [24, 68, 44, 76, 32, 60];
+const XS = [28, 68, 40, 72, 32, 58];
 const STEP = 150;
 const GALAXY_SIZE = 6;
 
 const art = (markup, cls, style) => { const d = h('div', { class: cls, style }); d.innerHTML = markup; return d; };
 
 function galaxyArt(count) {
-  const height = count * STEP + 40;
-  // Stars
-  const stars = Array.from({ length: 90 }, (_, i) => {
-    const x = (i * 41 + (i % 5) * 17) % 100;
-    const y = (i * 67 + (i % 9) * 13) % height;
-    const r = i % 5 === 0 ? 1.6 : 0.9;
-    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.55 + (i % 3) * 0.15}"/>`;
+  const height = count * STEP + 160;
+  const stars = Array.from({ length: 110 }, (_, i) => {
+    const x = (i * 47 + (i % 5) * 13) % 100;
+    const y = (i * 73 + (i % 9) * 19) % height;
+    const r = i % 6 === 0 ? 1.5 : 0.8;
+    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.35 + (i % 4) * 0.12}"/>`;
   }).join('');
-  const bg = `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none;z-index:0">
-    <rect width="100%" height="100%" fill="#000"/>
-    ${stars}
-  </svg>`;
+  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}</svg>`;
 
-  // Stylized galaxy arms (matching the bold neon outline style of the characters)
-  const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
-    const top = g * GALAXY_SIZE * STEP + 10;
-    const h = GALAXY_SIZE * STEP - 10;
-    const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
-    return `<div class="galaxy-spiral" style="position:absolute;left:0;right:0;top:${top}px;height:${h}px;pointer-events:none;z-index:0;opacity:0.7">
-      <svg viewBox="0 0 240 240" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+  const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
+    const top = g * GALAXY_SIZE * STEP;
+    const h = GALAXY_SIZE * STEP + 40;
+    const hue = ['#d7a0ff', '#8fd4ff', '#ffc48a', '#ff9ec4', '#9eecc8'][g % 5];
+    const deep = ['#6d4ad4', '#2f7ea8', '#c45a32', '#a84a78', '#2e8a72'][g % 5];
+    const blobs = [];
+    for (let arm = 0; arm < 2; arm++) {
+      for (let i = 0; i < 22; i++) {
+        const t = i / 21;
+        const ang = t * Math.PI * 3.4 + arm * Math.PI + g * 0.4;
+        const rad = 14 + t * 78;
+        const x = 100 + Math.cos(ang) * rad;
+        const y = 100 + Math.sin(ang) * rad * 0.7;
+        const r = 14 + (1 - t) * 10;
+        const col = i % 2 ? hue : deep;
+        blobs.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${r.toFixed(1)}" ry="${(r * 0.62).toFixed(1)}" fill="${col}" opacity="${(0.16 + (1 - t) * 0.28).toFixed(2)}" filter="url(#puff${g})"/>`);
+      }
+    }
+    return `<div class="galaxy-spiral" style="top:${top}px;height:${h}px">
+      <svg viewBox="0 0 200 200" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
         <defs>
+          <filter id="puff${g}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.4"/></filter>
           <radialGradient id="core${g}" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="${color}" stop-opacity="0.9"/>
-            <stop offset="70%" stop-color="${color}" stop-opacity="0.2"/>
-            <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+            <stop offset="0%" stop-color="#ffe6c4" stop-opacity="0.75"/>
+            <stop offset="28%" stop-color="${hue}" stop-opacity="0.4"/>
+            <stop offset="100%" stop-color="${deep}" stop-opacity="0"/>
           </radialGradient>
         </defs>
-        <!-- Soft core glow -->
-        <circle cx="120" cy="120" r="28" fill="url(#core${g})"/>
-        <!-- Two sweeping galaxy arms, bold outlines like the characters -->
-        <path d="M120 120 Q80 40 40 60 Q20 90 50 130 Q90 170 120 120" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
-        <path d="M120 120 Q160 200 200 180 Q220 150 190 110 Q150 70 120 120" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
-        <path d="M120 120 Q70 80 60 100" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.5"/>
-        <path d="M120 120 Q170 160 180 140" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.5"/>
-        <!-- Bright center -->
-        <circle cx="120" cy="120" r="6" fill="#fff" stroke="${color}" stroke-width="2"/>
+        <ellipse cx="100" cy="100" rx="96" ry="84" fill="${deep}" opacity="0.22" filter="url(#puff${g})"/>
+        ${blobs.join('')}
+        <ellipse cx="100" cy="100" rx="28" ry="18" fill="url(#core${g})"/>
       </svg>
     </div>`;
   }).join('');
-
-  return bg + spirals;
+  return sky + bands;
 }
 
 export function galaxy(root) {
@@ -87,7 +87,8 @@ export function galaxy(root) {
 
   const galaxyOf = (n) => Math.floor((n - 1) / GALAXY_SIZE);
   const lines = STAGES.slice(1).map((_, i) => {
-    const [x1, y1] = at(i + 1), [x2, y2] = at(i + 2);
+    const [x1, y0] = at(i + 1), [x2, y3] = at(i + 2);
+    const y1 = y0 + 34, y2 = y3 + 34;
     const sameGalaxy = galaxyOf(i + 1) === galaxyOf(i + 2);
     const mine = owned(i + 1) && owned(i + 2);
     const opacity = sameGalaxy ? (mine ? 0.9 : 0.35) : 0.12;
@@ -114,9 +115,11 @@ export function galaxy(root) {
       : h('div', { class: cls, style, 'aria-label': `${stageName(n)}, ${t('locked')}` }, inside);
   });
 
-  const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 40}px; background:#000` });
-  map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" style="position:absolute;inset:0;z-index:0">${lines}</svg>`;
-  map.append(...planets);
+  const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 160}px; background:#000` });
+  const layer = h('div', { class: 'nodes-layer' });
+  layer.append(...planets);
+  map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" aria-hidden="true">${lines}</svg>`;
+  map.append(layer);
   const openAll = store.get('openAll') === '1';
   const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
   const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
