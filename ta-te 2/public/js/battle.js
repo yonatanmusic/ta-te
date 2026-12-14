@@ -91,19 +91,21 @@ export function battle(root, stage) {
   function choose(message) {
     halt();
     const guardBtn = (g) => h('button', { type: 'button', class: `chip${currentGuard === g ? ' on' : ''}`, onclick: () => { currentGuard = g; choose(); } }, t(g));
-    const card = (id) => h('button', { type: 'button', class: `weapon ${id}`, onclick: () => aim(id) },
+    const card = (id) => h('button', { type: 'button', class: `weapon ${id}`, onclick: () => aim(id, 'attack') },
       h('strong', {}, t(id)), h('span', {}, t(`${id}Hint`)));
     show(
       h('p', { class: 'status', 'aria-live': 'polite' }, message || t(fight.shield > 0 ? 'shieldUp' : 'shieldDown')),
       h('div', { class: 'choices' }, guardBtn('learn'), guardBtn('mix'), guardBtn('master')),
-      h('div', { class: 'weapons' }, card('cannon'), card('blasters')),
+      h('div', { class: 'weapons' }, card('cannon'), card('blasters'),
+        h('button', { type: 'button', class: 'weapon defend', onclick: () => aim('cannon', 'defend') },
+          h('strong', {}, t('defend')), h('span', {}, t('defendHint')))),
       h('div', { class: 'actions' },
         button(t(tapping ? 'useVoice' : 'tapInstead'), () => { tapping = !tapping; if (!tapping && savedLag() === null) calibrate(); else choose(); }, 'quiet'),
         tapping ? null : button(t('recalibrate'), () => calibrate(), 'quiet')),
       tapping ? h('p', { class: 'note' }, t('tapWeaker')) : null);
   }
 
-  function aim(weapon) {
+  function aim(weapon, stance = 'attack') {
     halt();
     const loaded = loadRhythm(stage, weapon, currentGuard, previous);
     previous = loaded.bar;
@@ -143,7 +145,7 @@ export function battle(root, stage) {
       pad?.focus();
     }
 
-    show(h('h2', {}, t(weapon) + ' — ' + t(currentGuard)), holder, status, tapping ? pad : wave,
+    show(h('h2', {}, (stance === 'defend' ? t('defend') : t(weapon)) + ' — ' + t(currentGuard)), holder, status, tapping ? pad : wave,
       h('div', { class: 'actions' }, go, hear, back));
   }
 
@@ -164,7 +166,7 @@ export function battle(root, stage) {
     view.mark(noteList(bar), judged.results);
     const before = fight;
     const bars = Math.round(bar.reduce((n, id) => n + 1, 0) / 4) || 1;
-    const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars);
+    const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars, stance);
     fight = volley.fight;
     status.textContent = judged.extra
       ? t('tooMany', { n: judged.extra })
@@ -173,7 +175,21 @@ export function battle(root, stage) {
 
     const gap = 260;
     volley.shots.forEach((shot, i) => later(() => {
-      if (shot.status === 'miss' || shot.damage === 0) { float('ship', t('missed')); return; }
+      if (stance === 'defend') {
+        projectile('bean', 'bot', 'ship', () => {
+          if (shot.damage) {
+            projectile(weapon === 'cannon' ? 'leaf' : 'flower', 'ship', 'bot', () => {
+              set('shield', shot.shield); set('hull', shot.hull);
+              float('bot', `-${shot.damage}`);
+            });
+          }
+          if (fight.incoming) {
+            set('ship', fight.ship); float('ship', `-${fight.incoming}`); shake('ship'); burst('ship', '#ff3d6e');
+          } else float('ship', t('blocked'));
+        });
+        return;
+      }
+      if (shot.status === 'miss' || shot.damage === 0) { float('bot', t('missed')); return; }
       shipEl.animate([{ translate: '0' }, { translate: '-6px 4px' }, { translate: '0' }], { duration: 160 });
       projectile(weapon === 'cannon' ? 'leaf' : 'flower', 'ship', 'bot', () => {
         set('shield', shot.shield); set('hull', shot.hull);
@@ -186,7 +202,7 @@ export function battle(root, stage) {
     later(() => {
       set('shield', fight.shield);
       if (fight.raised) float('bot', t('shieldRaised'));
-      if (fight.incoming) {
+      if (stance !== 'defend' && fight.incoming) {
         later(() => projectile('bean', 'bot', 'ship', () => {
           set('ship', fight.ship); float('ship', `-${fight.incoming}`); shake('ship'); burst('ship', '#ff3d6e'); shake('scene');
         }), 350);
