@@ -102,10 +102,7 @@ export function galaxy(root) {
     const open = unlocked(n);
     const { art: boss, hue } = bossLook(n);
     const inside = [
-      h('span', { class: `planet-wrap${i % 3 === 1 ? ' ringed' : ''}` },
-        i % 3 === 1 ? h('i', { class: 'ring back', 'aria-hidden': 'true' }) : null,
-        h('span', { class: 'planet', style: `--c:${PLANETS[i % PLANETS.length]}` }),
-        i % 3 === 1 ? h('i', { class: 'ring front', 'aria-hidden': 'true' }) : null),
+      h('span', { class: 'planet', style: `--c:${PLANETS[i % PLANETS.length]}` }),
       owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
         : art(boss, 'guard', `filter:hue-rotate(${hue}deg)`),
       h('span', { class: 'label' }, h('strong', {}, stageName(n)), h('span', { dir: 'ltr' }, s.meters.join('  ')),
