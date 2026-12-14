@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectOnsets, score } from '../public/js/listen.js';
 import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
-import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
+import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay, ACTIVE_ROOM_TTL, FINISHED_ROOM_TTL } from '../src/room-state.js';
 
@@ -110,17 +110,20 @@ test('campaign bar count uses note duration and the selected meter', () => {
   assert.throws(() => countBars(['not-a-cell'], '4/4'), /Unknown rhythm cell/);
 });
 
-test('battle damage, victory and star thresholds remain coherent', () => {
-  const start = newFight(1);
-  const volley = fire(start, 'cannon', ['good', 'good'], 0, 1, 1);
-  assert.equal(volley.tier, 'full');
-  assert.equal(volley.fight.shield, 19);
-  assert.equal(volley.fight.ship, 100);
-  const defeated = { ...volley.fight, hull: 0 };
-  assert.equal(outcome(defeated), 'won');
-  assert.equal(starsFor({ turns: 1, accuracySum: 0.95 }), 3);
-  assert.equal(starsFor({ turns: 1, accuracySum: 0.8 }), 2);
-  assert.equal(starsFor({ turns: 1, accuracySum: 0.4 }), 1);
+test('guardian blessing rewards accurate rhythms and mistakes cool the teacup', () => {
+  const start = { warmth: 100, blessing: 0, turns: 0, accuracySum: 0 };
+  const perfect = scoreGuardian(start, [{status:'good'},{status:'good'},{status:'good'},{status:'good'}]);
+  assert.equal(perfect.accuracy, 1);
+  assert.ok(perfect.blessing > 0);
+  assert.equal(perfect.warmth, 100);
+  const mistake = scoreGuardian(perfect, [{status:'good'},{status:'missed'},{status:'early'},{status:'good'}], 1);
+  assert.ok(mistake.warmth < perfect.warmth);
+  assert.ok(mistake.blessing > perfect.blessing);
+  const frozen = scoreGuardian({ ...start, warmth: 8 }, [{status:'missed'},{status:'missed'},{status:'late'}], 2);
+  assert.equal(frozen.warmth, 0);
+  assert.equal(starsFor({turns:1, accuracySum:0.95}),3);
+  assert.equal(starsFor({turns:1, accuracySum:0.8}),2);
+  assert.equal(starsFor({turns:1, accuracySum:0.4}),1);
 });
 
 test('multiplayer scoring excludes disconnected players who never answered', () => {
@@ -138,17 +141,15 @@ test('multiplayer scoring excludes disconnected players who never answered', () 
 });
 
 
-test('every campaign stage can generate valid rhythms for every guard and weapon', () => {
+test('every campaign stage generates valid guardian rhythms for each difficulty', () => {
   for (let stage = 1; stage <= STAGES.length; stage++) {
-    for (const weapon of ['cannon', 'blasters']) {
-      for (const guard of ['learn', 'mix', 'master']) {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const loaded = loadRhythm(stage, weapon, guard);
-          assert.equal(countBars(loaded.bar, loaded.meter), STAGES[stage - 1].bars[guard],
-            `stage ${stage}, ${weapon}, ${guard}`);
-          assert.ok(loaded.bar.length > 0);
-          assert.ok(loaded.bar.every((id) => /^[a-z0-9]+$/.test(id)));
-        }
+    for (const guard of ['learn', 'mix', 'master']) {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const loaded = loadRhythm(stage, guard);
+        assert.equal(countBars(loaded.bar, loaded.meter), STAGES[stage - 1].bars[guard],
+          `stage ${stage}, ${guard}`);
+        assert.ok(loaded.bar.length > 0);
+        assert.ok(loaded.bar.every((id) => /^[a-z0-9]+$/.test(id)));
       }
     }
   }
@@ -210,20 +211,18 @@ test('60-player scoring simulation preserves submitted answers from disconnected
 
 
 
-test('campaign stages 19–24 survive high-volume generation across every guard and weapon', () => {
+test('campaign stages 19–24 survive high-volume generation in unusual meters', () => {
   for (let stage = 19; stage <= 24; stage++) {
     const definition = STAGES[stage - 1];
-    for (const weapon of ['cannon', 'blasters']) {
-      for (const guard of ['learn', 'mix', 'master']) {
-        for (let attempt = 0; attempt < 80; attempt++) {
-          const loaded = loadRhythm(stage, weapon, guard);
-          assert.ok(definition.meters.includes(loaded.meter), `stage ${stage}: unexpected meter ${loaded.meter}`);
-          assert.equal(countBars(loaded.bar, loaded.meter), definition.bars[guard],
-            `stage ${stage}, ${weapon}, ${guard}, attempt ${attempt}`);
-          assert.ok(loaded.bar.some((id) => definition.weapons[weapon].need.includes(id)),
-            `stage ${stage}, ${weapon}, ${guard}: required figure missing`);
-          assert.ok(loaded.bar.every((id) => CELLS[id]), `stage ${stage}: unknown cell`);
-        }
+    for (const guard of ['learn', 'mix', 'master']) {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const loaded = loadRhythm(stage, guard);
+        assert.ok(definition.meters.includes(loaded.meter), `stage ${stage}: unexpected meter ${loaded.meter}`);
+        assert.equal(countBars(loaded.bar, loaded.meter), definition.bars[guard],
+          `stage ${stage}, ${guard}, attempt ${attempt}`);
+        assert.ok(loaded.bar.some((id) => definition.need.split(' ').includes(id)),
+          `stage ${stage}, ${guard}: required figure missing`);
+        assert.ok(loaded.bar.every((id) => CELLS[id]), `stage ${stage}: unknown cell`);
       }
     }
   }
