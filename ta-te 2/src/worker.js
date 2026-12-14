@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
+import { handleAccountApi } from './account.js';
 
 const MAX_PLAYERS = 60;
 const json = (data, status = 200) => Response.json(data, { status });
