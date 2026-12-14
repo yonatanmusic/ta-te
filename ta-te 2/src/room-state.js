@@ -13,3 +13,7 @@ export function assignTeam(players, onlineIds, teamCount) {
   }
   return sizes.indexOf(Math.min(...sizes));
 }
+
+export const ACTIVE_ROOM_TTL = 6 * 60 * 60 * 1000;
+export const FINISHED_ROOM_TTL = 10 * 60 * 1000;
+export const roomAlarmDelay = (phase) => phase === 'done' ? FINISHED_ROOM_TTL : ACTIVE_ROOM_TTL;
