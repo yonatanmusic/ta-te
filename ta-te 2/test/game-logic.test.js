@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectOnsets, score } from '../public/js/listen.js';
+import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
 import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
 
@@ -95,3 +96,21 @@ test('every campaign stage can generate valid rhythms for every guard and weapon
     }
   }
 });
+
+
+test('all practice meters and levels generate complete playable bars', () => {
+  for (const meter of Object.keys(METERS)) {
+    for (let level = 1; level <= 8; level++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const pattern = generate({ level, meter, bars: 2 });
+        const ticks = pattern.reduce((sum, id) => sum + (id && id.length ? (CELLS[id].len) : 0), 0);
+        assert.equal(ticks, barTicks(meter) * 2, `level ${level}, meter ${meter}`);
+        assert.ok(pattern.every((id) => typeof id === 'string' && id.length > 0));
+      }
+    }
+  }
+});
+
+function awaitCellLength(id) {
+  return CELLS_FOR_TEST[id];
+}
