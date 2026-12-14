@@ -10,11 +10,14 @@ const TEAS = [
   ['ארל גריי אסטרואידים', 'Asteroid Earl Grey'], ['יסמין הדממה', 'Silent jasmine'], ['אולונג זוהר', 'Glowing oolong'], ['לואיזה של הגלים', 'Tidal verbena'],
   ['היביסקוס ערפילית', 'Nebula hibiscus'], ['עלי כסף', 'Silver needle'], ['לפסנג עשן כוכבים', 'Stardust lapsang'], ['רויבוס מאדים', 'Martian rooibos'],
   ['דארג׳ילינג טבעות', 'Ring Darjeeling'], ['גנמאייצ׳ה מטאורים', 'Meteor genmaicha'], ['תה לבן של קוואזר', 'Quasar white'], ['סנצ׳ה על־חלל', 'Hyperspace sencha'],
-  ['תה פרפר חור שחור', 'Black-hole butterfly pea'], ['פו־אר הריק', 'Void pu-erh'],
+  ['תה פרפר חור שחור', 'Black-hole butterfly pea'], ['פו־אר הריק', 'Void pu-erh'], ['צ׳אי כוכבי זהב', 'Golden star chai'], ['יסמין גלקסיה', 'Galaxy jasmine'],
+  ['מאצ׳ה נבולה', 'Nebula matcha'], ['אולונג אסטרואיד', 'Asteroid oolong'], ['רויבוס שביט', 'Comet rooibos'], ['דארג׳ילינג קוואזר', 'Quasar Darjeeling'],
+  ['גנמאייצ׳ה חור שחור', 'Black-hole genmaicha'], ['סנצ׳ה ערפילית', 'Nebula sencha'], ['תה לבן גלקסי', 'Galaxy white'], ['לפסנג על־חלל', 'Hyperspace lapsang'],
+  ['פו־אר זוהר', 'Glowing pu-erh'], ['תה פרפר קוואזר', 'Quasar butterfly pea'],
 ];
 export const teaName = (n) => TEAS[n - 1][lang === 'he' ? 0 : 1];
 
-const HEBREW = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳', 'ט׳', 'י׳', 'י״א', 'י״ב', 'י״ג', 'י״ד', 'ט״ו', 'ט״ז', 'י״ז', 'י״ח'];
+const HEBREW = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳', 'ט׳', 'י׳', 'י״א', 'י״ב', 'י״ג', 'י״ד', 'ט״ו', 'ט״ז', 'י״ז', 'י״ח', 'י״ט', 'כ׳', 'כ״א', 'כ״ב', 'כ״ג', 'כ״ד', 'כ״ה', 'כ״ו', 'כ״ז', 'כ״ח', 'כ״ט', 'ל׳'];
 export const stageName = (n) => `${t('level')} ${lang === 'he' ? HEBREW[n - 1] : n}`;
 
 export const stars = (n) => Number(store.get(`won${n}`) || 0);
