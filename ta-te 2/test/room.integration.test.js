@@ -59,12 +59,11 @@ describe("Ta-Te multiplayer Durable Object integration", () => {
       clients.push(await connect(`/api/rooms/${code}/ws?role=player&token=${token}&name=p${i}`));
     }
 
-    const lobbyWait = waitFor(host, (state) => state.phase === "lobby" && state.players.length === 60);
-    // A fresh host snapshot makes the final roster and team allocation observable.
+    // The host's first question snapshot includes the full lobby roster.
+    const firstWait = waitFor(host, (state) => state.phase === "question" && state.kind === "match");
     host.send(json({ type: "start" }));
-    const first = await waitFor(host, (state) => state.phase === "question" && state.kind === "match");
-    const roster = await lobbyWait.catch(() => null);
-    const initialTeams = new Map((roster?.players || first.players).map((p) => [p.name, p.team]));
+    const first = await firstWait;
+    const initialTeams = new Map(first.players.map((p) => [p.name, p.team]));
     const counts = [0, 0, 0, 0];
     for (const team of initialTeams.values()) counts[team]++;
     expect(counts).toEqual([15, 15, 15, 15]);
