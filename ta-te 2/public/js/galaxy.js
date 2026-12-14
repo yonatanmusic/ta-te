@@ -1,3 +1,6 @@
+// FORCE ASSET UPLOAD 1797268629
+// This block exists solely to change the file hash so Cloudflare uploads it.
+// xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 // The home page: a star map of the planets the coffee bosses are guarding. (refresh-spirals-v2)
 import { t, lang, store } from './i18n.js';
 import { h } from './ui.js';
