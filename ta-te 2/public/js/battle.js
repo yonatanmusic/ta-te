@@ -1,15 +1,34 @@
-import { t, store } from './i18n.js';
+import { t, store, lang } from './i18n.js';
 import { h, button, strip, cellBlock, cellName } from './ui.js';
 import { noteList } from './rhythm.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from './battle-rules.js';
-import { SHIP, sky } from './battle-art.js';
+import { SHIP, sky, guardianFor } from './battle-art.js';
 import { stageName, teaName, bossLook, unlocked } from './galaxy.js';
 
 const CAL_BPM = 70;
 const art = (markup, cls) => { const d = h('div', { class: cls }); d.innerHTML = markup; return d; };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ACHIEVEMENT_LABELS = {
+  first_harvest: ['First Harvest', 'הקטיף הראשון'], five_planets: ['Five Worlds', 'חמישה עולמות'], first_galaxy: ['First Galaxy', 'הגלקסיה הראשונה'],
+  second_galaxy: ['Beyond the First', 'מעבר לראשונה'], third_galaxy: ['Deep Space', 'חלל עמוק'], fourth_galaxy: ['Far Traveller', 'נוסע רחוק'],
+  all_planets: ['Tea Empire', 'אימפריית התה'], five_teas: ['Tea Taster', 'טועם תה'], fifteen_teas: ['Tea Collector', 'אספן תה'],
+  all_teas: ['Grand Tea Chest', 'תיבת התה הגדולה'], ten_stars: ['Constellation', 'מערך כוכבים'], thirty_stars: ['Star Scholar', 'חוקר הכוכבים'],
+  perfect_harvest: ['Perfect Harvest', 'קטיף מושלם'], perfect_ten: ['Ten Perfect Worlds', 'עשרה עולמות מושלמים'],
+};
+function recordLocalAchievements() {
+  const planets = STAGES.map((_, i) => Number(store.get('won' + (i + 1)) || 0));
+  const ownedCount = planets.filter((n) => n > 0).length;
+  const teas = STAGES.filter((_, i) => store.get('tea' + (i + 1)) === '1').length;
+  const starCount = planets.reduce((sum, n) => sum + n, 0);
+  const perfect = planets.filter((n) => n === 3).length;
+  const checks = { first_harvest: ownedCount >= 1, five_planets: ownedCount >= 5, first_galaxy: ownedCount >= 6, second_galaxy: ownedCount >= 12, third_galaxy: ownedCount >= 18, fourth_galaxy: ownedCount >= 24, all_planets: ownedCount >= 30, five_teas: teas >= 5, fifteen_teas: teas >= 15, all_teas: teas >= 30, ten_stars: starCount >= 10, thirty_stars: starCount >= 30, perfect_harvest: perfect >= 1, perfect_ten: perfect >= 10 };
+  let previous = []; try { previous = JSON.parse(store.get('achievements') || '[]'); } catch { previous = []; }
+  const next = [...new Set([...previous, ...Object.keys(checks).filter((id) => checks[id])])];
+  store.set('achievements', JSON.stringify(next));
+  return next.filter((id) => !previous.includes(id));
+}
 const savedLag = () => (store.get('lag') === null ? null : Number(store.get('lag')));
 const starRow = (n) => h('div', { class: 'stars', dir: 'ltr', 'aria-label': `${n} / 3` }, [1, 2, 3].map((i) => h('span', { class: i <= n ? 'full' : '' })));
 
@@ -50,7 +69,7 @@ export function battle(root, stage) {
   const warmthValue = h('b');
   const guardianSpeech = h('p', { class: 'guardian-speech', 'aria-live': 'polite' }, t('guardianRiddle'));
   const guardianStatus = h('div', { class: 'guardian-status' },
-    h('div', { class: 'meter-caption' }, h('strong', {}, t('guardianName')), h('span', {}, t('blessing'))),
+    h('div', { class: 'meter-caption' }, h('strong', {}, lang === 'he' ? guardianFor(stage).he : guardianFor(stage).name), h('span', {}, t('blessing'))),
     h('div', { class: 'progress-track blessing-track' }, blessingFill),
     h('div', { class: 'meter-number' }, blessingValue));
   const warmthStatus = h('div', { class: 'warmth-status' },
@@ -226,16 +245,31 @@ export function battle(root, stage) {
 
   function finish() {
     halt();
-    const stars = starsFor(progress);
-    if (stars > Number(store.get(`won${stage}`) || 0)) store.set(`won${stage}`, stars);
+    const earnedStars = starsFor(progress);
+    const previousStars = Number(store.get('won' + stage) || 0);
+    const bestStars = Math.max(previousStars, earnedStars);
+    const firstHarvest = previousStars === 0;
+    const pointsEarned = firstHarvest ? 50 + bestStars * 10 : Math.max(0, bestStars - previousStars) * 10;
+    store.set('won' + stage, bestStars);
+    if (firstHarvest) store.set('tea' + stage, '1');
+    store.set('rp', Number(store.get('rp') || 0) + pointsEarned);
+    const newAchievements = recordLocalAchievements();
+    const achievementNames = newAchievements.map((id) => ACHIEVEMENT_LABELS[id]?.[lang === 'he' ? 1 : 0] || id).join(', ');
+    const average = progress.accuracySum / Math.max(1, progress.turns);
+    fetch('/api/progress/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ stage, accuracy: average, turns: progress.turns }) })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (data?.progress) store.set('rp', data.progress.rhythmPoints); })
+      .catch(() => {});
     guardianSpeech.textContent = t('guardianBlessingSpeech', { tea: teaName(stage) });
     show(
       h('h2', { class: 'verdict' }, t('blessingEarned')),
-      h('p', { class: 'reward' }, t('newTea', { tea: teaName(stage) })),
-      starRow(stars),
-      h('p', {}, t('accuracy', { n: Math.round((100 * progress.accuracySum) / Math.max(1, progress.turns)), turns: progress.turns })),
+      h('p', { class: 'reward' }, firstHarvest ? t('newTea', { tea: teaName(stage) }) : t('teaAlreadyHarvested', { tea: teaName(stage) })),
+      starRow(bestStars),
+      h('p', { class: 'reward-points' }, t('rpEarned', { n: pointsEarned })),
+      newAchievements.length ? h('p', { class: 'achievement-unlock' }, t('newAchievements', { names: achievementNames })) : null,
+      h('p', {}, t('accuracy', { n: Math.round(100 * average), turns: progress.turns })),
       h('div', { class: 'actions' },
-        stage < STAGES.length ? h('a', { class: 'btn primary', href: `#battle/${stage + 1}` }, t('nextStage')) : null,
+        stage < STAGES.length ? h('a', { class: 'btn primary', href: '#battle/' + (stage + 1) }, t('nextStage')) : null,
         button(t('playAgain'), () => { cleanup = battle(root, stage); }, 'quiet'),
         h('a', { class: 'btn', href: '#' }, t('toMap'))));
   }
