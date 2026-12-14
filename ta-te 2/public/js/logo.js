@@ -1,4 +1,4 @@
-// On-page logo: exact same flying teacup as the battle character.
+// On-page logo: exact same flying teacup as the battle character. (refresh)
 export const LOGO = `<svg class="teacup" viewBox="0 0 160 140" aria-hidden="true">
   <defs>
     <linearGradient id="cupLogo" x1="0" y1="0" x2="0" y2="1">
