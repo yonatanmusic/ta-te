@@ -25,7 +25,7 @@ export function cellBlock(id, words = true) {
   return h('div', { class: `cell c-${CELLS[id].color} len-${CELLS[id].len} n-${under.length}${under.length > 5 ? ' dense' : ''}`, style: `flex-grow:${CELLS[id].len}` },
     art.firstChild,
     h('div', { class: `syllables${under.length > 5 ? ' tiny' : under.length > 3 ? ' tight' : ''}`, lang },
-      under.map((s) => h('span', { class: `${s.key === 'rest' ? 'silent' : ''}${words || s.key === 'rest' ? '' : ' hidden'}` }, WORDS[lang][s.key]))));
+      under.map((s) => h('span', { class: `${s.key === 'rest' ? 'silent' : ''}${s.key === 'hold' ? ' hold' : ''}${words || s.key === 'rest' ? '' : ' hidden'}` }, s.key === 'hold' ? `-${WORDS[lang].hold}` : WORDS[lang][s.key]))));
 }
 
 export const cellName = (id) => slots(id).map((s) => WORDS[lang][s.key]).filter(Boolean).join('-');
