@@ -3,17 +3,50 @@ const INK = '#0b0724';
 const svg = (box, body) => `<svg viewBox="${box}" aria-hidden="true">${body}</svg>`;
 const eyes = (x1, x2, y, c = '#ff3d6e') => `<g class="eyes" stroke="${c}" stroke-width="5" stroke-linecap="round"><path d="M${x1 - 7} ${y - 4} l13 6"/><path d="M${x2 + 7} ${y - 4} l-13 6"/></g>`;
 
-export const SHIP = svg('0 0 170 120', `
-  <defs><linearGradient id="pot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a6b"/><stop offset="1" stop-color="#e0283e"/></linearGradient></defs>
-  <g class="flame"><path d="M38 82 L2 94 L38 100z" fill="#ffc62e"/><path d="M38 86 L18 93 L38 97z" fill="#fff"/></g>
-  <g class="steam" fill="none" stroke="#9ff5e0" stroke-width="4" stroke-linecap="round" opacity=".8"><path d="M140 40 q-8 -10 2 -18"/><path d="M154 36 q-6 -10 4 -20"/></g>
-  <path d="M48 56 q-30 -4 -24 22 q5 18 32 16" fill="none" stroke="#ff5a47" stroke-width="9"/>
-  <path d="M122 72 q16 -4 18 -26 l20 -6 q-4 54 -38 56z" fill="url(#pot)" stroke="${INK}" stroke-width="3"/>
-  <path d="M42 58 h88 q10 52 -44 52 t-44 -52z" fill="url(#pot)" stroke="${INK}" stroke-width="3"/>
-  <path d="M50 58 q4 -30 36 -30 t36 30z" fill="#ffc62e" stroke="${INK}" stroke-width="3"/>
-  <circle cx="86" cy="24" r="8" fill="#19c6a0" stroke="${INK}" stroke-width="3"/>
-  <path d="M46 72 h80" stroke="#19f0c0" stroke-width="4"/>
-  <g class="window"><circle cx="70" cy="89" r="10" fill="#bdfff0" stroke="${INK}" stroke-width="3"/><circle cx="102" cy="89" r="10" fill="#bdfff0" stroke="${INK}" stroke-width="3"/></g>`);
+// Clean flying teapot that matches the bosses' style, with floating note steam.
+export const SHIP = svg('0 0 180 130', `
+  <defs>
+    <linearGradient id="pot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a5c"/>
+      <stop offset="1" stop-color="#e0283e"/>
+    </linearGradient>
+  </defs>
+  <!-- Flame -->
+  <g class="flame">
+    <path d="M42 88 L8 100 L42 108z" fill="#ffc62e"/>
+    <path d="M42 92 L22 99 L42 104z" fill="#fff"/>
+  </g>
+  <!-- Body -->
+  <path d="M50 62 h90 q12 48 -45 48 t-45 -48z" fill="url(#pot)" stroke="${INK}" stroke-width="3"/>
+  <!-- Spout -->
+  <path d="M128 78 q18 -6 20 -28 l18 -4 q-2 48 -36 50z" fill="url(#pot)" stroke="${INK}" stroke-width="3"/>
+  <!-- Handle -->
+  <path d="M48 66 q-28 -2 -22 20 q6 16 30 14" fill="none" stroke="#ff5a47" stroke-width="8" stroke-linecap="round"/>
+  <!-- Lid -->
+  <path d="M56 62 q6 -26 34 -26 t34 26z" fill="#ffc62e" stroke="${INK}" stroke-width="3"/>
+  <circle cx="90" cy="32" r="7" fill="#19c6a0" stroke="${INK}" stroke-width="3"/>
+  <!-- Steam notes -->
+  <g class="steam" fill="#9ff5e0" stroke="${INK}" stroke-width="1.5">
+    <g transform="translate(130,28)">
+      <ellipse cx="0" cy="0" rx="5" ry="3.8" transform="rotate(-20)"/>
+      <rect x="3.5" y="-18" width="2" height="18"/>
+      <path d="M5.5 -18 q1.5 4 5 6 q4 3 1.5 8 q0.5 -5 -6.5 -8z"/>
+    </g>
+    <g transform="translate(148,20)">
+      <ellipse cx="0" cy="0" rx="4.5" ry="3.4" transform="rotate(-20)"/>
+      <rect x="3" y="-16" width="2" height="16"/>
+      <ellipse cx="14" cy="0" rx="4.5" ry="3.4" transform="rotate(-20)"/>
+      <rect x="17" y="-16" width="2" height="16"/>
+      <path d="M3 -16 l14 -2 v4 l-14 2z"/>
+    </g>
+  </g>
+  <!-- Eyes / windows -->
+  <g class="window">
+    <circle cx="72" cy="90" r="9" fill="#bdfff0" stroke="${INK}" stroke-width="3"/>
+    <circle cx="108" cy="90" r="9" fill="#bdfff0" stroke="${INK}" stroke-width="3"/>
+    ${eyes(72, 108, 90, '#ff3d6e')}
+  </g>
+`);
 
 export const BOSSES = [
   // 1: espresso-machine robot
