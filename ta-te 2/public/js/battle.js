@@ -165,7 +165,7 @@ export function battle(root, stage) {
     const judged = score(done.expected, heard, tapping ? null : savedLag());
     view.mark(noteList(bar), judged.results);
     const before = fight;
-    const bars = countBars(bar, meter) || 1;
+    const bars = countBars(bar, meter);
     const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars, stance);
     fight = volley.fight;
     status.textContent = `${Math.round(volley.accuracy * 100)}%` + (judged.extra ? ` · ${t('tooMany', { n: judged.extra })}` : '');
