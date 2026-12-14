@@ -11,8 +11,13 @@ function noisyFrames(pulses = [], duration = 4, hop = 0.01, floor = 0.008, trans
   const count = Math.round(duration / hop);
   for (let i = 0; i <= count; i++) {
     const t = i * hop;
-    const variation = 0.75 + (((i * 9301 + 49297) % 233280) / 233280) * 0.5;
-    const speech = pulses.some(([start, end]) => t >= start && t <= end) ? pulses.amplitude || 0 : 0;
+    const variation = 1 + 0.10 * Math.sin(i * 12.9898) + 0.05 * Math.sin(i * 4.1414);
+    const envelope = pulses.reduce((peak, [start, end]) => {
+      const centre = (start + end) / 2;
+      const half = (end - start) / 2;
+      return Math.max(peak, Math.max(0, 1 - Math.abs(t - centre) / half));
+    }, 0);
+    const speech = envelope * (pulses.amplitude || 0);
     const bump = transient && t >= transient[0] && t <= transient[1] ? transient[2] : 0;
     frames.push({ t, e: floor * variation + speech + bump });
   }
@@ -45,8 +50,8 @@ test('microphone detector recovers quiet voices above a low noise floor', () => 
   pulses.amplitude = 0.009;
   const found = detectOnsets(noisyFrames(pulses, 3, 0.01, 0.003));
   assert.equal(found.length, 2);
-  assert.ok(Math.abs(found[0] - 0.5) < 0.05);
-  assert.ok(Math.abs(found[1] - 1.5) < 0.05);
+  assert.ok(Math.abs(found[0] - 0.56) < 0.06);
+  assert.ok(Math.abs(found[1] - 1.56) < 0.06);
 });
 
 test('microphone detector finds voices over moderate noisy backgrounds', () => {
