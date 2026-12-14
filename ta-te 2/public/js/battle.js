@@ -4,7 +4,7 @@ import { noteList } from './rhythm.js';
 import { lang } from './i18n.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
-import { STAGES, full, newFight, loadRhythm, fire, outcome, starsFor } from './battle-rules.js';
+import { STAGES, full, newFight, loadRhythm, countBars, fire, outcome, starsFor } from './battle-rules.js';
 import { SHIP, sky } from './battle-art.js';
 import { stageName, teaName, bossLook, unlocked } from './galaxy.js';
 
@@ -165,7 +165,7 @@ export function battle(root, stage) {
     const judged = score(done.expected, heard, tapping ? null : savedLag());
     view.mark(noteList(bar), judged.results);
     const before = fight;
-    const bars = Math.round(bar.reduce((n, id) => n + 1, 0) / 4) || 1;
+    const bars = countBars(bar, loaded.meter) || 1;
     const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars, stance);
     fight = volley.fight;
     status.textContent = `${Math.round(volley.accuracy * 100)}%` + (judged.extra ? ` · ${t('tooMany', { n: judged.extra })}` : '');
