@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/game-logic.test.js && vitest run test/room.integration.test.js"
+    "test": "node --test test/game-logic.test.js && vitest run"
   },
   "devDependencies": {
     "wrangler": "^4.173.1",
