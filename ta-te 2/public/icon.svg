@@ -1,10 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" aria-hidden="true">
-  <g fill="none" stroke="#55508a" stroke-width="3" stroke-linecap="round" opacity=".55">
-    <path d="M58 76 c-10 -10 10 -16 0 -28"/><path d="M82 76 c-10 -10 8 -18 0 -30"/><path d="M104 76 c-9 -10 9 -15 2 -26"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 130" aria-hidden="true">
+  <defs>
+    <linearGradient id="pot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a5c"/>
+      <stop offset="1" stop-color="#e0283e"/>
+    </linearGradient>
+  </defs>
+  <!-- Body -->
+  <path d="M50 62 h90 q12 48 -45 48 t-45 -48z" fill="url(#pot)" stroke="#0b0724" stroke-width="3"/>
+  <!-- Spout -->
+  <path d="M128 78 q18 -6 20 -28 l18 -4 q-2 48 -36 50z" fill="url(#pot)" stroke="#0b0724" stroke-width="3"/>
+  <!-- Handle -->
+  <path d="M48 66 q-28 -2 -22 20 q6 16 30 14" fill="none" stroke="#ff5a47" stroke-width="8" stroke-linecap="round"/>
+  <!-- Lid -->
+  <path d="M56 62 q6 -26 34 -26 t34 26z" fill="#ffc62e" stroke="#0b0724" stroke-width="3"/>
+  <circle cx="90" cy="32" r="7" fill="#19c6a0" stroke="#0b0724" stroke-width="3"/>
+  <!-- Steam notes -->
+  <g fill="#9ff5e0" stroke="#0b0724" stroke-width="1.5">
+    <g transform="translate(130,28)">
+      <ellipse cx="0" cy="0" rx="5" ry="3.8" transform="rotate(-20)"/>
+      <rect x="3.5" y="-18" width="2" height="18"/>
+      <path d="M5.5 -18 q1.5 4 5 6 q4 3 1.5 8 q0.5 -5 -6.5 -8z"/>
+    </g>
+    <g transform="translate(148,20)">
+      <ellipse cx="0" cy="0" rx="4.5" ry="3.4" transform="rotate(-20)"/>
+      <rect x="3" y="-16" width="2" height="16"/>
+      <ellipse cx="14" cy="0" rx="4.5" ry="3.4" transform="rotate(-20)"/>
+      <rect x="17" y="-16" width="2" height="16"/>
+      <path d="M3 -16 l14 -2 v4 l-14 2z"/>
+    </g>
   </g>
-  <g fill="#1c1450"><g class="note a"><ellipse cx="44" cy="48" rx="6.5" ry="5" transform="rotate(-22 44 48)"/><rect x="48" y="23" width="2.6" height="25"/><path d="M50 23 q2 6 7 9 q6 5 2 12 q1 -8 -9 -12z"/></g><g class="note b"><ellipse cx="68" cy="34" rx="6" ry="4.6" transform="rotate(-22 68 34)"/><rect x="71.6" y="11" width="2.6" height="23"/><ellipse cx="86" cy="34" rx="6" ry="4.6" transform="rotate(-22 86 34)"/><rect x="89.6" y="11" width="2.6" height="23"/><path d="M71.6 11 l20.6 -3 v6 l-20.6 3z"/></g><g class="note c"><ellipse cx="120" cy="48" rx="6.5" ry="5" transform="rotate(-22 120 48)"/><rect x="124" y="23" width="2.6" height="25"/><path d="M126 23 q2 6 7 9 q6 5 2 12 q1 -8 -9 -12z"/></g></g>
-  <path d="M118 92 h10 a18 18 0 0 1 0 36 h-14" fill="none" stroke="#ff5a47" stroke-width="9"/>
-  <path d="M34 82 h92 l-6 42 q-3 20 -24 20 h-32 q-21 0 -24 -20z" fill="#ff5a47"/>
-  <ellipse cx="80" cy="82" rx="46" ry="7" fill="#ffc62e"/>
-  <rect x="24" y="147" width="112" height="9" rx="4.5" fill="#5b4dff"/>
+  <!-- Eyes -->
+  <g stroke="#ff3d6e" stroke-width="5" stroke-linecap="round">
+    <path d="M65 86 l13 6"/><path d="M115 86 l-13 6"/>
+  </g>
+  <circle cx="72" cy="90" r="9" fill="#bdfff0" stroke="#0b0724" stroke-width="3"/>
+  <circle cx="108" cy="90" r="9" fill="#bdfff0" stroke="#0b0724" stroke-width="3"/>
 </svg>
