@@ -17,6 +17,15 @@
       }
     ]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ta-te-progress",
+      "database_id": "c25cd57b-f5e3-46e2-80b4-136b43f6e2db",
+      "preview_database_id": "12775796-9a3f-4bfa-9542-e6a642530f6e",
+      "migrations_dir": "migrations"
+    }
+  ],
   "migrations": [
     {
       "tag": "v1",
