@@ -6,6 +6,19 @@ import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from
 import { averageTeamGain } from '../src/room-scoring.js';
 import { assignTeam, canAdmitPlayer } from '../src/room-state.js';
 
+function noisyFrames(pulses = [], duration = 4, hop = 0.01, floor = 0.008, transient = null) {
+  const frames = [];
+  const count = Math.round(duration / hop);
+  for (let i = 0; i <= count; i++) {
+    const t = i * hop;
+    const variation = 0.75 + (((i * 9301 + 49297) % 233280) / 233280) * 0.5;
+    const speech = pulses.some(([start, end]) => t >= start && t <= end) ? pulses.amplitude || 0 : 0;
+    const bump = transient && t >= transient[0] && t <= transient[1] ? transient[2] : 0;
+    frames.push({ t, e: floor * variation + speech + bump });
+  }
+  return frames;
+}
+
 function framesWith(pulses = [], duration = 4, hop = 0.01, noise = 0.001) {
   const frames = [];
   for (let i = 0; i <= duration / hop; i++) {
@@ -24,6 +37,27 @@ test('microphone detector ignores silence and steady background noise', () => {
 test('microphone detector rejects a brief isolated transient', () => {
   const frames = framesWith([], 3);
   frames[100].e = 0.09;
+  assert.deepEqual(detectOnsets(frames), []);
+});
+
+test('microphone detector recovers quiet voices above a low noise floor', () => {
+  const pulses = [[0.5, 0.62], [1.5, 1.62]];
+  pulses.amplitude = 0.009;
+  const found = detectOnsets(noisyFrames(pulses, 3, 0.01, 0.003));
+  assert.equal(found.length, 2);
+  assert.ok(Math.abs(found[0] - 0.5) < 0.05);
+  assert.ok(Math.abs(found[1] - 1.5) < 0.05);
+});
+
+test('microphone detector finds voices over moderate noisy backgrounds', () => {
+  const pulses = [[0.5, 0.62], [1.5, 1.62]];
+  pulses.amplitude = 0.018;
+  const found = detectOnsets(noisyFrames(pulses, 3, 0.01, 0.008));
+  assert.equal(found.length, 2);
+});
+
+test('microphone detector rejects brief noise bursts in a noisy room', () => {
+  const frames = noisyFrames([], 3, 0.01, 0.008, [1.5, 1.54, 0.025]);
   assert.deepEqual(detectOnsets(frames), []);
 });
 
