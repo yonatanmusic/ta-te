@@ -38,14 +38,14 @@ function galaxyArt(count) {
     const x = (i * 47 + (i % 5) * 13) % 100;
     const y = (i * 73 + (i % 9) * 19) % height;
     const r = i % 6 === 0 ? 1.5 : 0.8;
-    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.35 + (i % 4) * 0.12}"/>`;
+    return \`<circle cx="\${x}%" cy="\${y}" r="\${r}" fill="#fff" opacity="\${0.35 + (i % 4) * 0.12}"/>\`;
   }).join('');
 
   const rocks = Array.from({ length: 18 }, (_, i) => {
     const x = 8 + (i * 47) % 84;
     const y = 30 + (i * 137) % (height - 60);
     const r = 1.6 + (i % 3);
-    return `<ellipse cx="${x}%" cy="${y}" rx="${r}" ry="${(r * 0.65).toFixed(1)}" fill="${i % 2 ? '#b7a48a' : '#7e7468'}" opacity=".55"/>`;
+    return \`<ellipse cx="\${x}%" cy="\${y}" rx="\${r}" ry="\${(r * 0.65).toFixed(1)}" fill="\${i % 2 ? '#b7a48a' : '#7e7468'}" opacity=".55"/>\`;
   }).join('');
 
   const comets = [[18, height * 0.22, 46, -18], [78, height * 0.61, -40, 14], [62, height * 0.9, 36, -10]].map(([x, y, dx, dy], i) => {
@@ -55,54 +55,67 @@ function galaxyArt(count) {
       const px = x - dx * 0.15 * t;
       const py = y - dy * t;
       const r = 1.8 - t * 1.2;
-      return `<circle cx="${px}%" cy="${py}" r="${r.toFixed(2)}" fill="${c}" opacity="${(0.42 * (1 - t)).toFixed(2)}"/>`;
+      return \`<circle cx="\${px}%" cy="\${py}" r="\${r.toFixed(2)}" fill="\${c}" opacity="\${(0.42 * (1 - t)).toFixed(2)}"/>\`;
     }).join('');
-    return `<g opacity=".95">
-      <path d="M${x}% ${y} Q${x - dx * .08}% ${y - dy * .55} ${x - dx * .15}% ${y - dy}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".12"/>
-      <path d="M${x}% ${y} Q${x - dx * .08}% ${y - dy * .55} ${x - dx * .15}% ${y - dy}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>
-      ${trail}<circle cx="${x}%" cy="${y}" r="2.5" fill="${c}" />
-    </g>`;
+    return \`<g opacity=".95">
+      <path d="M\${x}% \${y} Q\${x - dx * .08}% \${y - dy * .55} \${x - dx * .15}% \${y - dy}" fill="none" stroke="\${c}" stroke-width="5" stroke-linecap="round" opacity=".12"/>
+      <path d="M\${x}% \${y} Q\${x - dx * .08}% \${y - dy * .55} \${x - dx * .15}% \${y - dy}" fill="none" stroke="\${c}" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>
+      \${trail}<circle cx="\${x}%" cy="\${y}" r="2.5" fill="\${c}" />
+    </g>\`;
   }).join('');
 
-  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}${rocks}${comets}</svg>`;
+  const sky = \`<svg class="sky-layer" width="100%" height="\${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>\${stars}\${rocks}\${comets}</svg>\`;
 
   const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const top = g * GALAXY_SIZE * STEP;
-    const h = GALAXY_SIZE * STEP + 40;
+    const bandHeight = GALAXY_SIZE * STEP + 40;
     const hue = ['#d7a0ff', '#8fd4ff', '#ffc48a', '#ff9ec4', '#9eecc8'][g % 5];
     const deep = ['#6d4ad4', '#2f7ea8', '#c45a32', '#a84a78', '#2e8a72'][g % 5];
-    const blobs = [];
-    for (let arm = 0; arm < 2; arm++) {
-      for (let i = 0; i < 22; i++) {
-        const t = i / 21;
-        const ang = t * Math.PI * 3.4 + arm * Math.PI + g * 0.4;
-        const rad = 14 + t * 78;
-        const x = 100 + Math.cos(ang) * rad;
-        const y = 100 + Math.sin(ang) * rad * 0.7;
-        const r = 14 + (1 - t) * 10;
-        const col = i % 2 ? hue : deep;
-        blobs.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${r.toFixed(1)}" ry="${(r * 0.62).toFixed(1)}" fill="${col}" opacity="${(0.16 + (1 - t) * 0.28).toFixed(2)}" filter="url(#puff${g})"/>`);
-      }
-    }
-    return `<div class="galaxy-spiral" style="top:${top}px;height:${h}px">
-      <svg viewBox="0 0 200 200" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
+    const cloudPositions = [
+      [50, 50, 47, 46, 0.34],
+      [31, 28, 27, 22, 0.34],
+      [68, 34, 30, 25, 0.30],
+      [39, 63, 34, 29, 0.30],
+      [67, 72, 29, 24, 0.27],
+      [51, 17, 24, 17, 0.20],
+      [20, 48, 18, 24, 0.18],
+      [81, 53, 18, 26, 0.18],
+      [54, 88, 24, 15, 0.16],
+    ];
+    const clouds = cloudPositions.map(([x, y, rx, ry, opacity], i) => {
+      const color = i % 3 === 0 ? '#fff0d8' : (i % 2 === 0 ? deep : hue);
+      return \`<ellipse cx="\${x}" cy="\${y}" rx="\${rx}" ry="\${ry}" fill="url(#cloud\${g}\${i})" opacity="\${opacity}"/>\`;
+    }).join('');
+    const gradients = cloudPositions.map((_, i) => {
+      const color = i % 3 === 0 ? '#fff0d8' : (i % 2 === 0 ? deep : hue);
+      return \`<radialGradient id="cloud\${g}\${i}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="\${color}" stop-opacity=".95"/>
+        <stop offset="38%" stop-color="\${color}" stop-opacity=".52"/>
+        <stop offset="72%" stop-color="\${color}" stop-opacity=".14"/>
+        <stop offset="100%" stop-color="\${color}" stop-opacity="0"/>
+      </radialGradient>\`;
+    }).join('');
+    return \`<div class="galaxy-spiral" style="top:\${top}px;height:\${bandHeight}px">
+      <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          <filter id="puff${g}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4.2"/></filter>
-          <radialGradient id="core${g}" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffe6c4" stop-opacity=".72"/>
-            <stop offset="28%" stop-color="${hue}" stop-opacity=".42"/>
-            <stop offset="100%" stop-color="${deep}" stop-opacity="0"/>
+          \${gradients}
+          <radialGradient id="galaxyFade\${g}" cx="50%" cy="48%" r="68%">
+            <stop offset="0%" stop-color="\${hue}" stop-opacity=".20"/>
+            <stop offset="58%" stop-color="\${deep}" stop-opacity=".10"/>
+            <stop offset="100%" stop-color="#000" stop-opacity="0"/>
           </radialGradient>
+          <filter id="nebulaBlur\${g}" x="-35%" y="-35%" width="170%" height="170%">
+            <feGaussianBlur stdDeviation="2.8"/>
+          </filter>
         </defs>
-        <ellipse cx="100" cy="100" rx="96" ry="84" fill="${deep}" opacity=".2" filter="url(#puff${g})"/>
-        ${blobs.join('')}
-        <ellipse cx="100" cy="100" rx="34" ry="23" fill="url(#core${g})"/>
+        <ellipse cx="50" cy="50" rx="49" ry="49" fill="url(#galaxyFade\${g})"/>
+        <g filter="url(#nebulaBlur\${g})">\${clouds}</g>
+        <ellipse cx="50" cy="48" rx="19" ry="17" fill="\${hue}" opacity=".13" filter="url(#nebulaBlur\${g})"/>
       </svg>
-    </div>`;
+    </div>\`;
   }).join('');
   return sky + bands;
 }
-
 export function galaxy(root) {
   const count = STAGES.length;
   const have = STAGES.filter((_, i) => owned(i + 1)).length;
@@ -130,10 +143,24 @@ export function galaxy(root) {
     const open = unlocked(n);
     const { art: boss, hue } = bossLook(n);
     const inside = [
-      h('span', { class: 'planet-system' },
-        h('i', { class: 'ring back', 'aria-hidden': 'true' }),
-        h('span', { class: 'planet', style: `--c:${PLANETS[i % PLANETS.length]}` }),
-        h('i', { class: 'ring front', 'aria-hidden': 'true' })),
+      (() => {
+        const ringCount = [0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 1, 0][i] || 0;
+        const ringAngles = [-18, 24];
+        const ringLayers = Array.from({ length: ringCount }, (_, ringIndex) => {
+          const width = 174 + ringIndex * 24;
+          const height = 42 + ringIndex * 8;
+          const angle = ringAngles[ringIndex];
+          const style = `width:${width}%;height:${height}%;transform:translate(-50%,-50%) rotate(${angle}deg)`;
+          return [
+            h('i', { class: 'ring back', style, 'aria-hidden': 'true' }),
+            h('i', { class: 'ring front', style, 'aria-hidden': 'true' }),
+          ];
+        }).flat();
+        return h('span', { class: 'planet-system' },
+          ...ringLayers.filter((_, ringIndex) => ringIndex % 2 === 0),
+          h('span', { class: 'planet', style: `--c:${PLANETS[i % PLANETS.length]}` }),
+          ...ringLayers.filter((_, ringIndex) => ringIndex % 2 === 1));
+      })(),
       owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
         : art(boss, 'guard', `filter:hue-rotate(${hue}deg)`),
       h('span', { class: 'label' }, h('strong', {}, stageName(n)), h('span', { dir: 'ltr' }, s.meters.join('  ')),
