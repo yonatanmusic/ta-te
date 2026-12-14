@@ -205,7 +205,7 @@ export function galaxy(root) {
     h('section', { class: 'empire' }, logo(),
       h('div', {}, h('h1', {}, t('empire')), h('p', {}, t('territory', { a: have, b: count })), stats,
         h('div', { class: 'territory', dir: 'ltr' }, STAGES.map((_, i) => h('i', { class: owned(i + 1) ? 'mine' : '' }))))),
-    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#account' }, t('account'))),
+    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#shop' }, t('shopTitle')), h('a', { class: 'btn', href: '#account' }, t('account'))),
     map,
     h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))));
   fetch('/api/rooms/0000').then((res) => {
