@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/game-logic.test.js && vitest run"
+    "test": "node --check src/account.js && node --check public/js/app.js && node --check public/js/account.js && node --check public/js/shop.js && node --check public/js/battle.js && node --check public/js/battle-art.js && node --check public/js/galaxy.js && node --check public/js/i18n.js && node --check public/js/ui.js && node --check public/js/practice.js && node --check public/js/party.js && node --test test/game-logic.test.js && vitest run"
   },
   "devDependencies": {
     "wrangler": "^4.173.1",
