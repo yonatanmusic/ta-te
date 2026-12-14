@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectOnsets, score } from '../public/js/listen.js';
 import { countBars, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
+import { averageTeamGain } from '../src/room-scoring.js';
 
 function framesWith(pulses = [], duration = 4, hop = 0.01, noise = 0.001) {
   const frames = [];
@@ -62,4 +63,18 @@ test('battle damage, victory and star thresholds remain coherent', () => {
   assert.equal(starsFor({ turns: 1, accuracySum: 0.95 }), 3);
   assert.equal(starsFor({ turns: 1, accuracySum: 0.8 }), 2);
   assert.equal(starsFor({ turns: 1, accuracySum: 0.4 }), 1);
+});
+
+test('multiplayer scoring excludes disconnected players who never answered', () => {
+  const players = {
+    onlineWinner: { team: 0, answer: { gain: 120 } },
+    onlineMiss: { team: 0 },
+    offlineNoAnswer: { team: 0 },
+    offlineAnswered: { team: 0, answer: { gain: 90 } },
+    otherTeam: { team: 1, answer: { gain: 150 } },
+  };
+  const online = new Set(['onlineWinner', 'onlineMiss']);
+  assert.equal(averageTeamGain(players, 0, online), 105);
+  assert.equal(averageTeamGain(players, 1, online), 150);
+  assert.equal(averageTeamGain({ offlineNoAnswer: { team: 0 } }, 0, new Set()), null);
 });
