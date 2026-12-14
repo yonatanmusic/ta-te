@@ -8,7 +8,7 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ["test/room.integration.test.js"],
+    include: ["test/room.integration.test.js", "test/account.integration.test.js"],
     fileParallelism: false,
     maxWorkers: 1,
   },
