@@ -47,8 +47,18 @@ export const WEAPONS = { cannon: { shield: 36, hull: 16 }, blasters: { shield: 8
 export const SHIELD = 55;
 export const full = (stage) => ({ shield: SHIELD, hull: STAGES[stage - 1].hull, ship: 100 });
 
-export const countBars = (pattern, meter) =>
-  Math.round(pattern.reduce((ticks, id) => ticks + CELLS[id].len, 0) / barTicks(meter));
+export const countBars = (pattern, meter) => {
+  if (!METERS[meter]) throw new RangeError(`Unknown meter: ${meter}`);
+  const ticks = pattern.reduce((total, id) => {
+    if (!CELLS[id]) throw new RangeError(`Unknown rhythm cell: ${id}`);
+    return total + CELLS[id].len;
+  }, 0);
+  const length = barTicks(meter);
+  if (!ticks || ticks % length !== 0) {
+    throw new RangeError(`Rhythm length (${ticks} ticks) is not a whole number of ${meter} bars`);
+  }
+  return ticks / length;
+};
 
 export function newFight(stage) {
   return { stage, hull: STAGES[stage - 1].hull, shield: SHIELD, ship: 100, turns: 0, hit: 0, notes: 0, accuracySum: 0 };
