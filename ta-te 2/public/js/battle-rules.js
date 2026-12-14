@@ -1,101 +1,127 @@
 // The numbers of the battles. Change them here to make them easier or harder.
 import { CELLS, fillBar, syllableCount } from './rhythm.js';
 
-// The campaign, from common time signatures to strange ones.
-// Each weapon lists its figures and at least one of `need`. bpm counts quarter
-// notes, except in 6/8, 9/8 and 12/8 where it counts dotted quarters.
+// 30-level campaign: true beginners → academy dictation.
+// Each planet has three guards: learn (slow/short), mix (medium + breathers), master (fast/longer).
 const w = (figures, need) => ({ figures: figures.split(' '), need: need.split(' ') });
-const stage = (meters, bpm, fresh, cannon, blasters) => ({ meters: meters.split(' '), bpm, fresh: fresh.split(' '), cannon, blasters });
-const COMPOUND = () => [w('cq cqe ch ceq cr', 'cqe ch ceq'), w('cq ceee cqe ceq cree', 'ceee')];
-const MIXED = () => [w('q ee h cq cqe', 'cq cqe'), w('q ee ssss cq ceee cqe ceq', 'ceee')];
 
 export const STAGES = [
-  stage('2/4 4/4', 60, 'q h ee', w('q h', 'q h'), w('q ee', 'ee')),
-  stage('3/4', 66, 'q h dh', w('q h dh', 'h dh'), w('q ee', 'ee')),
-  stage('2/4 3/4 4/4', 72, 'qr dh w', w('q h qr dh w', 'qr dh w h'), w('q ee qr', 'qr')),
-  stage('2/4 4/4', 63, 'ssss ess sse', w('q ee ess sse', 'ess sse'), w('ee ssss ess sse', 'ssss')),
-  stage('2/4 3/4 4/4', 76, 'syn dqe des sde', w('q h syn dqe', 'syn dqe'), w('q ee des sde syn', 'des sde syn')),
-  stage('2/4 4/4', 66, 're ress rsss', w('q ee re', 're'), w('q ee ress rsss', 'ress rsss')),
-  stage('3/4 4/4', 80, 'tri tiq tie', w('q ee tiq tie', 'tiq tie q'), w('q ee tri', 'tri')),
-  stage('6/8', 60, 'cq ceee cqe', ...COMPOUND()),
-  stage('9/8 12/8', 66, 'ceq cree crre cdot', w('cq cqe ch ceq crre', 'ceq crre'), w('ceee cqe cree cdot', 'cree cdot')),
-  stage('2/4', 44, 'n8 nm nf na nb', w('q ee na nb', 'na nb'), w('ee ssss n8 nm nf', 'n8 nm nf')),
-  stage('2/4', 46, 'r1 r2 r3', w('q ee r2 nb', 'r2'), w('ee r1 r2 r3 nm', 'r1 r3')),
-  stage('5/4', 84, 'q h dh', w('q h dh qr', 'h dh'), w('q ee ssss tri', 'ee')),
-  stage('5/8', 80, 'cq ceee cqe', ...MIXED()),
-  stage('7/8', 84, 'cqe ceee ee', ...MIXED()),
-  stage('11/8', 88, 'ceee cq ee', ...MIXED()),
-  stage('13/8', 92, 'ceee cqe ssss', ...MIXED()),
-  stage('15/8', 96, 'ceee cq ssss', ...MIXED()),
-  stage('17/16', 84, 'x3 xd x2 x1', w('q ee xd x1', 'xd x1'), w('q ee ssss x3 x2 x1', 'x3')),
-].map((s, i) => ({ ...s, hull: 100 + i * 2, hit: 20 + Math.floor(i / 4) }));
-// Damage done by a whole bar said perfectly, however many syllables it has.
-export const WEAPONS = { cannon: { shield: 32, hull: 14 }, blasters: { shield: 6, hull: 34 } };
-export const SHIELD = 50;
-export const full = (stage) => ({ shield: SHIELD, hull: STAGES[stage - 1].hull, ship: 100, heat: 100 });
+  // Galaxy 1: First sips
+  { meters: ['2/4','4/4'], bpm: {learn:50, mix:64, master:80}, fresh: ['q','h'], bars: {learn:1, mix:1, master:2}, weapons: {cannon: w('q h','q h'), blasters: w('q h','q h')} },
+  { meters: ['2/4','4/4'], bpm: {learn:50, mix:64, master:80}, fresh: ['w'], bars: {learn:1, mix:1, master:2}, weapons: {cannon: w('q h w','w'), blasters: w('q h','q')} },
+  { meters: ['2/4','4/4'], bpm: {learn:54, mix:68, master:84}, fresh: ['ee'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q h ee','ee'), blasters: w('q ee','ee')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:56, mix:70, master:88}, fresh: ['qr'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q h qr','qr'), blasters: w('q ee qr','qr')} },
+  { meters: ['3/4'], bpm: {learn:58, mix:72, master:90}, fresh: ['dh'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dh','dh'), blasters: w('q ee','ee')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:60, mix:74, master:92}, fresh: ['qr','h','w','dh'], bars: {learn:2, mix:2, master:3}, weapons: {cannon: w('q h qr dh w','h w'), blasters: w('q ee qr','qr')} },
+  // Galaxy 2: Splitting the beat
+  { meters: ['2/4','4/4'], bpm: {learn:58, mix:72, master:90}, fresh: ['ssss'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q ee ssss','ssss'), blasters: w('ee ssss','ssss')} },
+  { meters: ['2/4','4/4'], bpm: {learn:60, mix:74, master:92}, fresh: ['ess','sse'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee ess sse','ess sse'), blasters: w('ee ssss ess sse','ssss')} },
+  { meters: ['2/4','4/4'], bpm: {learn:62, mix:76, master:94}, fresh: ['re'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('q ee re','re'), blasters: w('q ee re','re')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['dqe'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dqe','dqe'), blasters: w('q ee dqe','dqe')} },
+  { meters: ['2/4','4/4'], bpm: {learn:66, mix:80, master:98}, fresh: ['des','sde'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee des sde','des sde'), blasters: w('ee des sde','des')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:68, mix:82, master:100}, fresh: ['syn'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h syn','syn'), blasters: w('q ee syn','syn')} },
+  // Galaxy 3: Flow and swing
+  { meters: ['2/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['ress','rsss'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee ress rsss','ress'), blasters: w('ee ress rsss','rsss')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:66, mix:80, master:98}, fresh: ['tri'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee tri','tri'), blasters: w('q ee tri','tri')} },
+  { meters: ['2/4','4/4'], bpm: {learn:68, mix:82, master:100}, fresh: ['tiq','tie'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee tiq tie','tiq'), blasters: w('q ee tie','tie')} },
+  { meters: ['6/8'], bpm: {learn:60, mix:72, master:88}, fresh: ['cq','ceee','cqe'], bars: {learn:1, mix:2, master:2}, weapons: {cannon: w('cq cqe ch','cqe'), blasters: w('cq ceee','ceee')} },
+  { meters: ['6/8'], bpm: {learn:62, mix:76, master:90}, fresh: ['cr','ceq'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cq cqe cr ceq','cr'), blasters: w('ceee cqe','ceee')} },
+  { meters: ['9/8','12/8'], bpm: {learn:64, mix:78, master:92}, fresh: ['cdot','cree'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cq cqe cdot','cdot'), blasters: w('ceee cree','cree')} },
+  // Galaxy 4: Strange worlds
+  { meters: ['5/4'], bpm: {learn:70, mix:84, master:100}, fresh: ['q','h','dh'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dh','h'), blasters: w('q ee','ee')} },
+  { meters: ['5/8'], bpm: {learn:72, mix:86, master:102}, fresh: ['cq','ceee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cq ceee cqe','cq'), blasters: w('ceee','ceee')} },
+  { meters: ['7/8'], bpm: {learn:74, mix:88, master:104}, fresh: ['cqe','ee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cqe ceee','cqe'), blasters: w('ee ssss','ee')} },
+  { meters: ['11/8','13/8'], bpm: {learn:76, mix:90, master:106}, fresh: ['ceee','cq'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cq','ceee'), blasters: w('cq ee','ee')} },
+  { meters: ['15/8'], bpm: {learn:78, mix:92, master:108}, fresh: ['ssss','n8'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee ssss','ssss'), blasters: w('n8','n8')} },
+  { meters: ['17/16'], bpm: {learn:70, mix:84, master:100}, fresh: ['x3','xd','x2'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee x3 xd','x3'), blasters: w('ssss x2','x2')} },
+  // Galaxy 5: The Academy (dictation-style)
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:72, mix:88, master:108}, fresh: ['q','ee','qr','h'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('q h ee qr','qr'), blasters: w('q ee','ee')} },
+  { meters: ['2/4','4/4'], bpm: {learn:76, mix:92, master:112}, fresh: ['ssss','re','ess'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ssss re ess','re'), blasters: w('ssss','ssss')} },
+  { meters: ['2/4','3/4','4/4'], bpm: {learn:80, mix:96, master:116}, fresh: ['syn','dqe','tri'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('syn dqe tri','syn'), blasters: w('tri','tri')} },
+  { meters: ['6/8','9/8'], bpm: {learn:70, mix:84, master:100}, fresh: ['cq','ceee','cdot'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('cq ceee cdot','cdot'), blasters: w('ceee','ceee')} },
+  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cqe','ceee'), blasters: w('ssss','ssss')} },
+  { meters: ['4/4','6/8','7/8'], bpm: {learn:80, mix:96, master:120}, fresh: ['syn','tri','ssss','ceee'], bars: {learn:3, mix:4, master:4}, weapons: {cannon: w('syn tri ssss','syn'), blasters: w('ceee ssss','ceee')} },
+].map((s, i) => ({ ...s, hull: 120 + i * 3, hit: 18 + Math.floor(i / 5) }));
+
+export const WEAPONS = { cannon: { shield: 36, hull: 16 }, blasters: { shield: 8, hull: 38 } };
+export const SHIELD = 55;
+export const full = (stage) => ({ shield: SHIELD, hull: STAGES[stage - 1].hull, ship: 100 });
 
 export function newFight(stage) {
-  return { stage, hull: STAGES[stage - 1].hull, shield: SHIELD, ship: 100, heat: 0, shieldBack: false, overheated: false, turns: 0, hit: 0, notes: 0 };
+  return { stage, hull: STAGES[stage - 1].hull, shield: SHIELD, ship: 100, turns: 0, hit: 0, notes: 0, accuracySum: 0 };
 }
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const isRest = (id) => CELLS[id].parts.every((p) => p < 0);
 
-// One bar for the chosen weapon.
-export function loadRhythm(number, weapon, previous) {
-  const { figures, need } = STAGES[number - 1][weapon];
-  const { meters } = STAGES[number - 1];
+// One bar (or more) for the chosen guard and weapon.
+export function loadRhythm(number, weapon, guard = 'mix', previous) {
+  const stage = STAGES[number - 1];
+  const { figures, need } = stage.weapons[weapon];
+  const { meters } = stage;
+  const bars = stage.bars[guard] || 2;
   for (let tries = 0; ; tries++) {
     const meter = pick(meters);
-    const bar = fillBar(figures, meter);
-    if (!bar) continue;
-    if (tries < 500) {
-      if (isRest(bar[0]) || bar.some((id, i) => isRest(id) && bar[i + 1] && isRest(bar[i + 1]))) continue;
-      // Keep bars readable and sayable on a small phone.
+    let bar = [];
+    for (let b = 0; b < bars; b++) {
+      const one = fillBar(figures, meter);
+      if (one) bar.push(...one);
+    }
+    if (!bar.length) continue;
+    if (tries < 400) {
+      if (isRest(bar[0])) continue;
+      if (bar.some((id, i) => isRest(id) && bar[i + 1] && isRest(bar[i + 1]))) continue;
       const ticks = bar.reduce((n, id) => n + CELLS[id].len, 0);
-      if (syllableCount(bar) > Math.max(12, ticks / 4.5) && number !== 10 && number !== 11) continue;
-      if (number >= 10 && number <= 11 && syllableCount(bar) > 14) continue;
-      if (!bar.some((id) => need.includes(id))) continue;
+      if (syllableCount(bar) > Math.max(16, ticks / 4) && number < 20) continue;
+      if (!bar.some((id) => need.includes(id)) && tries < 200) continue;
       if (bar.join() === previous?.join()) continue;
     }
-    return { bar, meter };
+    return { bar, meter, bpm: stage.bpm[guard] || stage.bpm.mix };
   }
 }
 
-// results: one 'good' | 'early' | 'late' | 'missed' per syllable.
-export function fire(fight, weapon, results, extra = 0, power = 1) {
+// Percent scoring on the whole phrase. Longer = more rewarding.
+export function fire(fight, weapon, results, extra = 0, power = 1, bars = 1) {
   const f = { ...fight };
   const max = full(f.stage);
-  const n = results.length;
-  // Every extra sound cancels one and a half hits, so filling the bar with
-  // fast syllables does no damage.
-  const landed = results.reduce((t, s) => t + (s === 'good' ? 1 : s === 'missed' ? 0 : 0.5), 0);
-  const kept = landed ? Math.max(0, landed - extra * 1.5) / landed : 0;
-  const shots = results.map((status) => {
-    const strength = status === 'good' ? 1 : status === 'missed' ? 0 : 0.5;
-    f.heat = Math.max(0, Math.min(max.heat, f.heat + (status === 'missed' ? 90 : status === 'good' ? -30 : 20) / n));
-    const onShield = f.shield > 0;
-    const damage = Math.ceil(((onShield ? WEAPONS[weapon].shield : WEAPONS[weapon].hull) * strength * power * kept) / n);
-    if (onShield) f.shield = Math.max(0, f.shield - damage);
-    else f.hull = Math.max(0, f.hull - damage);
-    f.hit += strength * kept;
-    f.notes += 1;
-    return { status, damage, onShield, shield: f.shield, hull: f.hull };
-  });
-  f.heat = Math.round(Math.min(max.heat, f.heat + (extra * 90) / n));
+  const n = results.length || 1;
+  const good = results.filter((s) => s === 'good').length;
+  const partial = results.filter((s) => s === 'early' || s === 'late').length;
+  const raw = (good + partial * 0.5) / n;
+  const accuracy = Math.max(0, raw - (extra * 1.5) / n);
+  f.accuracySum += accuracy;
   f.turns += 1;
-  const accuracy = Math.max(0, shots.reduce((t, s) => t + (s.status === 'good' ? 1 : s.status === 'missed' ? 0 : 0.5), 0) - extra * 1.5) / n;
-  // Halfway down, the rival raises its shield again, once.
+  f.notes += n;
+
+  let tier = 'miss';
+  if (accuracy >= 0.9) tier = 'full';
+  else if (accuracy >= 0.75) tier = 'normal';
+  else if (accuracy >= 0.6) tier = 'graze';
+
+  const base = weapon === 'cannon' ? (f.shield > 0 ? WEAPONS.cannon.shield : WEAPONS.cannon.hull) : (f.shield > 0 ? WEAPONS.blasters.shield : WEAPONS.blasters.hull);
+  const lengthBonus = bars >= 4 ? 2.2 : bars >= 3 ? 1.6 : bars >= 2 ? 1.25 : 1;
+  const strength = tier === 'full' ? 1 : tier === 'normal' ? 0.7 : tier === 'graze' ? 0.4 : 0;
+  const damage = Math.ceil(base * strength * power * lengthBonus);
+
+  const onShield = f.shield > 0;
+  if (onShield) f.shield = Math.max(0, f.shield - damage);
+  else f.hull = Math.max(0, f.hull - damage);
+
+  f.hit += strength * n;
+  const shots = [{ status: tier, damage, onShield, shield: f.shield, hull: f.hull }];
+
   f.raised = !f.shieldBack && f.hull > 0 && f.hull <= max.hull / 2;
-  if (f.raised) { f.shield = 35; f.shieldBack = true; }
-  f.overheated = f.heat >= max.heat;
-  // Accurate rhythm also steers the ship out of the way.
+  if (f.raised) { f.shield = 30; f.shieldBack = true; }
+
   const hit = STAGES[f.stage - 1].hit;
-  f.incoming = f.hull <= 0 ? 0 : f.overheated ? hit + 8 : Math.round(hit * (1 - accuracy * 0.75));
+  f.incoming = f.hull <= 0 ? 0 : Math.round(hit * (1 - accuracy * 0.8));
   f.ship = Math.max(0, f.ship - f.incoming);
-  if (f.overheated) f.heat = 35; // the boiler vents, at the price of a full hit
-  return { fight: f, shots, accuracy, kept };
+
+  return { fight: f, shots, accuracy, tier, bars };
 }
 
 export const outcome = (f) => (f.hull <= 0 ? 'won' : f.ship <= 0 ? 'lost' : null);
-export const starsFor = (f) => { const a = f.notes ? f.hit / f.notes : 0; return a >= 0.9 ? 3 : a >= 0.7 ? 2 : 1; };
+export const starsFor = (f) => {
+  const a = f.turns ? f.accuracySum / f.turns : 0;
+  return a >= 0.92 ? 3 : a >= 0.78 ? 2 : 1;
+};
