@@ -38,14 +38,14 @@ function galaxyArt(count) {
     const x = (i * 47 + (i % 5) * 13) % 100;
     const y = (i * 73 + (i % 9) * 19) % height;
     const r = i % 6 === 0 ? 1.5 : 0.8;
-    return \`<circle cx="\${x}%" cy="\${y}" r="\${r}" fill="#fff" opacity="\${0.35 + (i % 4) * 0.12}"/>\`;
+    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.35 + (i % 4) * 0.12}"/>`;
   }).join('');
 
   const rocks = Array.from({ length: 18 }, (_, i) => {
     const x = 8 + (i * 47) % 84;
     const y = 30 + (i * 137) % (height - 60);
     const r = 1.6 + (i % 3);
-    return \`<ellipse cx="\${x}%" cy="\${y}" rx="\${r}" ry="\${(r * 0.65).toFixed(1)}" fill="\${i % 2 ? '#b7a48a' : '#7e7468'}" opacity=".55"/>\`;
+    return `<ellipse cx="${x}%" cy="${y}" rx="${r}" ry="${(r * 0.65).toFixed(1)}" fill="${i % 2 ? '#b7a48a' : '#7e7468'}" opacity=".55"/>`;
   }).join('');
 
   const comets = [[18, height * 0.22, 46, -18], [78, height * 0.61, -40, 14], [62, height * 0.9, 36, -10]].map(([x, y, dx, dy], i) => {
@@ -55,16 +55,16 @@ function galaxyArt(count) {
       const px = x - dx * 0.15 * t;
       const py = y - dy * t;
       const r = 1.8 - t * 1.2;
-      return \`<circle cx="\${px}%" cy="\${py}" r="\${r.toFixed(2)}" fill="\${c}" opacity="\${(0.42 * (1 - t)).toFixed(2)}"/>\`;
+      return `<circle cx="${px}%" cy="${py}" r="${r.toFixed(2)}" fill="${c}" opacity="${(0.42 * (1 - t)).toFixed(2)}"/>`;
     }).join('');
-    return \`<g opacity=".95">
-      <path d="M\${x}% \${y} Q\${x - dx * .08}% \${y - dy * .55} \${x - dx * .15}% \${y - dy}" fill="none" stroke="\${c}" stroke-width="5" stroke-linecap="round" opacity=".12"/>
-      <path d="M\${x}% \${y} Q\${x - dx * .08}% \${y - dy * .55} \${x - dx * .15}% \${y - dy}" fill="none" stroke="\${c}" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>
-      \${trail}<circle cx="\${x}%" cy="\${y}" r="2.5" fill="\${c}" />
-    </g>\`;
+    return `<g opacity=".95">
+      <path d="M${x}% ${y} Q${x - dx * .08}% ${y - dy * .55} ${x - dx * .15}% ${y - dy}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".12"/>
+      <path d="M${x}% ${y} Q${x - dx * .08}% ${y - dy * .55} ${x - dx * .15}% ${y - dy}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>
+      ${trail}<circle cx="${x}%" cy="${y}" r="2.5" fill="${c}" />
+    </g>`;
   }).join('');
 
-  const sky = \`<svg class="sky-layer" width="100%" height="\${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>\${stars}\${rocks}\${comets}</svg>\`;
+  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}${rocks}${comets}</svg>`;
 
   const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const top = g * GALAXY_SIZE * STEP;
@@ -84,35 +84,35 @@ function galaxyArt(count) {
     ];
     const clouds = cloudPositions.map(([x, y, rx, ry, opacity], i) => {
       const color = i % 3 === 0 ? '#fff0d8' : (i % 2 === 0 ? deep : hue);
-      return \`<ellipse cx="\${x}" cy="\${y}" rx="\${rx}" ry="\${ry}" fill="url(#cloud\${g}\${i})" opacity="\${opacity}"/>\`;
+      return `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#cloud${g}${i})" opacity="${opacity}"/>`;
     }).join('');
     const gradients = cloudPositions.map((_, i) => {
       const color = i % 3 === 0 ? '#fff0d8' : (i % 2 === 0 ? deep : hue);
-      return \`<radialGradient id="cloud\${g}\${i}" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="\${color}" stop-opacity=".95"/>
-        <stop offset="38%" stop-color="\${color}" stop-opacity=".52"/>
-        <stop offset="72%" stop-color="\${color}" stop-opacity=".14"/>
-        <stop offset="100%" stop-color="\${color}" stop-opacity="0"/>
-      </radialGradient>\`;
+      return `<radialGradient id="cloud${g}${i}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${color}" stop-opacity=".95"/>
+        <stop offset="38%" stop-color="${color}" stop-opacity=".52"/>
+        <stop offset="72%" stop-color="${color}" stop-opacity=".14"/>
+        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+      </radialGradient>`;
     }).join('');
-    return \`<div class="galaxy-spiral" style="top:\${top}px;height:\${bandHeight}px">
+    return `<div class="galaxy-spiral" style="top:${top}px;height:${bandHeight}px">
       <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          \${gradients}
-          <radialGradient id="galaxyFade\${g}" cx="50%" cy="48%" r="68%">
-            <stop offset="0%" stop-color="\${hue}" stop-opacity=".20"/>
-            <stop offset="58%" stop-color="\${deep}" stop-opacity=".10"/>
+          ${gradients}
+          <radialGradient id="galaxyFade${g}" cx="50%" cy="48%" r="68%">
+            <stop offset="0%" stop-color="${hue}" stop-opacity=".20"/>
+            <stop offset="58%" stop-color="${deep}" stop-opacity=".10"/>
             <stop offset="100%" stop-color="#000" stop-opacity="0"/>
           </radialGradient>
-          <filter id="nebulaBlur\${g}" x="-35%" y="-35%" width="170%" height="170%">
+          <filter id="nebulaBlur${g}" x="-35%" y="-35%" width="170%" height="170%">
             <feGaussianBlur stdDeviation="2.8"/>
           </filter>
         </defs>
-        <ellipse cx="50" cy="50" rx="49" ry="49" fill="url(#galaxyFade\${g})"/>
-        <g filter="url(#nebulaBlur\${g})">\${clouds}</g>
-        <ellipse cx="50" cy="48" rx="19" ry="17" fill="\${hue}" opacity=".13" filter="url(#nebulaBlur\${g})"/>
+        <ellipse cx="50" cy="50" rx="49" ry="49" fill="url(#galaxyFade${g})"/>
+        <g filter="url(#nebulaBlur${g})">${clouds}</g>
+        <ellipse cx="50" cy="48" rx="19" ry="17" fill="${hue}" opacity=".13" filter="url(#nebulaBlur${g})"/>
       </svg>
-    </div>\`;
+    </div>`;
   }).join('');
   return sky + bands;
 }
