@@ -119,6 +119,22 @@ export function galaxy(root) {
   const count = STAGES.length;
   const have = STAGES.filter((_, i) => owned(i + 1)).length;
   const next = STAGES.findIndex((_, i) => !owned(i + 1)) + 1 || count;
+  const localStars = STAGES.reduce((sum, _, i) => sum + stars(i + 1), 0);
+  const localTeas = STAGES.filter((_, i) => store.get(`tea${i + 1}`) === '1').length;
+  const rpValue = h('strong', {}, String(Number(store.get('rp') || 0)));
+  const teaValue = h('strong', {}, String(localTeas));
+  const starValue = h('strong', {}, String(localStars));
+  const stats = h('div', { class: 'empire-stats' },
+    h('span', {}, t('rhythmPoints'), rpValue), h('span', {}, t('teaHarvests'), teaValue), h('span', {}, t('starsTotal'), starValue));
+  fetch('/api/progress').then((res) => res.ok ? res.json() : null).then((data) => {
+    if (!data) return;
+    rpValue.textContent = String(data.rhythmPoints);
+    teaValue.textContent = String(data.teas.length);
+    starValue.textContent = String(data.planets.reduce((sum, p) => sum + p.stars, 0));
+    store.set('rp', data.rhythmPoints);
+    data.planets.forEach((p) => store.set(`won${p.stage}`, Math.max(stars(p.stage), p.stars)));
+    data.teas.forEach((id) => store.set(`tea${id}`, '1'));
+  }).catch(() => {});
   const at = (n) => [XS[(n - 1) % XS.length], (n - 1) * STEP + 70];
 
   const galaxyOf = (n) => Math.floor((n - 1) / GALAXY_SIZE);
@@ -187,9 +203,9 @@ export function galaxy(root) {
   const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
   root.replaceChildren(
     h('section', { class: 'empire' }, logo(),
-      h('div', {}, h('h1', {}, t('empire')), h('p', {}, t('territory', { a: have, b: count })),
+      h('div', {}, h('h1', {}, t('empire')), h('p', {}, t('territory', { a: have, b: count })), stats,
         h('div', { class: 'territory', dir: 'ltr' }, STAGES.map((_, i) => h('i', { class: owned(i + 1) ? 'mine' : '' }))))),
-    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart'))),
+    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#account' }, t('account'))),
     map,
     h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))));
   fetch('/api/rooms/0000').then((res) => {
