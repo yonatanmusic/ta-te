@@ -1,11 +1,11 @@
-import { t, store, lang } from './i18n.js';
+import { t, store, lang } from './i18n.js?v=19';
 import { h, button, strip, cellBlock, cellName } from './ui.js';
 import { noteList } from './rhythm.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from './battle-rules.js';
-import { SHIP, sky, guardianFor } from './battle-art.js';
-import { stageName, teaName, bossLook, unlocked } from './galaxy.js';
+import { SHIP, sky, guardianFor } from './battle-art.js?v=19';
+import { stageName, teaName, bossLook, unlocked } from './galaxy.js?v=19';
 
 const CAL_BPM = 70;
 const art = (markup, cls) => { const d = h('div', { class: cls }); d.innerHTML = markup; return d; };
