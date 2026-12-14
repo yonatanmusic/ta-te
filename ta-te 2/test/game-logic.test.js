@@ -66,6 +66,21 @@ test('microphone detector rejects brief noise bursts in a noisy room', () => {
   assert.deepEqual(detectOnsets(frames), []);
 });
 
+test('microphone detector handles quiet speech across several background levels', () => {
+  const cases = [
+    { floor: 0.002, amplitude: 0.006 },
+    { floor: 0.004, amplitude: 0.008 },
+    { floor: 0.008, amplitude: 0.015 },
+    { floor: 0.010, amplitude: 0.018 },
+  ];
+  for (const { floor, amplitude } of cases) {
+    const pulses = [[0.5, 0.64], [1.5, 1.64], [2.5, 2.64]];
+    pulses.amplitude = amplitude;
+    const found = detectOnsets(noisyFrames(pulses, 3.2, 0.01, floor));
+    assert.equal(found.length, 3, `floor=${floor}, amplitude=${amplitude}, found=${found}`);
+  }
+});
+
 test('microphone detector detects sustained syllable-like pulses', () => {
   const found = detectOnsets(framesWith([[0.5, 0.62], [1.5, 1.62]]));
   assert.equal(found.length, 2);
