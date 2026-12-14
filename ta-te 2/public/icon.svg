@@ -1,16 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" aria-hidden="true">
-  <rect width="160" height="160" rx="36" fill="#150f36"/>
-  <g fill="none" stroke="#9ff5e0" stroke-width="4" stroke-linecap="round" opacity="0.8">
-    <path d="M54 58 c-9 -13 9 -20 0 -34"/>
-    <path d="M80 56 c-7 -15 11 -18 2 -32"/>
-    <path d="M106 60 c-9 -11 7 -18 0 -29"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 140" aria-hidden="true">
+  <defs>
+    <linearGradient id="cup" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff7a5c"/>
+      <stop offset="1" stop-color="#e0283e"/>
+    </linearGradient>
+  </defs>
+  <!-- Open teacup body -->
+  <path d="M38 62 h84 l-10 50 q-3 14 -32 14 h0 q-29 0 -32 -14z" fill="url(#cup)" stroke="#0b0724" stroke-width="3"/>
+  <!-- Rim -->
+  <ellipse cx="80" cy="62" rx="42" ry="8" fill="#ffc62e" stroke="#0b0724" stroke-width="3"/>
+  <!-- Handle -->
+  <path d="M122 70 h6 a18 18 0 0 1 0 36 h-10" fill="none" stroke="#ff5a47" stroke-width="9" stroke-linecap="round"/>
+  <!-- Normal steam lines -->
+  <g fill="none" stroke="#9ff5e0" stroke-width="3" stroke-linecap="round" opacity="0.75">
+    <path d="M52 48 c-8 -12 8 -18 0 -30"/>
+    <path d="M80 46 c-6 -14 10 -16 2 -28"/>
+    <path d="M108 50 c-8 -10 6 -16 0 -26"/>
   </g>
-  <path d="M122 76 h6 a18 18 0 0 1 0 36 h-10" fill="none" stroke="#ff5a47" stroke-width="10" stroke-linecap="round"/>
-  <path d="M38 68 h84 l-10 50 q-3 14 -32 14 h0 q-29 0 -32 -14z" fill="#ff5a47" stroke="#0b0724" stroke-width="3"/>
-  <ellipse cx="80" cy="68" rx="42" ry="8" fill="#ffc62e" stroke="#0b0724" stroke-width="3"/>
-  <circle cx="64" cy="94" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
-  <circle cx="96" cy="94" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
-  <circle cx="65" cy="93" r="2.2" fill="#0b0724"/>
-  <circle cx="97" cy="93" r="2.2" fill="#0b0724"/>
-  <path d="M70 108 q10 6 20 0" fill="none" stroke="#0b0724" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Musical note steam -->
+  <g fill="#9ff5e0" stroke="#0b0724" stroke-width="1.5">
+    <g transform="translate(64,28)">
+      <ellipse cx="0" cy="0" rx="5" ry="3.6" transform="rotate(-20)"/>
+      <rect x="3.5" y="-16" width="2" height="16"/>
+      <path d="M5.5 -16 q1.2 3.5 4.5 5.5 q3.5 2.5 1 7 q0.5 -4.5 -5.5 -6.5z"/>
+    </g>
+    <g transform="translate(96,20)">
+      <ellipse cx="0" cy="0" rx="4.5" ry="3.2" transform="rotate(-20)"/>
+      <rect x="3" y="-14" width="1.8" height="14"/>
+      <ellipse cx="13" cy="0" rx="4.5" ry="3.2" transform="rotate(-20)"/>
+      <rect x="16" y="-14" width="1.8" height="14"/>
+      <path d="M3 -14 l13 -1.8 v3.5 l-13 1.8z"/>
+    </g>
+  </g>
+  <!-- Friendly face -->
+  <circle cx="64" cy="88" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
+  <circle cx="96" cy="88" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
+  <circle cx="65" cy="87" r="2.2" fill="#0b0724"/>
+  <circle cx="97" cy="87" r="2.2" fill="#0b0724"/>
+  <path d="M70 102 q10 6 20 0" fill="none" stroke="#0b0724" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
