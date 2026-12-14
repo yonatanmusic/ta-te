@@ -21,6 +21,7 @@ export const CELLS = {
   ress: fig(5, 'sixteen', [-6, 3, 3]),     // _-te-fe
   rsss: fig(5, 'sixteen', [-3, 3, 3, 3]),  // _-fa-te-fe
   dqe: fig(6, 'dotted', [18, 6]),          // ta-a-te
+  edq: fig(6, 'dotted', [6, 18]),          // ta-te-e (eighth + dotted quarter)
   des: fig(6, 'dotted', [9, 3]),           // ta-fe
   sde: fig(6, 'dotted', [3, 9]),           // ta-fa
   syn: fig(6, 'dotted', [6, 12, 6]),       // sin-ko-pa
@@ -52,7 +53,7 @@ export const CELLS = {
   crre: fig(5, 'eighth', [-12, 6]),        // _-ti
   cdot: fig(6, 'dotted', [9, 3, 6]),       // ta-fa-ti
 };
-const SIMPLE = ['q', 'ee', 'qr', 'h', 'dh', 'w', 'ssss', 'ess', 'sse', 're', 'ress', 'rsss', 'dqe', 'des', 'sde', 'syn', 'tri', 'tiq', 'tie', 'x3', 'xd', 'x2', 'x1', 'n8', 'nm', 'nf', 'na', 'nb', 'r1', 'r2', 'r3'];
+const SIMPLE = ['q', 'ee', 'qr', 'h', 'dh', 'w', 'ssss', 'ess', 'sse', 're', 'ress', 'rsss', 'dqe', 'edq', 'des', 'sde', 'syn', 'tri', 'tiq', 'tie', 'x3', 'xd', 'x2', 'x1', 'n8', 'nm', 'nf', 'na', 'nb', 'r1', 'r2', 'r3'];
 const COMPOUND = ['cq', 'ceee', 'cqe', 'cr', 'ch', 'ceq', 'cree', 'crre', 'cdot'];
 
 // groups: the length of each beat in a bar, in ticks.
@@ -123,7 +124,7 @@ export const syllableCount = (pattern) => pattern.reduce((n, id) => n + slots(id
 // Change them here if you teach other syllables.
 export const WORDS = {
   en: { 0: 'ta', 3: 'fa', 6: 'te', 9: 'fe', 4: 'te', 8: 'ti', 12: 'ti', hold: 'a', rest: '_', na: 'na', sin: 'sin', ko: 'ko', pa: 'pa', tied: '' },
-  he: { 0: 'תָא', 3: 'פָא', 6: 'תֶה', 9: 'פֶה', 4: 'תֶה', 8: 'תִי', 12: 'תִי', hold: 'אָ', rest: '_', na: 'נָא', sin: 'סִין', ko: 'קוֹ', pa: 'פָּה', tied: '' },
+  he: { 0: 'תָאָ', 3: 'פָאָ', 6: 'תֶה', 9: 'פֶה', 4: 'תֶה', 8: 'תִי', 12: 'תִי', hold: 'אָ', rest: '_', na: 'נָאָ', sin: 'סִין', ko: 'קוֹ', pa: 'פָּה', tied: '' },
 };
 
 // What appears under a figure: one entry per syllable, held beat or rest.
@@ -152,6 +153,7 @@ export function slots(id) {
   }
   // Eighth, quarter, eighth has its own word: sin-ko-pa.
   if (id === 'syn') ['sin', 'ko', 'tied', 'pa'].forEach((key, i) => { out[i].key = key; });
+  if (id === 'edq') ['te', 'hold', 'hold'].forEach((key, i) => { if (out[i]) out[i].key = key; });
   return out;
 }
 
