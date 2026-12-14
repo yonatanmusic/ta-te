@@ -1,5 +1,5 @@
 // The numbers of the battles. Change them here to make them easier or harder.
-import { CELLS, fillBar, syllableCount } from './rhythm.js';
+import { CELLS, METERS, barTicks, fillBar, syllableCount } from './rhythm.js';
 
 // 30-level campaign: true beginners → academy dictation.
 // Each planet has three guards: learn (slow/short), mix (medium + breathers), master (fast/longer).
@@ -29,23 +29,36 @@ export const STAGES = [
   { meters: ['9/8','12/8'], bpm: {learn:64, mix:78, master:92}, fresh: ['cdot','cree'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cq cqe cdot','cdot'), blasters: w('ceee cree','cree')} },
   // Galaxy 4: Strange worlds
   { meters: ['5/4'], bpm: {learn:70, mix:84, master:100}, fresh: ['q','h','dh'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q h dh','h'), blasters: w('q ee','ee')} },
-  { meters: ['5/8'], bpm: {learn:72, mix:86, master:102}, fresh: ['cq','ceee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cq ceee cqe','cq'), blasters: w('ceee','ceee')} },
-  { meters: ['7/8'], bpm: {learn:74, mix:88, master:104}, fresh: ['cqe','ee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('cqe ceee','cqe'), blasters: w('ee ssss','ee')} },
-  { meters: ['11/8','13/8'], bpm: {learn:76, mix:90, master:106}, fresh: ['ceee','cq'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cq','ceee'), blasters: w('cq ee','ee')} },
-  { meters: ['15/8'], bpm: {learn:78, mix:92, master:108}, fresh: ['ssss','n8'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee ssss','ssss'), blasters: w('n8','n8')} },
-  { meters: ['17/16'], bpm: {learn:70, mix:84, master:100}, fresh: ['x3','xd','x2'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee x3 xd','x3'), blasters: w('ssss x2','x2')} },
+  { meters: ['5/8'], bpm: {learn:72, mix:86, master:102}, fresh: ['cq','ceee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q cq ceee cqe','cq'), blasters: w('q ceee','ceee')} },
+  { meters: ['7/8'], bpm: {learn:74, mix:88, master:104}, fresh: ['cqe','ee'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q cqe ceee','cqe'), blasters: w('ee ssss ceee','ee')} },
+  { meters: ['11/8','13/8'], bpm: {learn:76, mix:90, master:106}, fresh: ['ceee','cq'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cq q','ceee'), blasters: w('cq ee','ee')} },
+  { meters: ['15/8'], bpm: {learn:78, mix:92, master:108}, fresh: ['ssss','n8'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee ssss','ssss'), blasters: w('n8 ceee','n8')} },
+  { meters: ['17/16'], bpm: {learn:70, mix:84, master:100}, fresh: ['x3','xd','x2'], bars: {learn:1, mix:2, master:3}, weapons: {cannon: w('q ee x3 xd x2','x3'), blasters: w('ssss x2 x3','x2')} },
   // Galaxy 5: The Academy (dictation-style)
   { meters: ['2/4','3/4','4/4'], bpm: {learn:72, mix:88, master:108}, fresh: ['q','ee','qr','h'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('q h ee qr','qr'), blasters: w('q ee','ee')} },
   { meters: ['2/4','4/4'], bpm: {learn:76, mix:92, master:112}, fresh: ['ssss','re','ess'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ssss re ess','re'), blasters: w('ssss','ssss')} },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:80, mix:96, master:116}, fresh: ['syn','dqe','tri'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('syn dqe tri','syn'), blasters: w('tri','tri')} },
   { meters: ['6/8','9/8'], bpm: {learn:70, mix:84, master:100}, fresh: ['cq','ceee','cdot'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('cq ceee cdot','cdot'), blasters: w('ceee','ceee')} },
-  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cqe','ceee'), blasters: w('ssss','ssss')} },
+  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, weapons: {cannon: w('ceee cqe ssss','ceee'), blasters: w('ssss ceee','ssss')} },
   { meters: ['4/4','6/8','7/8'], bpm: {learn:80, mix:96, master:120}, fresh: ['syn','tri','ssss','ceee'], bars: {learn:3, mix:4, master:4}, weapons: {cannon: w('syn tri ssss','syn'), blasters: w('ceee ssss','ceee')} },
 ].map((s, i) => ({ ...s, hull: 120 + i * 3, hit: 18 + Math.floor(i / 5) }));
 
 export const WEAPONS = { cannon: { shield: 36, hull: 16 }, blasters: { shield: 8, hull: 38 } };
 export const SHIELD = 55;
 export const full = (stage) => ({ shield: SHIELD, hull: STAGES[stage - 1].hull, ship: 100 });
+
+export const countBars = (pattern, meter) => {
+  if (!METERS[meter]) throw new RangeError(`Unknown meter: ${meter}`);
+  const ticks = pattern.reduce((total, id) => {
+    if (!CELLS[id]) throw new RangeError(`Unknown rhythm cell: ${id}`);
+    return total + CELLS[id].len;
+  }, 0);
+  const length = barTicks(meter);
+  if (!ticks || ticks % length !== 0) {
+    throw new RangeError(`Rhythm length (${ticks} ticks) is not a whole number of ${meter} bars`);
+  }
+  return ticks / length;
+};
 
 export function newFight(stage) {
   return { stage, hull: STAGES[stage - 1].hull, shield: SHIELD, ship: 100, turns: 0, hit: 0, notes: 0, accuracySum: 0 };
@@ -55,10 +68,21 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const isRest = (id) => CELLS[id].parts.every((p) => p < 0);
 
 // One bar (or more) for the chosen guard and weapon.
+function canFillGroup(lengths, target) {
+  const reachable = new Set([0]);
+  for (let at = 0; at < target; at++) {
+    if (!reachable.has(at)) continue;
+    for (const len of lengths) if (at + len <= target) reachable.add(at + len);
+  }
+  return reachable.has(target);
+}
+
 export function loadRhythm(number, weapon, guard = 'mix', previous) {
   const stage = STAGES[number - 1];
   const { figures, need } = stage.weapons[weapon];
-  const { meters } = stage;
+  const lengths = [...new Set(figures.map((id) => CELLS[id].len))];
+  const meters = stage.meters.filter((name) => METERS[name].groups.every((group) => canFillGroup(lengths, group)));
+  if (!meters.length) throw new Error(`No playable meter for stage ${number}, ${weapon}`);
   const bars = stage.bars[guard] || 2;
   for (let tries = 0; ; tries++) {
     const meter = pick(meters);

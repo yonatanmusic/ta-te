@@ -10,24 +10,24 @@ export function detectOnsets(frames) {
   const sorted = [...e].sort((a, b) => a - b);
   const floor = sorted[Math.floor(sorted.length * 0.2)];
   const peak = sorted[Math.floor(sorted.length * 0.98)];
-  if (peak < 0.008 || peak < floor * 3.2) return []; // silence or mostly steady noise
+  if (peak < 0.004 || peak < floor * 1.6) return []; // silence or energy too close to the noise floor
 
   // A single click or bump can be loud, but usually lasts only one or two
   // microphone frames. Require a short run of real input energy as well as
   // a clear rise above the take's background level.
-  const threshold = Math.max(floor * 5, peak * 0.32, 0.008);
+  const threshold = Math.max(floor * 1.7, peak * 0.32, 0.004);
   const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
   const back = Math.max(2, Math.round(0.08 / hop));
-  const sustainFrames = Math.max(4, Math.round(0.03 / hop));
-  const sustainFloor = Math.max(floor * 2.2, threshold * 0.12);
-  const requiredActive = Math.ceil(sustainFrames * 0.6);
+  const sustainFrames = Math.max(6, Math.round(0.07 / hop));
+  const sustainFloor = Math.max(floor * 1.25, floor + (threshold - floor) * 0.6);
+  const requiredActive = Math.ceil(sustainFrames * 0.7);
   const onsets = [];
   let last = -Infinity;
 
   for (let i = 1; i < e.length - 1; i++) {
     if (e[i] <= threshold || e[i] < e[i - 1] || e[i] < e[i + 1]) continue;
     const dip = Math.min(...e.slice(Math.max(0, i - back), i));
-    if (e[i] <= dip * 2.4 || frames[i].t - last <= 0.14) continue;
+    if (e[i] <= dip * 1.6 || frames[i].t - last <= 0.14) continue;
 
     const end = Math.min(raw.length, i + sustainFrames);
     let active = 0;

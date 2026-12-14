@@ -4,7 +4,7 @@ import { noteList } from './rhythm.js';
 import { lang } from './i18n.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
-import { STAGES, full, newFight, loadRhythm, fire, outcome, starsFor } from './battle-rules.js';
+import { STAGES, full, newFight, loadRhythm, countBars, fire, outcome, starsFor } from './battle-rules.js';
 import { SHIP, sky } from './battle-art.js';
 import { stageName, teaName, bossLook, unlocked } from './galaxy.js';
 
@@ -141,7 +141,7 @@ export function battle(root, stage) {
       take = play(loaded.bar, { meter: loaded.meter, bpm: loaded.bpm, sound: false,
         onCount: (n) => { status.textContent = n || t(tapping ? 'goTap' : 'go'); },
         onNote: (note) => view.light(note),
-        onEnd: () => resolve(weapon, loaded.bar, view, status, taps, mine, loaded.bpm) });
+        onEnd: () => resolve(weapon, loaded.bar, view, status, taps, mine, loaded.bpm, loaded.meter) });
       pad?.focus();
     }
 
@@ -149,7 +149,7 @@ export function battle(root, stage) {
       h('div', { class: 'actions' }, go, hear, back));
   }
 
-  async function resolve(weapon, bar, view, status, taps, mine, bpm) {
+  async function resolve(weapon, bar, view, status, taps, mine, bpm, meter) {
     const done = take; take = null;
     view.light(null);
     scene.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
@@ -165,7 +165,7 @@ export function battle(root, stage) {
     const judged = score(done.expected, heard, tapping ? null : savedLag());
     view.mark(noteList(bar), judged.results);
     const before = fight;
-    const bars = Math.round(bar.reduce((n, id) => n + 1, 0) / 4) || 1;
+    const bars = countBars(bar, meter);
     const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars, stance);
     fight = volley.fight;
     status.textContent = `${Math.round(volley.accuracy * 100)}%` + (judged.extra ? ` · ${t('tooMany', { n: judged.extra })}` : '');
