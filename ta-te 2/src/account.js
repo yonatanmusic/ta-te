@@ -1,0 +1,307 @@
+const SESSION_DAYS = 30;
+const PBKDF2_ITERATIONS = 210000;
+const SHOP_ITEMS = [
+  { id: 'cup_mint', cost: 80 }, { id: 'cup_lavender', cost: 120 },
+  { id: 'cup_solar', cost: 150 }, { id: 'cup_ocean', cost: 180 },
+];
+const encoder = new TextEncoder();
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const randomToken = (bytes = 32) => {
+  const value = new Uint8Array(bytes);
+  crypto.getRandomValues(value);
+  return hex(value);
+};
+const digest = async (value) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
+const passwordHash = async (password, salt) => {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations: PBKDF2_ITERATIONS }, key, 256);
+  return hex(new Uint8Array(bits));
+};
+const safeEqual = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
+const cookieToken = (request) => {
+  const cookie = request.headers.get('Cookie') || '';
+  const found = cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('__Host-ta_te_session='));
+  return found ? decodeURIComponent(found.slice('__Host-ta_te_session='.length)) : '';
+};
+const sessionCookie = (token) => `__Host-ta_te_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+const clearCookie = '__Host-ta_te_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
+const sameOrigin = (request) => {
+  const origin = request.headers.get('Origin');
+  return !origin || origin === new URL(request.url).origin;
+};
+const body = async (request) => {
+  const length = Number(request.headers.get('Content-Length') || 0);
+  if (length > 12000) throw new Error('too_large');
+  return request.json();
+};
+const cleanName = (value) => String(value || '').trim().toLowerCase();
+const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
+const validEmail = (value) => !value || (value.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value));
+const result = (r) => r?.results || [];
+
+async function currentPlayer(request, env) {
+  const token = cookieToken(request);
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
+  const row = await env.DB.prepare(`SELECT p.id, p.username, p.email, p.email_verified
+    FROM sessions s JOIN players p ON p.id = s.player_id
+    WHERE s.token_hash = ? AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(await digest(token)).first();
+  return row || null;
+}
+
+async function startSession(request, env, playerId) {
+  const token = randomToken();
+  const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)')
+    .bind(await digest(token), playerId, expires).run();
+  return sessionCookie(token);
+}
+
+async function clearLoginAttempts(env, request, identifier) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const key = await digest(`${ip}| ${identifier}`);
+  await env.DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').bind(key).run();
+}
+
+async function recordLoginAttempt(env, request, identifier) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const key = await digest(`${ip}| ${identifier}`);
+  const now = Date.now();
+  const row = await env.DB.prepare('SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
+  if (row?.blocked_until && Date.parse(row.blocked_until) > now) return false;
+  const inWindow = row && now - Date.parse(row.window_started_at) < 15 * 60 * 1000;
+  const attempts = inWindow ? Number(row.attempts) + 1 : 1;
+  const blocked = attempts >= 8 ? new Date(now + 15 * 60 * 1000).toISOString() : null;
+  await env.DB.prepare(`INSERT INTO login_attempts (attempt_key, attempts, window_started_at, blocked_until)
+    VALUES (?, ?, ?, ?) ON CONFLICT(attempt_key) DO UPDATE SET attempts=excluded.attempts,
+    window_started_at=excluded.window_started_at, blocked_until=excluded.blocked_until`)
+    .bind(key, attempts, inWindow ? row.window_started_at : new Date(now).toISOString(), blocked).run();
+  return !blocked;
+}
+
+async function awardAchievements(env, playerId) {
+  const [planetCount, teaCount, starCount, perfectCount] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM planet_progress WHERE player_id = ? AND best_stars > 0').bind(playerId).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM player_teas WHERE player_id = ?').bind(playerId).first(),
+    env.DB.prepare('SELECT COALESCE(SUM(best_stars),0) AS n FROM planet_progress WHERE player_id = ?').bind(playerId).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM planet_progress WHERE player_id = ? AND best_stars = 3').bind(playerId).first(),
+  ]);
+  const n = Number(planetCount?.n || 0), teas = Number(teaCount?.n || 0);
+  const stars = Number(starCount?.n || 0), perfect = Number(perfectCount?.n || 0);
+  const unlocked = [];
+  const add = (id, condition) => { if (condition) unlocked.push(id); };
+  add('first_harvest', n >= 1);
+  add('five_planets', n >= 5);
+  add('first_galaxy', n >= 6);
+  add('second_galaxy', n >= 12);
+  add('third_galaxy', n >= 18);
+  add('fourth_galaxy', n >= 24);
+  add('all_planets', n >= 30);
+  add('five_teas', teas >= 5);
+  add('fifteen_teas', teas >= 15);
+  add('all_teas', teas >= 30);
+  add('ten_stars', stars >= 10);
+  add('thirty_stars', stars >= 30);
+  add('perfect_harvest', perfect >= 1);
+  add('perfect_ten', perfect >= 10);
+  const newly = [];
+  for (const id of unlocked) {
+    const inserted = await env.DB.prepare('INSERT OR IGNORE INTO player_achievements (player_id, achievement_id) VALUES (?, ?)')
+      .bind(playerId, id).run();
+    if (inserted.meta?.changes) newly.push(id);
+  }
+  return newly;
+}
+
+async function completeStage(env, playerId, stage, earnedStars) {
+  const previous = await env.DB.prepare('SELECT best_stars FROM planet_progress WHERE player_id = ? AND stage_id = ?')
+    .bind(playerId, stage).first();
+  const oldStars = Number(previous?.best_stars || 0);
+  const best = Math.max(oldStars, earnedStars);
+  const first = oldStars === 0;
+  const reward = first ? 50 + best * 10 : Math.max(0, best - oldStars) * 10;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO planet_progress (player_id, stage_id, best_stars, attempts, first_blessed_at)
+      VALUES (?, ?, ?, 1, CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END)
+      ON CONFLICT(player_id, stage_id) DO UPDATE SET best_stars=MAX(planet_progress.best_stars, excluded.best_stars),
+      attempts=planet_progress.attempts+1, first_blessed_at=COALESCE(planet_progress.first_blessed_at, excluded.first_blessed_at),
+      updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(playerId, stage, best, first ? 1 : 0),
+    ...(first ? [env.DB.prepare('INSERT OR IGNORE INTO player_teas (player_id, tea_id) VALUES (?, ?)').bind(playerId, stage)] : []),
+    env.DB.prepare('INSERT OR IGNORE INTO player_progress (player_id) VALUES (?)').bind(playerId),
+    env.DB.prepare('UPDATE player_progress SET unlocked_stage=MAX(unlocked_stage, ?), rhythm_points=rhythm_points+?, updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id=?')
+      .bind(Math.min(30, stage + 1), reward, playerId),
+  ]);
+  const achievements = await awardAchievements(env, playerId);
+  return { stage, stars: best, teaEarned: first, rhythmPointsEarned: reward, achievements };
+}
+
+async function progressSnapshot(env, playerId) {
+  const [summary, planets, teas, achievements] = await Promise.all([
+    env.DB.prepare('SELECT unlocked_stage, rhythm_points, settings_json FROM player_progress WHERE player_id = ?').bind(playerId).first(),
+    env.DB.prepare('SELECT stage_id, best_stars, attempts FROM planet_progress WHERE player_id = ? ORDER BY stage_id').bind(playerId).all(),
+    env.DB.prepare('SELECT tea_id FROM player_teas WHERE player_id = ? ORDER BY tea_id').bind(playerId).all(),
+    env.DB.prepare('SELECT achievement_id, earned_at FROM player_achievements WHERE player_id = ? ORDER BY earned_at').bind(playerId).all(),
+  ]);
+  let settings = {}; try { settings = JSON.parse(summary?.settings_json || '{}'); } catch { settings = {}; }
+  return {
+    unlockedStage: Number(summary?.unlocked_stage || 1),
+    rhythmPoints: Number(summary?.rhythm_points || 0),
+    settings,
+    planets: result(planets).map((p) => ({ stage: Number(p.stage_id), stars: Number(p.best_stars), attempts: Number(p.attempts) })),
+    teas: result(teas).map((p) => Number(p.tea_id)),
+    achievements: result(achievements).map((p) => ({ id: p.achievement_id, earnedAt: p.earned_at })),
+  };
+}
+
+export async function handleAccountApi(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop')) return null;
+  if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
+
+  if (path === '/api/auth/register' && request.method === 'POST') {
+    let data;
+    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const username = cleanName(data.username);
+    const email = cleanName(data.email);
+    const password = String(data.password || '');
+    if (!validName(username)) return json({ error: 'username_invalid' }, 400);
+    if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
+    if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
+    if (!await recordLoginAttempt(env, request, 'register:' + username)) return json({ error: 'rate_limited' }, 429);
+    const id = crypto.randomUUID();
+    const salt = randomToken(16);
+    const hash = await passwordHash(password, salt);
+    try {
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
+          .bind(id, username, email || null, hash, salt),
+        env.DB.prepare('INSERT INTO player_progress (player_id) VALUES (?)').bind(id),
+      ]);
+    } catch (error) {
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'account_exists' }, 409);
+      console.error('Account registration failed:', error instanceof Error ? error.message : 'unknown error');
+      return json({ error: 'registration_unavailable' }, 503);
+    }
+    await clearLoginAttempts(env, request, 'register:' + username);
+    const cookie = await startSession(request, env, id);
+    return json({ user: { id, username, email: email || null, emailVerified: false }, progress: await progressSnapshot(env, id) }, 201, { 'Set-Cookie': cookie });
+  }
+
+  if (path === '/api/auth/login' && request.method === 'POST') {
+    let data;
+    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const identifier = cleanName(data.identifier);
+    const password = String(data.password || '');
+    if (!identifier || password.length > 128) return json({ error: 'credentials_invalid' }, 400);
+    if (!await recordLoginAttempt(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
+    const player = await env.DB.prepare('SELECT id, username, email, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email = ? AND email_verified = 1)')
+      .bind(identifier, identifier).first();
+    const salt = player?.password_salt || 'ta-te-dummy-salt';
+    const hash = await passwordHash(password, salt);
+    if (!player || !safeEqual(hash, player.password_hash)) return json({ error: 'credentials_invalid' }, 401);
+    await clearLoginAttempts(env, request, identifier);
+    const cookie = await startSession(request, env, player.id);
+    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
+  }
+
+  if (path === '/api/auth/me' && request.method === 'GET') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ user: null });
+    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
+  }
+
+  if (path === '/api/auth/logout' && request.method === 'POST') {
+    const token = cookieToken(request);
+    if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run();
+    return json({ ok: true }, 200, { 'Set-Cookie': clearCookie });
+  }
+
+  if (path === '/api/shop' && request.method === 'GET') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+  }
+
+  if (path === '/api/shop/buy' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const item = SHOP_ITEMS.find((entry) => entry.id === data.item);
+    if (!item) return json({ error: 'item_invalid' }, 400);
+    const row = await env.DB.prepare('SELECT rhythm_points, settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+    const oldSettings = row?.settings_json || '{}';
+    let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+    const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
+    if (owned.includes(item.id)) return json({ error: 'item_owned' }, 409);
+    if (Number(row?.rhythm_points || 0) < item.cost) return json({ error: 'not_enough_points' }, 400);
+    settings.ownedItems = [...owned, item.id];
+    const update = await env.DB.prepare('UPDATE player_progress SET rhythm_points = rhythm_points - ?, settings_json = ?, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id = ? AND rhythm_points >= ? AND settings_json = ?')
+      .bind(item.cost, JSON.stringify(settings), player.id, item.cost, oldSettings).run();
+    if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+  }
+
+  if (path === '/api/shop/equip' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const selected = data.item === 'default' ? 'default' : SHOP_ITEMS.find((entry) => entry.id === data.item)?.id;
+    if (!selected) return json({ error: 'item_invalid' }, 400);
+    const row = await env.DB.prepare('SELECT settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+    const oldSettings = row?.settings_json || '{}';
+    let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+    const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
+    if (selected !== 'default' && !owned.includes(selected)) return json({ error: 'item_not_owned' }, 403);
+    settings.selectedItem = selected;
+    const update = await env.DB.prepare('UPDATE player_progress SET settings_json = ?, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id = ? AND settings_json = ?')
+      .bind(JSON.stringify(settings), player.id, oldSettings).run();
+    if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
+    const progress = await progressSnapshot(env, player.id);
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+  }
+
+  if (path === '/api/progress' && request.method === 'GET') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    return json(await progressSnapshot(env, player.id));
+  }
+
+  if (path === '/api/progress/complete' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data;
+    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const stage = Number(data.stage), accuracy = Number(data.accuracy), turns = Number(data.turns);
+    if (!Number.isInteger(stage) || stage < 1 || stage > 30 || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 1 || !Number.isInteger(turns) || turns < 1 || turns > 100) {
+      return json({ error: 'completion_invalid' }, 400);
+    }
+    const stars = accuracy >= 0.92 ? 3 : accuracy >= 0.78 ? 2 : 1;
+    const reward = await completeStage(env, player.id, stage, stars);
+    return json({ reward, progress: await progressSnapshot(env, player.id) });
+  }
+
+  if (path === '/api/progress/import' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data;
+    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    if (!Array.isArray(data.planets) || data.planets.length > 30) return json({ error: 'import_invalid' }, 400);
+    const seen = new Set();
+    for (const item of data.planets) {
+      const stage = Number(item.stage), stars = Number(item.stars);
+      if (!Number.isInteger(stage) || stage < 1 || stage > 30 || !Number.isInteger(stars) || stars < 1 || stars > 3 || seen.has(stage)) return json({ error: 'import_invalid' }, 400);
+      seen.add(stage);
+    }
+    for (const item of data.planets.sort((a, b) => a.stage - b.stage)) await completeStage(env, player.id, Number(item.stage), Number(item.stars));
+    return json({ progress: await progressSnapshot(env, player.id) });
+  }
+  return json({ error: 'not_found' }, 404);
+}

@@ -311,11 +311,15 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .guardian { z-index: 1; right: 50%; transform: translateX(50%); top: 4.1rem; width: 9.5rem; height: 9rem; filter: drop-shadow(0 0 15px rgb(255 198 46 / .4)); animation: guardian-float 3s ease-in-out infinite alternate; }
 .guardian-speech { position: absolute; z-index: 2; top: 13rem; left: 50%; transform: translateX(-50%); width: min(86%, 24rem); margin: 0; padding: .5rem .8rem; border-radius: 1rem; text-align: center; background: rgb(255 248 220 / .95); color: #24162d; font-weight: 700; box-shadow: 0 3px 12px #0006; }
 .player-cup { z-index: 2; left: 50%; transform: translateX(-50%); bottom: 4rem; width: 7.5rem; height: 6.4rem; transition: filter .5s, opacity .5s; }
-.player-cup svg { overflow: visible; }
-.player-cup.cold-1 svg { filter: hue-rotate(145deg) saturate(.9); }
-.player-cup.cold-2 svg { filter: hue-rotate(160deg) saturate(.65) brightness(1.12); }
-.player-cup.cold-3 svg { filter: hue-rotate(170deg) saturate(.45) brightness(1.25); }
-.player-cup.cold-4 svg { filter: hue-rotate(180deg) saturate(.25) brightness(1.45); }
+.player-cup svg { overflow: visible; filter: hue-rotate(calc(var(--cold-hue, 0deg) + var(--skin-hue, 0deg))) saturate(var(--cold-sat, 1)) brightness(var(--cold-bright, 1)); }
+.player-cup.skin-cup_mint { --skin-hue: 80deg; }
+.player-cup.skin-cup_lavender { --skin-hue: 240deg; }
+.player-cup.skin-cup_solar { --skin-hue: 25deg; }
+.player-cup.skin-cup_ocean { --skin-hue: 180deg; }
+.player-cup.cold-1 { --cold-hue: 145deg; --cold-sat: .9; }
+.player-cup.cold-2 { --cold-hue: 160deg; --cold-sat: .65; --cold-bright: 1.12; }
+.player-cup.cold-3 { --cold-hue: 170deg; --cold-sat: .45; --cold-bright: 1.25; }
+.player-cup.cold-4 { --cold-hue: 180deg; --cold-sat: .25; --cold-bright: 1.45; }
 .player-cup::after { content: ' '; position: absolute; inset: 18% 17% 3%; border-radius: 0 0 40% 40%; pointer-events: none; opacity: 0; background: linear-gradient(135deg, #eaffff99, #7ddcff33); border: 2px solid #eaffff; clip-path: polygon(0 0,100% 0,88% 100%,12% 100%); transition: opacity .4s; }
 .player-cup.cold-2::after { opacity: .25; }
 .player-cup.cold-3::after { opacity: .55; }
@@ -335,3 +339,99 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   .meter-caption strong { font-size: 1.35rem; }
 }
 @media (prefers-reduced-motion: reduce) { .guardian { animation: none; } .progress-track i { transition: none; } }
+
+
+/* A shared illustrated world: jewel-toned planets, inked guardians and a consistent reward language. */
+.node .planet {
+  background:
+    radial-gradient(circle at 32% 27%, #fff9 0 5%, transparent 31%),
+    repeating-linear-gradient(calc(var(--planet-pattern, 0) * 30deg), transparent 0 13px, #ffffff18 14px 16px),
+    radial-gradient(circle at 72% 78%, var(--planet-accent, #fff), var(--c, #aaa) 62%, var(--planet-light, #fff));
+  box-shadow: inset -.65rem -.6rem 0 #0004, inset .2rem .2rem .4rem #fff5, 0 0 0 2px #fff4, 0 0 1.1rem var(--planet-accent, #fff5);
+}
+.node .planet::after {
+  content: ''; position: absolute; inset: 13% 20%; border: 1px solid #fff5; border-radius: 50%;
+  transform: rotate(-28deg); opacity: .75;
+}
+.node .guardian-name { color: #f8e7bd; font: 600 .85rem/1.05 'Rubik', sans-serif; text-shadow: 0 1px 4px #000; }
+.node .planet-stars { display: flex; justify-content: center; gap: .12rem; color: #b7b1a5; font: 700 .95rem/1 'Rubik', sans-serif; text-shadow: 0 1px 3px #000; }
+.node .planet-stars i { font-style: normal; }
+.node .planet-stars i.full { color: #ffd66f; text-shadow: 0 0 7px #ffd66f99; }
+.node .label em { color: #b9f4d9; }
+.node .guard { width: 6.5rem; top: -3.7rem; }
+.node .guard svg { overflow: visible; filter: drop-shadow(0 3px 3px #0008); }
+.node.mine .flag { top: -1.5rem; }
+.node .here { z-index: 3; }
+.empire-stats { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin-block: .5rem .65rem; }
+.empire-stats span { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .65rem; border: 1.5px solid var(--soft); border-radius: 99px; background: var(--card); font-size: .86rem; }
+.empire-stats strong { color: var(--ink); font-weight: 800; font-variant-numeric: tabular-nums; }
+.reward-points { display: inline-flex; padding: .35rem .9rem; border-radius: 99px; background: #fff0bd; color: #5d3c08; font-weight: 800; }
+.achievement-unlock { padding: .65rem .9rem; border-inline-start: 4px solid #d6a83d; background: #fff8df; color: #4e3a16; border-radius: .3rem .9rem .9rem .3rem; font-weight: 700; }
+.account-link { color: inherit; font-weight: 600; text-decoration: none; padding: .35rem .65rem; border: 1.5px solid var(--soft); border-radius: 99px; white-space: nowrap; }
+.account-panel { padding: 1.1rem; margin-block: 1rem; border-radius: 1.4rem; background: var(--card); box-shadow: 0 4px 18px #1c145014; }
+.account-tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.account-form { display: grid; gap: .85rem; max-width: 28rem; }
+.account-form label { display: grid; gap: .25rem; font-weight: 600; }
+.account-form input { min-width: 0; }
+.account-help { color: var(--soft); font-size: .9rem; }
+.account-message { color: var(--soft); font-weight: 600; }
+.account-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.account-heading h2 { margin: 0; }
+.account-heading p { margin: .2rem 0; color: var(--soft); }
+.account-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .6rem; margin-block: 1.1rem; }
+.account-stats div { display: grid; gap: .2rem; padding: .8rem .5rem; border-radius: 1rem; background: var(--paper); text-align: center; }
+.account-stats strong { font: 700 2.2rem/1 var(--display); }
+.account-stats span { font-size: .82rem; color: var(--soft); }
+.tea-list, .achievement-list { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; }
+.tea-list li, .achievement-list li { padding: .35rem .75rem; border-radius: 99px; background: var(--paper); font-size: .9rem; }
+.achievement-list li { border: 1px solid #d6a83d88; }
+@media (max-width: 40rem) {
+  .node .guard { width: 5rem; top: -2.8rem; }
+  .node .guardian-name { font-size: .72rem; }
+  .node .planet-stars { font-size: .8rem; }
+  .empire-stats { gap: .3rem; }
+  .empire-stats span { font-size: .78rem; padding-inline: .5rem; }
+  .account-stats { gap: .35rem; }
+  .account-stats strong { font-size: 1.8rem; }
+}
+
+
+/* Rhythm Points are spendable on optional teacup glazes. */
+.shop-intro { max-width: 38rem; color: var(--soft); }
+.shop-balance { display: flex; align-items: center; justify-content: space-between; max-width: 20rem; padding: .8rem 1.1rem; margin-block: 1rem; border-radius: 1rem; background: var(--card); border: 2px solid var(--ink); }
+.shop-balance strong { font: 700 2.4rem/1 var(--display); color: var(--ink); }
+.shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .8rem; }
+.shop-item { min-width: 0; padding: .85rem; border-radius: 1.4rem; background: var(--card); box-shadow: 0 3px 12px #1c145014; }
+.shop-item h2 { font-size: 1.7rem; margin: .6rem 0 .2rem; }
+.shop-item p { min-height: 3rem; color: var(--soft); font-size: .9rem; margin: .2rem 0 .6rem; }
+.shop-item .btn { width: 100%; margin-top: .65rem; }
+.shop-price { display: block; font-variant-numeric: tabular-nums; }
+.skin-preview { display: grid; place-items: center; height: 6rem; border-radius: 1rem; background: radial-gradient(circle at 50% 45%, #fff5, transparent 48%), var(--paper); }
+.skin-preview span { display: grid; place-items: center; width: 4rem; height: 3.2rem; border: 3px solid #17152b; border-radius: .4rem .4rem 1.1rem 1.1rem; background: linear-gradient(#ff9675,#d94758); color: #fff; font: 700 1.3rem var(--display); }
+.skin-preview.cup_mint span { filter: hue-rotate(80deg); }
+.skin-preview.cup_lavender span { filter: hue-rotate(240deg); }
+.skin-preview.cup_solar span { filter: hue-rotate(25deg); }
+.skin-preview.cup_ocean span { filter: hue-rotate(180deg); }
+.shop-current { margin-block: 1rem; font-weight: 700; }
+@media (max-width: 34rem) { .shop-grid { grid-template-columns: 1fr; } .shop-item p { min-height: 0; } }
+
+
+/* Gentle shared idle motion makes the cast feel like one living world. */
+.node .guard { animation: guardian-map-float 3.8s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.node:nth-child(3n+1) .guard { animation-delay: -1.25s; }
+.node:nth-child(3n+2) .guard { animation-delay: -2.4s; }
+.node .planet { transition: transform .25s ease, box-shadow .25s ease; }
+.node:hover .planet { transform: scale(1.06); }
+.player-cup { animation: teacup-idle 2.8s ease-in-out infinite alternate; }
+@keyframes guardian-map-float {
+  from { transform: translateY(1px) rotate(-1deg); }
+  to { transform: translateY(-5px) rotate(1deg); }
+}
+@keyframes teacup-idle {
+  from { transform: translateX(-50%) translateY(0); }
+  to { transform: translateX(-50%) translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node .guard, .player-cup { animation: none !important; }
+  .node .planet { transition: none; }
+}

@@ -1,11 +1,13 @@
-import { t, lang, setLang, store } from './i18n.js';
+import { t, lang, setLang, store } from './i18n.js?v=19';
 import { h, button, cellBlock, cellName } from './ui.js';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
 import { play } from './audio.js';
 import { practice } from './practice.js';
-import { battle } from './battle.js';
-import { galaxy } from './galaxy.js';
+import { battle } from './battle.js?v=19';
+import { galaxy } from './galaxy.js?v=19';
+import { accountPage } from './account.js?v=19';
+import { shopPage } from './shop.js?v=19';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';
 
@@ -40,7 +42,8 @@ function render() {
     h('a', { href: '#', class: 'brand', 'aria-label': t('home') }, logo(), t('appName')),
     h('div', {},
       button(t('language'), () => { setLang(lang === 'he' ? 'en' : 'he'); render(); }, 'quiet', { lang: lang === 'he' ? 'en' : 'he' }),
-      button('', () => setTheme(theme() === 'dark' ? 'light' : 'dark'), 'theme', { 'aria-label': t('theme'), title: t('theme') })));
+      button('', () => setTheme(theme() === 'dark' ? 'light' : 'dark'), 'theme', { 'aria-label': t('theme'), title: t('theme') }),
+      h('a', { href: '#account', class: 'account-link' }, t('account'))));
   const [page, arg] = location.hash.slice(1).split('/');
   document.body.classList.toggle('in-battle', page === 'battle' && Boolean(STAGES[arg - 1]));
   if (['say', 'match', 'build', 'tap'].includes(page)) cleanup = practice(root, page);
@@ -49,6 +52,8 @@ function render() {
   else if (page === 'host') hostSetup(root);
   else if (page === 'join') joinSetup(root, arg);
   else if (page === 'game') cleanup = game(root);
+  else if (page === 'account') cleanup = accountPage(root);
+  else if (page === 'shop') cleanup = shopPage(root);
   else galaxy(root);
 }
 

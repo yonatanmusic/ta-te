@@ -5,6 +5,7 @@ import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
 import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay, ACTIVE_ROOM_TTL, FINISHED_ROOM_TTL } from '../src/room-state.js';
+import { GUARDIANS, guardianFor, planetLook } from '../public/js/battle-art.js';
 
 function noisyFrames(pulses = [], duration = 4, hop = 0.01, floor = 0.008, transient = null) {
   const frames = [];
@@ -296,4 +297,24 @@ test('room cleanup keeps active rooms available and expires finished rooms soone
   assert.equal(roomAlarmDelay('question'), ACTIVE_ROOM_TTL);
   assert.equal(roomAlarmDelay('done'), FINISHED_ROOM_TTL);
   assert.ok(FINISHED_ROOM_TTL < ACTIVE_ROOM_TTL);
+});
+
+
+test('all thirty planets have their own named guardian and distinct visual design', () => {
+  assert.equal(GUARDIANS.length, 30);
+  assert.equal(new Set(GUARDIANS.map((g) => g.name)).size, 30);
+  assert.equal(new Set(GUARDIANS.map((g) => g.art)).size, 30);
+  assert.equal(new Set(GUARDIANS.map((g) => g.color)).size, 30);
+  for (let stage = 1; stage <= 30; stage++) {
+    assert.equal(guardianFor(stage), GUARDIANS[stage - 1]);
+    const look = planetLook(stage);
+    assert.ok(look.color && look.light && look.accent);
+    assert.ok(look.pattern >= 0 && look.pattern <= 5);
+  }
+});
+
+test('planet stars remain a three-star best result rather than a replay counter', () => {
+  assert.equal(starsFor({ turns: 3, accuracySum: 2.85 }), 3);
+  assert.equal(starsFor({ turns: 3, accuracySum: 2.4 }), 2);
+  assert.equal(starsFor({ turns: 3, accuracySum: 1.8 }), 1);
 });

@@ -1,14 +1,19 @@
 import { defineConfig } from "vitest/config";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 
 export default defineConfig({
   plugins: [
-    cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
+    cloudflareTest(async () => {
+      const migrations = await readD1Migrations("./migrations");
+      return {
+        wrangler: { configPath: "./wrangler.jsonc" },
+        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+      };
     }),
   ],
   test: {
-    include: ["test/room.integration.test.js"],
+    include: ["test/room.integration.test.js", "test/account.integration.test.js"],
+    setupFiles: ["./test/apply-migrations.js"],
     fileParallelism: false,
     maxWorkers: 1,
   },
