@@ -175,17 +175,9 @@ export class Room extends DurableObject {
 
   async webSocketClose(socket, code) {
     try { socket.close(code === 1005 || code === 1006 ? 1000 : code); } catch { /* already closed */ }
-    const [id] = this.ctx.getTags(socket);
-    if (!id || id === 'host') return;
-    const game = await this.load();
-    if (!game?.players[id]) return;
-    // A token may have multiple tabs; only mark it offline after its last socket closes.
-    const remaining = this.ctx.getWebSockets(id).filter((open) => open !== socket);
-    if (!remaining.length && !game.players[id].answer) {
-      delete game.players[id];
-      await this.save(game);
-      this.broadcast(game);
-    }
+    // Keep the player's token/team so an accidental disconnect can reconnect
+    // without silently moving them to another team. Offline non-responders are
+    // excluded from scoring and do not consume one of the 60 live seats.
   }
 
   async close() {
