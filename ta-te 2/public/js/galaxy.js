@@ -40,55 +40,35 @@ function galaxyArt(count) {
     const r = i % 6 === 0 ? 1.5 : 0.8;
     return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.35 + (i % 4) * 0.12}"/>`;
   }).join('');
-  const rocks = Array.from({ length: 28 }, (_, i) => {
-    const x = (i * 63 + 11) % 96 + 2;
-    const y = (i * 211 + 40) % height;
-    const r = 1.4 + (i % 4) * 0.7;
-    const c = i % 3 ? '#b7a48a' : '#8d8274';
-    return `<ellipse cx="${x}%" cy="${y}" rx="${r}" ry="${(r * 0.7).toFixed(2)}" fill="${c}" opacity="0.8" transform="rotate(${(i * 40) % 180} ${x} ${y})"/>`;
+  const rocks = Array.from({ length: 18 }, (_, i) => {
+    const x = 8 + (i * 47) % 84;
+    const y = 30 + (i * 137) % (height - 60);
+    const r = 1.6 + (i % 3);
+    return `<ellipse cx="${x}%" cy="${y}" rx="${r}" ry="${(r * 0.65).toFixed(1)}" fill="${i % 2 ? '#b7a48a' : '#7e7468'}"/>`;
   }).join('');
-  const belts = [0.18, 0.52, 0.84].map((p, i) => {
+  const comets = [[16, 0.2], [74, 0.55], [40, 0.82]].map(([x, p], i) => {
     const y = Math.round(height * p);
-    return `<ellipse cx="50%" cy="${y}" rx="46%" ry="18" fill="none" stroke="#c4b49a" stroke-width="1.2" stroke-dasharray="2 9" opacity="0.45" transform="rotate(${-12 + i * 8} 200 ${y})"/>`;
-  }).join('');
-  const comets = [[18, height * 0.22, 46, -18], [78, height * 0.61, -40, 14], [62, height * 0.9, 36, -10]].map(([x, y, dx, dy], i) => {
     const c = ['#ffd2a8', '#fff6d8', '#c8e7ff'][i];
-    return `<g opacity="0.9"><line x1="${x}%" y1="${y}" x2="${x + dx * 0.15}%" y2="${y + dy}" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-      <circle cx="${x}%" cy="${y}" r="2.2" fill="${c}"/></g>`;
+    return `<g><line x1="${x}%" y1="${y}" x2="${x + 8}%" y2="${y - 28}" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+      <circle cx="${x}%" cy="${y}" r="2.4" fill="${c}"/></g>`;
   }).join('');
-  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}${belts}${rocks}${comets}</svg>`;
+  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}${rocks}${comets}</svg>`;
 
   const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const top = g * GALAXY_SIZE * STEP;
-    const h = GALAXY_SIZE * STEP + 40;
+    const h = GALAXY_SIZE * STEP;
     const hue = ['#d7a0ff', '#8fd4ff', '#ffc48a', '#ff9ec4', '#9eecc8'][g % 5];
     const deep = ['#6d4ad4', '#2f7ea8', '#c45a32', '#a84a78', '#2e8a72'][g % 5];
-    const blobs = [];
-    for (let arm = 0; arm < 2; arm++) {
-      for (let i = 0; i < 22; i++) {
-        const t = i / 21;
-        const ang = t * Math.PI * 3.4 + arm * Math.PI + g * 0.4;
-        const rad = 14 + t * 78;
-        const x = 100 + Math.cos(ang) * rad;
-        const y = 100 + Math.sin(ang) * rad * 0.7;
-        const r = 14 + (1 - t) * 10;
-        const col = i % 2 ? hue : deep;
-        blobs.push(`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${r.toFixed(1)}" ry="${(r * 0.62).toFixed(1)}" fill="${col}" opacity="${(0.16 + (1 - t) * 0.28).toFixed(2)}" filter="url(#puff${g})"/>`);
-      }
-    }
     return `<div class="galaxy-spiral" style="top:${top}px;height:${h}px">
-      <svg viewBox="0 0 200 200" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
+      <svg viewBox="0 0 200 200" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         <defs>
-          <filter id="puff${g}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.4"/></filter>
-          <radialGradient id="core${g}" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffe6c4" stop-opacity="0.75"/>
-            <stop offset="28%" stop-color="${hue}" stop-opacity="0.4"/>
+          <radialGradient id="cloud${g}" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffe6c4" stop-opacity="0.55"/>
+            <stop offset="40%" stop-color="${hue}" stop-opacity="0.28"/>
             <stop offset="100%" stop-color="${deep}" stop-opacity="0"/>
           </radialGradient>
         </defs>
-        <ellipse cx="100" cy="100" rx="96" ry="84" fill="${deep}" opacity="0.22" filter="url(#puff${g})"/>
-        ${blobs.join('')}
-        <ellipse cx="100" cy="100" rx="28" ry="18" fill="url(#core${g})"/>
+        <ellipse cx="100" cy="100" rx="90" ry="70" fill="url(#cloud${g})"/>
       </svg>
     </div>`;
   }).join('');
@@ -109,7 +89,13 @@ export function galaxy(root) {
     const mine = owned(i + 1) && owned(i + 2);
     const opacity = sameGalaxy ? (mine ? 0.9 : 0.35) : 0.12;
     const width = sameGalaxy ? (mine ? 3 : 1.5) : 1;
-    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#b8fff0' : '#d7d3c4'}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1.2 7" opacity="${sameGalaxy ? 0.9 : 0.45}"/>`;
+    const W = 340, gap = 54;
+    const ax = x1 / 100 * W, bx = x2 / 100 * W;
+    const dx = bx - ax, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const xA = (ax + ux * gap) / W * 100, yA = y1 + uy * gap;
+    const xB = (bx - ux * gap) / W * 100, yB = y2 - uy * gap;
+    return `<line x1="${xA}%" y1="${yA}" x2="${xB}%" y2="${yB}" stroke="${mine ? '#b8fff0' : '#d7d3c4'}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="1.5 8" opacity="${sameGalaxy ? 0.85 : 0.4}"/>`;
   }).join('');
 
   const planets = STAGES.map((s, i) => {
@@ -118,7 +104,9 @@ export function galaxy(root) {
     const open = unlocked(n);
     const { art: boss, hue } = bossLook(n);
     const inside = [
-      h('span', { class: `planet${i % 3 === 1 ? ' ringed' : ''}`, style: `--c:${PLANETS[i % PLANETS.length]}` }),
+      h('span', { class: `planet${i % 3 === 1 ? ' ringed' : ''}`, style: `--c:${PLANETS[i % PLANETS.length]}` },
+        i % 3 === 1 ? h('i', { class: 'ring back', 'aria-hidden': 'true' }) : null,
+        i % 3 === 1 ? h('i', { class: 'ring front', 'aria-hidden': 'true' }) : null),
       owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
         : art(boss, 'guard', `filter:hue-rotate(${hue}deg)`),
       h('span', { class: 'label' }, h('strong', {}, stageName(n)), h('span', { dir: 'ltr' }, s.meters.join('  ')),
