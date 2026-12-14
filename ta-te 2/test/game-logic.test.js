@@ -4,7 +4,7 @@ import { detectOnsets, score } from '../public/js/listen.js';
 import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
 import { STAGES, countBars, loadRhythm, newFight, fire, outcome, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
-import { assignTeam, canAdmitPlayer } from '../src/room-state.js';
+import { assignTeam, canAdmitPlayer, roomAlarmDelay, ACTIVE_ROOM_TTL, FINISHED_ROOM_TTL } from '../src/room-state.js';
 
 function noisyFrames(pulses = [], duration = 4, hop = 0.01, floor = 0.008, transient = null) {
   const frames = [];
@@ -189,4 +189,12 @@ test('60-player scoring simulation preserves submitted answers from disconnected
     assert.ok(Number.isInteger(gain));
     assert.ok(gain >= 0 && gain <= 150);
   }
+});
+
+
+test('room cleanup keeps active rooms available and expires finished rooms sooner', () => {
+  assert.equal(roomAlarmDelay('lobby'), ACTIVE_ROOM_TTL);
+  assert.equal(roomAlarmDelay('question'), ACTIVE_ROOM_TTL);
+  assert.equal(roomAlarmDelay('done'), FINISHED_ROOM_TTL);
+  assert.ok(FINISHED_ROOM_TTL < ACTIVE_ROOM_TTL);
 });
