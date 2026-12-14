@@ -3,19 +3,14 @@ const INK = '#0b0724';
 const svg = (box, body) => `<svg viewBox="${box}" aria-hidden="true">${body}</svg>`;
 const eyes = (x1, x2, y, c = '#ff3d6e') => `<g class="eyes" stroke="${c}" stroke-width="5" stroke-linecap="round"><path d="M${x1 - 7} ${y - 4} l13 6"/><path d="M${x2 + 7} ${y - 4} l-13 6"/></g>`;
 
-// Flying teacup matching boss style: open cup, friendly face, normal steam + notes, flame under base.
-export const SHIP = svg('0 0 160 150', `
+// Flying teacup: open cup, friendly face, normal steam + notes. No fire.
+export const SHIP = svg('0 0 160 140', `
   <defs>
     <linearGradient id="cup" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ff7a5c"/>
       <stop offset="1" stop-color="#e0283e"/>
     </linearGradient>
   </defs>
-  <!-- Flame under the base -->
-  <g class="flame">
-    <path d="M55 122 L30 134 L55 140z" fill="#ffc62e"/>
-    <path d="M55 125 L38 132 L55 137z" fill="#fff"/>
-  </g>
   <!-- Open teacup body -->
   <path d="M38 62 h84 l-10 50 q-3 14 -32 14 h0 q-29 0 -32 -14z" fill="url(#cup)" stroke="${INK}" stroke-width="3"/>
   <!-- Rim -->
