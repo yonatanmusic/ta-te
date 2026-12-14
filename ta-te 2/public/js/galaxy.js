@@ -178,8 +178,8 @@ export function galaxy(root) {
           h('span', { class: 'planet', style: `--c:${look.color};--planet-light:${look.light};--planet-accent:${look.accent};--planet-pattern:${look.pattern}` }),
           ...ringLayers.filter((_, ringIndex) => ringIndex % 2 === 1));
       })(),
-      owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag')
-        : art(boss, 'guard'),
+      art(boss, 'guard'),
+      owned(n) ? art('<svg viewBox="0 0 40 46"><path d="M8 2v44" stroke="#fff" stroke-width="3"/><path d="M9 4h28l-7 10 7 10H9z" fill="#19f0c0"/><path d="M15 11h11v5a5.500 5.500 0 0 1-11 0z" fill="#0b0724"/></svg>', 'flag') : null,
       h('span', { class: 'label' }, h('strong', {}, stageName(n)),
         h('small', { class: 'guardian-name' }, lang === 'he' ? guardian.he : guardian.name),
         h('span', { dir: 'ltr' }, s.meters.join('  ')),
