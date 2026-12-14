@@ -34,23 +34,25 @@ const art = (markup, cls, style) => { const d = h('div', { class: cls, style });
 
 function galaxyArt(count) {
   const height = count * STEP + 40;
-  const W = 720;
-  const stars = Array.from({ length: 140 }, (_, i) => {
+  const W = 800;
+  const stars = Array.from({ length: 160 }, (_, i) => {
     const x = (i * 137 + (i % 7) * 53) % W;
     const y = (i * 89 + (i % 11) * 17) % height;
-    const r = i % 7 === 0 ? 2.2 : i % 4 === 0 ? 1.4 : 0.8;
-    const op = 0.35 + (i % 5) * 0.12;
+    const r = i % 7 === 0 ? 2.4 : i % 4 === 0 ? 1.5 : 0.9;
+    const op = 0.4 + (i % 5) * 0.1;
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity="${op}"/>`;
   }).join('');
   const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2 + 40;
     const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
-    return `<g opacity="0.45" stroke="${color}" fill="none" stroke-width="2.5">
-      <path d="M360 ${cy - 55} a55 55 0 1 1 0 110 a70 70 0 1 0 0 -140 a85 85 0 1 1 0 170"/>
-      <circle cx="360" cy="${cy}" r="6" fill="${color}" opacity="0.55"/>
+    // Larger spirals centered and spread across the width
+    return `<g opacity="0.5" stroke="${color}" fill="none" stroke-width="3">
+      <path d="M400 ${cy - 120} a120 120 0 1 1 0 240 a150 150 0 1 0 0 -300 a180 180 0 1 1 0 360"/>
+      <path d="M400 ${cy - 70} a70 70 0 1 1 0 140 a90 90 0 1 0 0 -180"/>
+      <circle cx="400" cy="${cy}" r="12" fill="${color}" opacity="0.7"/>
     </g>`;
   }).join('');
-  return `<svg class="galaxy-bg" viewBox="0 0 ${W} ${height}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0">
+  return `<svg class="galaxy-bg" viewBox="0 0 ${W} ${height}" preserveAspectRatio="xMidYMin meet" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0">
     <rect width="${W}" height="${height}" fill="#000"/>
     ${stars}
     ${spirals}
