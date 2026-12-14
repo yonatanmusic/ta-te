@@ -5,19 +5,14 @@
       <stop offset="1" stop-color="#e0283e"/>
     </linearGradient>
   </defs>
-  <!-- Open teacup body -->
   <path d="M38 62 h84 l-10 50 q-3 14 -32 14 h0 q-29 0 -32 -14z" fill="url(#cup)" stroke="#0b0724" stroke-width="3"/>
-  <!-- Rim -->
   <ellipse cx="80" cy="62" rx="42" ry="8" fill="#ffc62e" stroke="#0b0724" stroke-width="3"/>
-  <!-- Handle -->
   <path d="M122 70 h6 a18 18 0 0 1 0 36 h-10" fill="none" stroke="#ff5a47" stroke-width="9" stroke-linecap="round"/>
-  <!-- Normal steam lines -->
   <g fill="none" stroke="#9ff5e0" stroke-width="3" stroke-linecap="round" opacity="0.75">
     <path d="M52 48 c-8 -12 8 -18 0 -30"/>
     <path d="M80 46 c-6 -14 10 -16 2 -28"/>
     <path d="M108 50 c-8 -10 6 -16 0 -26"/>
   </g>
-  <!-- Musical note steam -->
   <g fill="#9ff5e0" stroke="#0b0724" stroke-width="1.5">
     <g transform="translate(64,28)">
       <ellipse cx="0" cy="0" rx="5" ry="3.6" transform="rotate(-20)"/>
@@ -32,7 +27,6 @@
       <path d="M3 -14 l13 -1.8 v3.5 l-13 1.8z"/>
     </g>
   </g>
-  <!-- Friendly face -->
   <circle cx="64" cy="88" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
   <circle cx="96" cy="88" r="6" fill="#bdfff0" stroke="#0b0724" stroke-width="2.5"/>
   <circle cx="65" cy="87" r="2.2" fill="#0b0724"/>
