@@ -40,7 +40,23 @@ function galaxyArt(count) {
     const r = i % 6 === 0 ? 1.5 : 0.8;
     return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.35 + (i % 4) * 0.12}"/>`;
   }).join('');
-  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}</svg>`;
+  const rocks = Array.from({ length: 28 }, (_, i) => {
+    const x = (i * 63 + 11) % 96 + 2;
+    const y = (i * 211 + 40) % height;
+    const r = 1.4 + (i % 4) * 0.7;
+    const c = i % 3 ? '#b7a48a' : '#8d8274';
+    return `<ellipse cx="${x}%" cy="${y}" rx="${r}" ry="${(r * 0.7).toFixed(2)}" fill="${c}" opacity="0.8" transform="rotate(${(i * 40) % 180} ${x} ${y})"/>`;
+  }).join('');
+  const belts = [0.18, 0.52, 0.84].map((p, i) => {
+    const y = Math.round(height * p);
+    return `<ellipse cx="50%" cy="${y}" rx="46%" ry="18" fill="none" stroke="#c4b49a" stroke-width="1.2" stroke-dasharray="2 9" opacity="0.45" transform="rotate(${-12 + i * 8} 200 ${y})"/>`;
+  }).join('');
+  const comets = [[18, height * 0.22, 46, -18], [78, height * 0.61, -40, 14], [62, height * 0.9, 36, -10]].map(([x, y, dx, dy], i) => {
+    const c = ['#ffd2a8', '#fff6d8', '#c8e7ff'][i];
+    return `<g opacity="0.9"><line x1="${x}%" y1="${y}" x2="${x + dx * 0.15}%" y2="${y + dy}" stroke="${c}" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+      <circle cx="${x}%" cy="${y}" r="2.2" fill="${c}"/></g>`;
+  }).join('');
+  const sky = `<svg class="sky-layer" width="100%" height="${height}" aria-hidden="true"><rect width="100%" height="100%" fill="#000"/>${stars}${belts}${rocks}${comets}</svg>`;
 
   const bands = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
     const top = g * GALAXY_SIZE * STEP;
@@ -93,7 +109,7 @@ export function galaxy(root) {
     const mine = owned(i + 1) && owned(i + 2);
     const opacity = sameGalaxy ? (mine ? 0.9 : 0.35) : 0.12;
     const width = sameGalaxy ? (mine ? 3 : 1.5) : 1;
-    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#19f0c0' : '#aaa'}" stroke-width="${width}" opacity="${opacity}"/>`;
+    return `<line x1="${x1}%" y1="${y1}" x2="${x2}%" y2="${y2}" stroke="${mine ? '#b8fff0' : '#d7d3c4'}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1.2 7" opacity="${sameGalaxy ? 0.9 : 0.45}"/>`;
   }).join('');
 
   const planets = STAGES.map((s, i) => {
