@@ -2,9 +2,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
-import { assignTeam, canAdmitPlayer } from './room-state.js';
+import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
 
-const LIFETIME = 6 * 60 * 60 * 1000; // idle games are deleted after 6 hours
 const MAX_PLAYERS = 60;
 const json = (data, status = 200) => Response.json(data, { status });
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -34,7 +33,7 @@ export class Room extends DurableObject {
   async save(game) {
     await this.ctx.storage.put('game', game);
     // Finished rooms keep their result briefly, then release the code and storage.
-    await this.ctx.storage.setAlarm(Date.now() + (game.phase === 'done' ? 10 * 60 * 1000 : LIFETIME));
+    await this.ctx.storage.setAlarm(Date.now() + roomAlarmDelay(game.phase));
   }
 
   async create(input) {
