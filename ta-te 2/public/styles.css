@@ -250,44 +250,8 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .tabs a { color: var(--soft); text-decoration: none; font: 700 2rem/1.4 var(--display); border-bottom: 5px solid transparent; margin-bottom: -4px; }
 .tabs a[aria-current] { color: var(--ink); border-color: var(--tomato); }
 .pick { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
-select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radius: 99px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); }
-.empire { display: flex; align-items: center; gap: 1rem; }
-.empire .teacup { width: 6.5rem; flex: none; }
-.empire > div { flex: 1; }
-.empire h1 { font-size: clamp(2.4rem, 10vw, 3.6rem); margin: 0; }
-.empire p { margin: .1rem 0 .3rem; }
-.territory { display: flex; gap: 3px; }
-.territory i { flex: 1; height: .8rem; border-radius: 99px; background: var(--rest); }
-.territory i.mine { background: var(--mint); }
-.dockbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .9rem; }
-.dockbar [hidden] { display: none; }
-.galaxy { position: relative; border-radius: 1.8rem; overflow: hidden; color: #fff;
-  background-color: #0b0724;
-  background-image: radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent), radial-gradient(1px 1px at 90px 120px, #fff, transparent), radial-gradient(1px 1px at 160px 60px, #bdfff0, transparent),
-    radial-gradient(circle at 15% 12%, rgb(255 61 150 / .28), transparent 16rem), radial-gradient(circle at 85% 38%, rgb(25 240 192 / .2), transparent 18rem), radial-gradient(circle at 20% 70%, rgb(91 77 255 / .35), transparent 20rem), radial-gradient(circle at 80% 92%, rgb(255 198 46 / .2), transparent 16rem);
-  background-size: 190px 170px, 170px 210px, 230px 190px, 100% 100%, 100% 100%, 100% 100%, 100% 100%; }
-.routes { position: absolute; inset: 0; }
-.routes line { stroke: #6a619f; stroke-width: 3; stroke-dasharray: 3 10; stroke-linecap: round; }
-.routes line.mine { stroke: #19f0c0; stroke-width: 5; stroke-dasharray: none; filter: drop-shadow(0 0 6px #19f0c0); }
-.node { position: absolute; width: 7rem; margin: -3.5rem 0 0 -3.5rem; height: 7rem; color: inherit; text-decoration: none; }
-.planet { position: absolute; inset: .8rem; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff9, transparent 30%), radial-gradient(circle at 50% 50%, var(--c), color-mix(in srgb, var(--c), #0b0724 60%)); box-shadow: 0 0 22px color-mix(in srgb, var(--c), transparent 40%); }
-.planet.ringed::after { content: ''; position: absolute; inset: 38% -28%; border: 3px solid #fff8; border-radius: 50%; transform: rotate(-18deg); }
-.node.mine .planet { outline: 4px solid #19f0c0; outline-offset: 5px; }
-.node.locked { filter: grayscale(.85) brightness(.6); }
-.node.next:not(.locked) .planet { animation: pulse 1.4s ease-in-out infinite alternate; }
-@keyframes pulse { to { transform: scale(1.1); box-shadow: 0 0 40px var(--c); } }
-.guard { position: absolute; width: 3.8rem; right: -.6rem; top: -.4rem; }
-.guard svg { display: block; width: 100%; height: 4.2rem; }
-.flag { position: absolute; width: 2.4rem; right: .4rem; top: -.5rem; }
-.flag svg { display: block; width: 100%; }
-.here { position: absolute; width: 4.6rem; left: -2.6rem; top: 2.8rem; animation: hover 2s ease-in-out infinite alternate; }
-.here svg { display: block; width: 100%; }
-.label { position: absolute; top: 6.4rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.15; font-size: .8rem; text-shadow: 0 0 6px #0b0724, 0 0 6px #0b0724; z-index: 1; }
-.label strong { font: 700 1.7rem/1 var(--display); direction: rtl; unicode-bidi: plaintext; }
-.label em { font-style: normal; color: #19f0c0; font-weight: 600; direction: rtl; unicode-bidi: plaintext; }
-.reward { font-weight: 600; font-size: 1.2rem; }
-@media (prefers-reduced-motion: reduce) { .node .planet, .here { animation: none !important; } }
+select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radius: 99px; border: 2.5px solid var(--ink); background: var(--card); color: var(--ink); }
 
-.strip:not(.small) .cell.n-3 { min-width: 4.4rem; }
-.strip:not(.small) .cell.n-4 { min-width: 5rem; }
-.here { left: -1.6rem; }
+.galaxy { position: relative; }
+.galaxy-label { position: absolute; left: 8%; font: 700 1.8rem/1 var(--display); pointer-events: none; text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.routes line { stroke-linecap: round; }
