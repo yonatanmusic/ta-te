@@ -7,6 +7,7 @@ import { practice } from './practice.js';
 import { battle } from './battle.js?v=19';
 import { galaxy } from './galaxy.js?v=19';
 import { accountPage } from './account.js?v=19';
+import { shopPage } from './shop.js?v=19';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';
 
@@ -52,6 +53,7 @@ function render() {
   else if (page === 'join') joinSetup(root, arg);
   else if (page === 'game') cleanup = game(root);
   else if (page === 'account') cleanup = accountPage(root);
+  else if (page === 'shop') cleanup = shopPage(root);
   else galaxy(root);
 }
 
