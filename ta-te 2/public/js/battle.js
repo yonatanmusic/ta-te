@@ -22,6 +22,7 @@ export function battle(root, stage) {
   let take = null, mic = null, run = 0;
   let tapping = false;
   let previous = null;
+  let currentGuard = 'mix';
   const timers = new Set();
   const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); };
   const halt = () => {
@@ -48,7 +49,6 @@ export function battle(root, stage) {
   const panel = h('div', { class: 'panel' });
   const show = (...items) => panel.replaceChildren(...items.filter(Boolean));
 
-  // ---- Calibration: say "ta" with the dot, so we learn this phone's delay. ----
   function calibrate(message) {
     halt();
     const bar = ['q', 'q', 'q', 'q', 'q', 'q', 'q', 'q'];
@@ -88,13 +88,14 @@ export function battle(root, stage) {
       h('div', { class: 'actions' }, go, button(t('tapInstead'), () => { tapping = true; choose(); }, 'quiet')));
   }
 
-  // ---- Choose a weapon ----
   function choose(message) {
     halt();
+    const guardBtn = (g) => h('button', { type: 'button', class: `chip${currentGuard === g ? ' on' : ''}`, onclick: () => { currentGuard = g; choose(); } }, t(g));
     const card = (id) => h('button', { type: 'button', class: `weapon ${id}`, onclick: () => aim(id) },
       h('strong', {}, t(id)), h('span', {}, t(`${id}Hint`)));
     show(
       h('p', { class: 'status', 'aria-live': 'polite' }, message || t(fight.shield > 0 ? 'shieldUp' : 'shieldDown')),
+      h('div', { class: 'choices' }, guardBtn('learn'), guardBtn('mix'), guardBtn('master')),
       h('div', { class: 'weapons' }, card('cannon'), card('blasters')),
       h('div', { class: 'actions' },
         button(t(tapping ? 'useVoice' : 'tapInstead'), () => { tapping = !tapping; if (!tapping && savedLag() === null) calibrate(); else choose(); }, 'quiet'),
@@ -102,12 +103,11 @@ export function battle(root, stage) {
       tapping ? h('p', { class: 'note' }, t('tapWeaker')) : null);
   }
 
-  // ---- Say the rhythm to fire ----
   function aim(weapon) {
     halt();
-    const { bar, meter } = loadRhythm(stage, weapon, previous);
-    previous = bar;
-    let view = strip(bar, { meter });
+    const loaded = loadRhythm(stage, weapon, currentGuard, previous);
+    previous = loaded.bar;
+    let view = strip(loaded.bar, { meter: loaded.meter });
     const holder = h('div', {}, view);
     const status = h('p', { class: 'status', 'aria-live': 'polite' }, t(tapping ? 'readyTap' : 'readySay'));
     let taps = [];
@@ -117,7 +117,7 @@ export function battle(root, stage) {
     const go = button(t('fire'), begin, 'primary');
     const hear = button(t('listen'), () => {
       take?.stop();
-      take = play(bar, { meter, bpm: config.bpm, onNote: (n) => view.light(n), onEnd: () => { take = null; view.light(null); } });
+      take = play(loaded.bar, { meter: loaded.meter, bpm: loaded.bpm, onNote: (n) => view.light(n), onEnd: () => { take = null; view.light(null); } });
     });
     const back = button(t('changeWeapon'), () => choose(), 'quiet');
 
@@ -125,7 +125,7 @@ export function battle(root, stage) {
       halt();
       const mine = run;
       go.disabled = hear.disabled = back.disabled = true;
-      view = strip(bar, { meter });
+      view = strip(loaded.bar, { meter: loaded.meter });
       holder.replaceChildren(view);
       audio();
       levels.length = 0;
@@ -136,18 +136,18 @@ export function battle(root, stage) {
         if (mine !== run) { opened.cancel(); return; }
         mic = opened;
       }
-      take = play(bar, { meter, bpm: config.bpm, sound: false,
+      take = play(loaded.bar, { meter: loaded.meter, bpm: loaded.bpm, sound: false,
         onCount: (n) => { status.textContent = n || t(tapping ? 'goTap' : 'go'); },
         onNote: (note) => view.light(note),
-        onEnd: () => resolve(weapon, bar, view, status, taps, mine) });
+        onEnd: () => resolve(weapon, loaded.bar, view, status, taps, mine, loaded.bpm) });
       pad?.focus();
     }
 
-    show(h('h2', {}, t(weapon)), holder, status, tapping ? pad : wave,
+    show(h('h2', {}, t(weapon) + ' — ' + t(currentGuard)), holder, status, tapping ? pad : wave,
       h('div', { class: 'actions' }, go, hear, back));
   }
 
-  async function resolve(weapon, bar, view, status, taps, mine) {
+  async function resolve(weapon, bar, view, status, taps, mine, bpm) {
     const done = take; take = null;
     view.light(null);
     scene.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
@@ -158,22 +158,22 @@ export function battle(root, stage) {
       if (url) URL.revokeObjectURL(url);
       if (mine !== run) return;
       heard = detectOnsets(frames.filter((f) => f.t > done.start - 0.25 && f.t < done.end + 0.35));
-      // Silence is usually a microphone problem, so it costs nothing.
       if (!heard.length) { choose(t('heardNothing')); return; }
     }
     const judged = score(done.expected, heard, tapping ? null : savedLag());
     view.mark(noteList(bar), judged.results);
     const before = fight;
-    const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1);
+    const bars = Math.round(bar.reduce((n, id) => n + 1, 0) / 4) || 1;
+    const volley = fire(before, weapon, judged.results.map((r) => r.status), judged.extra, tapping ? 0.7 : 1, bars);
     fight = volley.fight;
     status.textContent = judged.extra
       ? t('tooMany', { n: judged.extra })
-      : t('hits', { a: volley.shots.filter((s) => s.status !== 'missed').length, b: volley.shots.length });
+      : `${Math.round(volley.accuracy * 100)}% (${volley.tier})`;
     panel.querySelectorAll('.actions').forEach((a) => a.replaceChildren());
 
     const gap = 260;
     volley.shots.forEach((shot, i) => later(() => {
-      if (shot.status === 'missed') { float('ship', t('missed')); return; }
+      if (shot.status === 'miss' || shot.damage === 0) { float('ship', t('missed')); return; }
       shipEl.animate([{ translate: '0' }, { translate: '-6px 4px' }, { translate: '0' }], { duration: 160 });
       projectile(weapon === 'cannon' ? 'leaf' : 'flower', 'ship', 'bot', () => {
         set('shield', shot.shield); set('hull', shot.hull);
@@ -184,9 +184,8 @@ export function battle(root, stage) {
     }, i * gap));
     let at = volley.shots.length * gap + 600;
     later(() => {
-      set('shield', fight.shield); set('heat', volley.shots.length ? fight.heat : 0);
+      set('shield', fight.shield);
       if (fight.raised) float('bot', t('shieldRaised'));
-      if (fight.overheated) float('ship', t('overheat'));
       if (fight.incoming) {
         later(() => projectile('bean', 'bot', 'ship', () => {
           set('ship', fight.ship); float('ship', `-${fight.incoming}`); shake('ship'); burst('ship', '#ff3d6e'); shake('scene');
@@ -211,20 +210,19 @@ export function battle(root, stage) {
       h('h2', { class: 'verdict' }, t(end === 'won' ? 'won' : 'lost')),
       end === 'won' ? h('p', { class: 'reward' }, t('newTea', { tea: teaName(stage) })) : null,
       end === 'won' ? starRow(stars) : null,
-      h('p', {}, t('accuracy', { n: Math.round((100 * fight.hit) / Math.max(1, fight.notes)), turns: fight.turns })),
+      h('p', {}, t('accuracy', { n: Math.round((100 * fight.accuracySum) / Math.max(1, fight.turns)), turns: fight.turns })),
       h('div', { class: 'actions' },
         end === 'won' && stage < STAGES.length ? h('a', { class: 'btn primary', href: `#battle/${stage + 1}` }, t('nextStage')) : null,
         button(t('playAgain'), () => { cleanup = battle(root, stage); }, end === 'won' ? '' : 'primary'),
         h('a', { class: 'btn', href: '#' }, t('toMap'))));
   }
 
-  // ---- The scene ----
   const meter = (key) => {
     const fill = h('i');
     const value = h('b');
     return { el: h('div', { class: `gauge g-${key}` }, h('span', {}, t(`g_${key}`)), h('div', {}, fill), value), fill, value };
   };
-  const gauges = { shield: meter('shield'), hull: meter('hull'), ship: meter('ship'), heat: meter('heat') };
+  const gauges = { shield: meter('shield'), hull: meter('hull'), ship: meter('ship') };
   const shipEl = art(SHIP, 'fighter ship');
   const look = bossLook(stage);
   const botEl = art(look.art, 'fighter bot');
@@ -235,15 +233,13 @@ export function battle(root, stage) {
     gauges[key].fill.style.width = `${(100 * v) / max[key]}%`;
     gauges[key].value.textContent = v;
     if (key === 'shield') bubble.classList.toggle('gone', v <= 0);
-    if (key === 'heat') shipEl.classList.toggle('hot', v >= 60);
   }
-  // Each side has its own panel, right next to its own fighter.
   const panelFor = (who, ...keys) => h('div', { class: `side ${who}`, dir: lang === 'he' ? 'rtl' : 'ltr' },
     h('strong', {}, t(who)), h('div', {}, keys.map((k) => gauges[k].el)));
   const skyEl = h('div');
   skyEl.innerHTML = sky(((stage - 1) % 7) + 1);
   const scene = h('div', { class: 'scene', dir: 'ltr' }, skyEl.firstChild,
-    panelFor('rival', 'shield', 'hull'), botEl, shipEl, panelFor('you', 'ship', 'heat'));
+    panelFor('rival', 'shield', 'hull'), botEl, shipEl, panelFor('you', 'ship'));
   const who = { ship: shipEl, bot: botEl, scene };
   const centre = (el) => {
     const a = scene.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -293,7 +289,7 @@ export function battle(root, stage) {
     h('p', { class: 'meters' }, t('meter'), ' ', h('strong', { dir: 'ltr' }, config.meters.join('   '))),
     h('p', { class: 'story' }, t('newHere')),
     h('div', { class: 'figures', dir: 'ltr' }, fresh.map((id) => h('button', { type: 'button', class: 'brick', 'aria-label': cellName(id),
-      onclick: () => { take?.stop(); take = play([id], { meter: meterOf(id), bpm: config.bpm }); } }, cellBlock(id)))),
+      onclick: () => { take?.stop(); take = play([id], { meter: meterOf(id), bpm: 70 }); } }, cellBlock(id)))),
     h('div', { class: 'actions' }, button(t('begin'), () => (savedLag() === null ? calibrate() : choose()), 'primary')));
   return () => cleanup();
 }
