@@ -312,5 +312,3 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   .dockbar { border-radius: 1.1rem; margin-inline: 0; }
   .dockbar .btn { font-size: .92rem; padding: .3rem .45rem; }
 }
-
-\n\n\n\n
