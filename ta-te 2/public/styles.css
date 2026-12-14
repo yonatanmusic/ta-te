@@ -356,7 +356,6 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .node .label em { color: #b9f4d9; }
 .node .guard { width: 6.5rem; top: -3.7rem; }
 .node .guard svg { overflow: visible; filter: drop-shadow(0 3px 3px #0008); }
-.node.mine .guard { display: none; }
 .node.mine .flag { top: -1.5rem; }
 .node .here { z-index: 3; }
 .empire-stats { display: flex; flex-wrap: wrap; gap: .4rem .9rem; margin-block: .5rem .65rem; }
