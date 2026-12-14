@@ -34,21 +34,25 @@ const art = (markup, cls, style) => { const d = h('div', { class: cls, style });
 
 function galaxyArt(count) {
   const height = count * STEP + 40;
-  const stars = Array.from({ length: 80 }, (_, i) => {
-    const x = (i * 137) % 100;
-    const y = (i * 89) % height;
-    const r = (i % 5 === 0) ? 1.8 : (i % 3 === 0 ? 1.2 : 0.7);
-    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${0.4 + (i % 4) * 0.15}"/>`;
+  const stars = Array.from({ length: 120 }, (_, i) => {
+    const x = (i * 137 + (i % 7) * 13) % 100;
+    const y = (i * 89 + (i % 11) * 17) % height;
+    const r = (i % 7 === 0) ? 2.2 : (i % 4 === 0 ? 1.4 : 0.8);
+    const op = 0.35 + (i % 5) * 0.12;
+    return `<circle cx="${x}%" cy="${y}" r="${r}" fill="#fff" opacity="${op}"/>`;
   }).join('');
   const spirals = Array.from({ length: Math.ceil(count / GALAXY_SIZE) }, (_, g) => {
-    const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2;
+    const cy = g * GALAXY_SIZE * STEP + GALAXY_SIZE * STEP / 2 + 40;
     const color = ['#ff5a8a', '#35d6c0', '#9be15d', '#ffb13d', '#7aa7ff'][g % 5];
-    return `<g opacity="0.18" stroke="${color}" fill="none" stroke-width="1.5">
-      <path d="M50% ${cy} m0 -40 a40 40 0 1 1 0 80 a50 50 0 1 0 0 -100 a60 60 0 1 1 0 120" />
-      <circle cx="50%" cy="${cy}" r="8" fill="${color}" opacity="0.4"/>
+    return `<g opacity="0.22" stroke="${color}" fill="none" stroke-width="1.2">
+      <path d="M50% ${cy - 55} 
+               a55 55 0 1 1 0 110 
+               a70 70 0 1 0 0 -140 
+               a85 85 0 1 1 0 170" />
+      <circle cx="50%" cy="${cy}" r="6" fill="${color}" opacity="0.55"/>
     </g>`;
   }).join('');
-  return `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none">
+  return `<svg class="galaxy-bg" width="100%" height="${height}" style="position:absolute;inset:0;pointer-events:none;z-index:0">
     <rect width="100%" height="100%" fill="#000"/>
     ${stars}
     ${spirals}
@@ -91,7 +95,7 @@ export function galaxy(root) {
   });
 
   const map = h('div', { class: 'galaxy', dir: 'ltr', style: `height:${count * STEP + 40}px; background:#000` });
-  map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" style="position:absolute;inset:0">${lines}</svg>`;
+  map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" style="position:absolute;inset:0;z-index:1">${lines}</svg>`;
   map.append(...planets);
   const openAll = store.get('openAll') === '1';
   const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
