@@ -110,7 +110,3 @@ test('all practice meters and levels generate complete playable bars', () => {
     }
   }
 });
-
-function awaitCellLength(id) {
-  return CELLS_FOR_TEST[id];
-}
