@@ -258,7 +258,7 @@ select { font: 600 1.05rem 'Rubik', sans-serif; padding: .4rem 1rem; border-radi
 .routes line { stroke-linecap: round; }
 
 /* Nodes are absolutely placed on the map by inline left/top. */
-.node { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: .35rem;
+.node { position: absolute; display: flex; flex-direction: column; align-items: center; gap: .35rem;
   width: 11rem; margin-left: -5.5rem; text-decoration: none; color: inherit; text-align: center; }
 .node .planet { position: relative; display: block; width: 4.4rem; height: 4.4rem; border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff8, transparent 42%), var(--c, #aaa);
@@ -290,8 +290,7 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .territory i.mine { background: #19f0c0; border-color: #19f0c0; }
 
 /* Bottom dock bar */
-.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap;
-  margin: 1rem auto; max-width: 32rem; padding: .4rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
-.dockbar .btn { min-height: 2.6rem; font-size: 1rem; padding: .3rem 1.1rem; white-space: nowrap; }
-.dockbar .btn[href="#say"] { background: var(--mint); color: #1c1450; border-color: var(--mint); font-weight: 700; }
+.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap;
+  margin: 1rem auto; max-width: 30rem; padding: .5rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
+.dockbar .btn { min-height: 2.4rem; font-size: .95rem; padding: .2rem 1rem; }
 
