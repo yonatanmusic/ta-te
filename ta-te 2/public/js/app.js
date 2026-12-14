@@ -6,6 +6,7 @@ import { play } from './audio.js';
 import { practice } from './practice.js';
 import { battle } from './battle.js';
 import { galaxy } from './galaxy.js';
+import { accountPage } from './account.js';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';
 
@@ -40,7 +41,8 @@ function render() {
     h('a', { href: '#', class: 'brand', 'aria-label': t('home') }, logo(), t('appName')),
     h('div', {},
       button(t('language'), () => { setLang(lang === 'he' ? 'en' : 'he'); render(); }, 'quiet', { lang: lang === 'he' ? 'en' : 'he' }),
-      button('', () => setTheme(theme() === 'dark' ? 'light' : 'dark'), 'theme', { 'aria-label': t('theme'), title: t('theme') })));
+      button('', () => setTheme(theme() === 'dark' ? 'light' : 'dark'), 'theme', { 'aria-label': t('theme'), title: t('theme') }),
+      h('a', { href: '#account', class: 'account-link' }, t('account'))));
   const [page, arg] = location.hash.slice(1).split('/');
   document.body.classList.toggle('in-battle', page === 'battle' && Boolean(STAGES[arg - 1]));
   if (['say', 'match', 'build', 'tap'].includes(page)) cleanup = practice(root, page);
@@ -49,6 +51,7 @@ function render() {
   else if (page === 'host') hostSetup(root);
   else if (page === 'join') joinSetup(root, arg);
   else if (page === 'game') cleanup = game(root);
+  else if (page === 'account') cleanup = accountPage(root);
   else galaxy(root);
 }
 
