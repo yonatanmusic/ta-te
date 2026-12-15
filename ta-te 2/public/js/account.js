@@ -56,15 +56,17 @@ async function importGuestProgress(userId) {
 
 function errorText(error) {
   const messages = {
-    username_invalid: 'Use 3–20 letters, numbers, underscores or hyphens for your username.',
-    password_invalid: 'Your password must be between 10 and 128 characters.',
-    email_invalid: 'That email address does not look valid.',
-    account_exists: 'That username or email is already in use.',
-    credentials_invalid: 'The username or password is incorrect.',
-    rate_limited: 'Too many attempts. Please wait 15 minutes before trying again.',
-    request_failed: 'The request could not be completed. Please try again.',
+    username_invalid: 'accountUsernameInvalid',
+    password_invalid: 'accountPasswordInvalid',
+    email_invalid: 'accountEmailInvalid',
+    account_exists: 'accountExists',
+    credentials_invalid: 'accountCredentialsInvalid',
+    rate_limited: 'accountRateLimited',
+    registration_unavailable: 'accountRegistrationUnavailable',
+    too_large: 'accountRequestTooLarge',
+    origin_not_allowed: 'accountOriginBlocked',
   };
-  return messages[error.message] || messages.request_failed;
+  return t(messages[error.message] || 'accountRequestFailed');
 }
 
 export function accountPage(root) {
@@ -73,31 +75,40 @@ export function accountPage(root) {
   let progress = null;
   let busy = false;
   let message = '';
+  let formValues = { username: '', email: '', identifier: '', password: '' };
 
   const render = () => {
     const title = h('h1', {}, t('account'));
     const status = h('p', { class: 'account-message', 'aria-live': 'polite' }, message);
     if (!user) {
-      const username = h('input', { name: 'username', required: true, minlength: '3', maxlength: '20', autocomplete: 'username', placeholder: t('username') });
-      const email = h('input', { name: 'email', type: 'email', maxlength: '254', autocomplete: 'email', placeholder: t('emailOptional') });
-      const password = h('input', { name: 'password', type: 'password', required: true, minlength: '10', maxlength: '128', autocomplete: mode === 'register' ? 'new-password' : 'current-password', placeholder: t('password') });
-      const identifier = h('input', { name: 'identifier', required: true, autocomplete: 'username', placeholder: t('usernameOrVerifiedEmail') });
+      const username = h('input', { name: 'username', required: true, minlength: '3', maxlength: '20', autocomplete: 'username', placeholder: t('username'), value: formValues.username });
+      const email = h('input', { name: 'email', type: 'email', maxlength: '254', autocomplete: 'email', placeholder: t('emailOptional'), value: formValues.email });
+      const password = h('input', { name: 'password', type: 'password', required: true, minlength: '10', maxlength: '128', autocomplete: mode === 'register' ? 'new-password' : 'current-password', placeholder: t('password'), value: formValues.password });
+      const identifier = h('input', { name: 'identifier', required: true, autocomplete: 'username', placeholder: t('usernameOrVerifiedEmail'), value: formValues.identifier });
       const form = h('form', { class: 'account-form', onsubmit: async (event) => {
         event.preventDefault();
         if (busy) return;
         busy = true;
         message = '';
         const data = new FormData(form);
+        formValues = { username: String(data.get('username') || ''), email: String(data.get('email') || ''), identifier: String(data.get('identifier') || ''), password: String(data.get('password') || '') };
         try {
           const payload = mode === 'register'
             ? await request('/api/auth/register', { username: data.get('username'), email: data.get('email'), password: data.get('password') })
             : await request('/api/auth/login', { identifier: data.get('identifier'), password: data.get('password') });
           user = payload.user;
           progress = payload.progress;
-          await importGuestProgress(user.id);
-          progress = await request('/api/progress');
-          syncLocal(progress);
+          formValues = { username: '', email: '', identifier: '', password: '' };
           message = t('accountSignedIn');
+          // The account and session already exist at this point. A guest-progress
+          // import failure must never make registration look as though it failed.
+          try {
+            await importGuestProgress(user.id);
+            progress = await request('/api/progress');
+            syncLocal(progress);
+          } catch (syncError) {
+            console.warn('Account created, but guest progress could not be imported:', syncError);
+          }
         } catch (error) {
           message = errorText(error);
         } finally {

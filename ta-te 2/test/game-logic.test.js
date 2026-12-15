@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { detectOnsets, score } from '../public/js/listen.js';
 import { generate, METERS, CELLS, barTicks } from '../public/js/rhythm.js';
+import { play } from '../public/js/audio.js';
 import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from '../public/js/battle-rules.js';
 import { averageTeamGain } from '../src/room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay, ACTIVE_ROOM_TTL, FINISHED_ROOM_TTL } from '../src/room-state.js';
@@ -344,4 +345,47 @@ test('sign-up accepts ordinary email addresses and still rejects malformed ones'
   const { validEmail } = await import('../src/account.js');
   for (const ok of ['', 'yoni@gmail.com', 'mark@x.com', 'teacher@school.org.il', 'sara.s@example.co']) assert.equal(validEmail(ok), true, ok);
   for (const bad of ['plain', 'a@b', '@x.com', 'a b@x.com', 'a@@x.com']) assert.equal(validEmail(bad), false, bad);
+});
+
+test('Listen sustains a half note for its full written duration', () => {
+  const originalWindow = globalThis.window;
+  const originalRaf = globalThis.requestAnimationFrame;
+  const originalCancelRaf = globalThis.cancelAnimationFrame;
+  const gainNodes = [];
+  class Param {
+    constructor() { this.events = []; }
+    setValueAtTime(value, time) { this.events.push({ kind: 'set', value, time }); }
+    exponentialRampToValueAtTime(value, time) { this.events.push({ kind: 'ramp', value, time }); }
+  }
+  class Node {
+    constructor() {
+      this.frequency = new Param();
+      this.gain = new Param();
+    }
+    connect() { return this; }
+    start() {}
+    stop() {}
+  }
+  class FakeAudioContext {
+    constructor() { this.currentTime = 1; this.state = 'running'; this.destination = {}; }
+    createOscillator() { return new Node(); }
+    createGain() { const node = new Node(); gainNodes.push(node.gain); return node; }
+    resume() {}
+  }
+  globalThis.window = { AudioContext: FakeAudioContext };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    const playback = play(['h'], { meter: '4/4', bpm: 60, sound: true });
+    const sustained = gainNodes.find((gain) => gain.events.some((event) => event.kind === 'set' && event.value === 0.4));
+    assert.ok(sustained, 'expected a sustained rhythm-note envelope');
+    const start = sustained.events[0].time;
+    const end = sustained.events.at(-1).time;
+    assert.ok(Math.abs((end - start) - 2) < 0.0001, `expected 2 seconds, got ${end - start}`);
+    playback.stop();
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+    if (originalRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = originalRaf;
+    if (originalCancelRaf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = originalCancelRaf;
+  }
 });
