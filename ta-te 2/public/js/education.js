@@ -97,7 +97,19 @@ async function load(){
   const joinForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{const r=await api('/api/classes/join',{code:code.value});join.append(statusBox('Request sent to '+r.request.className+'. The class teacher will review it.'));}catch(err){join.append(statusBox(fail(err)));}}},field('Class code',code),action('Request to join',()=>{},'submit'));
   join.append(el('p',{className:'education-muted'},'Ask your teacher for the class code. Your request is sent only to the teachers of that class; it does not notify other students.'),joinForm);
   const my=card('My classes as a student',renderClasses(me.studentClasses,false));
-  sections.push(el('div',{className:'education-grid'},join,my));
+  const assigned=card('Rhythm assignments');
+  let assignmentCount=0;
+  for(const membership of me.studentClasses.filter(x=>x.status==='active')){
+   try{
+    const list=await api('/api/classes/'+membership.id+'/assignments');
+    for(const a of list.assignments){
+     assignmentCount++;
+     assigned.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)),el('p',{},a.instructions||''),el('p',{className:'education-muted'},'Rhythm: '+a.pattern.join(', ')+' · Goal: '+a.target_successes+' successful repetitions')));
+    }
+   }catch{}
+  }
+  if(!assignmentCount)assigned.append(el('p',{className:'education-muted'},'No active rhythm assignments yet.'));
+  sections.push(el('div',{className:'education-grid'},join,my,assigned));
   root.replaceChildren(...sections);
  }catch(err){root.replaceChildren(el('h1',{},'Education'),statusBox(fail(err)),el('a',{href:'/'},'Back to Ta-Te'));}
 }
