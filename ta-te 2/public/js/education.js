@@ -13,7 +13,7 @@ const el=(tag,attrs={},...children)=>{
 const card=(title,...children)=>el('section',{className:'education-card'},el('h2',{},title),...children);
 const field=(label,input)=>el('label',{},label,input);
 const input=(name,placeholder,type='text')=>el('input',{name,placeholder,type,required:true});
-const action=(label,fn,kind='button')=>el('button',{type:kind,className:'education-button',onclick:fn},label);
+const action=(label,fn,kind='button')=>el('button',{type:kind,className:kind==='submit'?'btn primary':'btn',onclick:fn},label);
 const rhythmLabel=id=>slots(id).map(slot=>WORDS.en[slot.key]??String(slot.key)).filter(Boolean).join(' · ');
 const rhythmCellLabel=id=>id+' — '+rhythmLabel(id);
 async function api(path,data){
@@ -53,7 +53,7 @@ async function load(){
  try{
   const me=await api('/api/education/me');
   current=me;
-  const header=el('div',{className:'education-header'},el('div',{},el('h1',{},me.isOwner?'Owner dashboard':'Education'),el('p',{className:'education-muted'},'Classes, teaching permissions, and rhythm practice.')),el('a',{href:'/',className:'education-button'},'← Back to Ta-Te'));
+  const header=el('div',{className:'education-header'},el('div',{},el('h1',{},me.isOwner?'Owner dashboard':'Education'),el('p',{className:'education-muted'},'Classes, teaching permissions, and rhythm practice.')),el('a',{href:'/',className:'btn'},'← Back to Ta-Te'));
   const sections=[header];
   if(me.isOwner){
    const owner=await api('/api/owner/overview');
@@ -64,9 +64,9 @@ async function load(){
     apps.append(row);
    }
    const users=card('All app users',el('p',{className:'education-muted'},owner.users.length+' accounts · '+owner.classCount+' classes'));
-   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages','Rhythm points','Teacher'].map(x=>el('th',{},x)))));
+   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages completed','Stage attempts','Best stars','Rhythm points','Assignments completed','Teacher'].map(x=>el('th',{},x)))));
    const tbody=el('tbody');
-   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.rhythmPoints),el('td',{},u.isTeacher?'Yes':'No')));
+   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.totalAttempts),el('td',{},u.totalStars),el('td',{},u.rhythmPoints),el('td',{},u.assignmentCompletions),el('td',{},u.isTeacher?'Yes':'No')));
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
   }
@@ -111,7 +111,9 @@ async function load(){
       el('div',{},el('strong',{},a.title),
         el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)'),
         el('p',{},a.instructions||''),
-        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.map(rhythmCellLabel).join('  |  ')+' · Goal: '+a.target_successes+' successful repetitions'))));
+        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.map(rhythmCellLabel).join('  |  ')+' · Goal: '+a.target_successes+' successful repetitions'),
+        el('p',{className:'education-notice'},'Your progress: '+a.successfulAttempts+'/'+a.target_successes+' successful repetitions'+(a.completedAt?' · Completed':'') )),
+      el('a',{href:'/#assignment/'+a.id,className:'btn primary'},a.completedAt?'Practise again':'Practise assignment'))));
     }
    }catch{}
   }
@@ -157,7 +159,14 @@ async function loadClass(id){
   assignment.append(el('p',{className:'education-muted'},'Use rhythm cell IDs from the app, such as q, ee, ssss, syn, or tri. The selected pattern must exactly fill the chosen number of bars.'),form);
   const assignments=card('Assignments');
   if(!data.assignments.length)assignments.append(el('p',{},'No assignments yet.'));
-  for(const a of data.assignments)assignments.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' bar(s) · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''))));
+  for(const a of data.assignments){
+   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' bar(s) · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' of '+data.students.length+' students completed this assignment.'));
+   const progressTable=el('table',{},el('thead',{},el('tr',{},...['Student','Successful repetitions','Status'].map(x=>el('th',{},x)))));
+   const progressBody=el('tbody');
+   for(const s of (a.progress||[]))progressBody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.successfulAttempts+' / '+a.target_successes),el('td',{},s.completedAt?'Completed':'In progress')));
+   progressTable.append(progressBody);
+   assignments.append(el('div',{className:'assignment-progress'},detail,progressTable));
+  }
   panel.append(assignment,assignments);
   root.replaceChildren(el('div',{className:'education-header'},el('h1',{},'Class management'),el('a',{href:'/education.html'},'Dashboard')),panel);
  }catch(err){root.append(statusBox(fail(err)));}
