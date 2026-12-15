@@ -25,7 +25,9 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(duplicate.status).toBe(409);
   const studentMe=await (await api("/api/education/me",{headers:{Cookie:student.cookie}})).json();
   expect(studentMe.ownerPending).toBe(0);
-  expect(studentMe.application.status).toBe("pending");
+  expect(studentMe.application).toBeNull();
+  const teacherMe=await (await api("/api/education/me",{headers:{Cookie:teacher.cookie}})).json();
+  expect(teacherMe.application.status).toBe("pending");
 
   const forbidden=await api("/api/owner/overview",{headers:{Cookie:student.cookie}});
   expect(forbidden.status).toBe(403);
