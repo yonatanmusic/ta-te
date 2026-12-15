@@ -215,6 +215,8 @@ async function completeStage(env, playerId, stage, earnedStars) {
     env.DB.prepare('INSERT OR IGNORE INTO player_progress (player_id) VALUES (?)').bind(playerId),
     env.DB.prepare('UPDATE player_progress SET unlocked_stage=MAX(unlocked_stage, ?), rhythm_points=rhythm_points+?, updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id=?')
       .bind(Math.min(30, stage + 1), reward, playerId),
+    env.DB.prepare('INSERT INTO stage_progress_events (id,player_id,stage_id,stars) VALUES (?,?,?,?)')
+      .bind(crypto.randomUUID(), playerId, stage, earnedStars),
   ]);
   const achievements = await awardAchievements(env, playerId);
   return { stage, stars: best, teaEarned: first, rhythmPointsEarned: reward, achievements };
