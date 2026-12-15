@@ -236,12 +236,17 @@ describe("Ta-Te account and progression API", () => {
       store.set("rp", 123);
       store.set("won1", 3);
       store.set("ownedItems", JSON.stringify(["cup_mint"]));
+      store.set("name", "GuestPlayer");
+      store.set("openAll", "1");
 
       store.setProfileScope("account:alpha");
       expect(store.get("rp")).toBeNull();
       expect(store.get("won1")).toBeNull();
+      expect(store.get("name")).toBeNull();
+      expect(store.get("openAll")).toBeNull();
       store.set("rp", 5);
       store.set("ownedItems", "[]");
+      store.set("name", "AlphaPlayer");
 
       store.setProfileScope("account:beta");
       expect(store.get("rp")).toBeNull();
@@ -250,10 +255,13 @@ describe("Ta-Te account and progression API", () => {
       store.setProfileScope("account:alpha");
       expect(store.get("rp")).toBe("5");
       expect(store.get("ownedItems")).toBe("[]");
+      expect(store.get("name")).toBe("AlphaPlayer");
       store.setProfileScope("guest");
       expect(store.get("rp")).toBe("123");
       expect(store.get("won1")).toBe("3");
       expect(store.get("ownedItems")).toBe(JSON.stringify(["cup_mint"]));
+      expect(store.get("name")).toBe("GuestPlayer");
+      expect(store.get("openAll")).toBe("1");
     } finally {
       if (original) Object.defineProperty(globalThis, "localStorage", original);
       else delete globalThis.localStorage;
