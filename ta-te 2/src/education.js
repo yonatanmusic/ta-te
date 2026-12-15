@@ -261,10 +261,11 @@ export async function handleEducationApi(request,env) {
       const assignments=(await env.DB.prepare(`SELECT a.id,a.title,a.instructions,a.meter,a.level,a.bars,a.bpm,a.pattern_json,a.target_successes,a.due_at,a.active,a.created_at,
         (SELECT COUNT(*) FROM assignment_progress ap WHERE ap.assignment_id=a.id AND ap.completed_at IS NOT NULL) AS completed_students
         FROM class_assignments a WHERE a.class_id=? ORDER BY a.created_at DESC`).bind(classId).all()).results||[];
-      const assignmentProgress=(await env.DB.prepare(`SELECT ap.assignment_id,ap.student_id,ap.successful_attempts,ap.completed_at,p.username,pp.settings_json
-        FROM assignment_progress ap JOIN players p ON p.id=ap.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
-        JOIN class_memberships m ON m.student_id=ap.student_id AND m.class_id=? AND m.status='active'
-        JOIN class_assignments a ON a.id=ap.assignment_id AND a.class_id=?`).bind(classId,classId).all()).results||[];
+      const assignmentProgress=(await env.DB.prepare(`SELECT a.id AS assignment_id,m.student_id,COALESCE(ap.successful_attempts,0) AS successful_attempts,ap.completed_at,p.username,pp.settings_json
+        FROM class_assignments a JOIN class_memberships m ON m.class_id=a.class_id AND m.status='active'
+        JOIN players p ON p.id=m.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
+        LEFT JOIN assignment_progress ap ON ap.assignment_id=a.id AND ap.student_id=m.student_id
+        WHERE a.class_id=?`).bind(classId).all()).results||[];
       return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})}))});
     }
     if(sub==='assignments'&&request.method==='GET') {
