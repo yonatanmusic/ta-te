@@ -95,7 +95,14 @@ export const store = {
       window.dispatchEvent(new CustomEvent('ta-te:profile-setting', { detail: { key, value: String(value), scope: profileScope } }));
     }
   },
-  setProfileScope(scope) { profileScope = scope === 'guest' || /^account:[a-z0-9-]+$/i.test(scope) ? scope : 'guest'; },
+  setProfileScope(scope) {
+    const next = scope === 'guest' || /^account:[a-z0-9-]+$/i.test(scope) ? scope : 'guest';
+    const previous = profileScope;
+    profileScope = next;
+    if (previous !== next && typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ta-te:profile-scope-changed', { detail: { scope: next } }));
+    }
+  },
   getProfileScope() { return profileScope; },
   clearProfileScope(scope = profileScope) {
     try { for (const key of PROFILE_KEYS) localStorage.removeItem(`ta-te:${scope}:${key}`); } catch { /* private mode */ }
