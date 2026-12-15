@@ -85,10 +85,16 @@ const PROFILE_KEYS = new Set([
   ...Array.from({ length: 30 }, (_, i) => `tea${i + 1}`),
 ]);
 let profileScope = 'guest';
+const SYNCABLE_PROFILE_KEYS = new Set(['name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll']);
 const scopedKey = (key) => PROFILE_KEYS.has(key) ? `ta-te:${profileScope}:${key}` : key;
 export const store = {
   get(key) { try { return localStorage.getItem(scopedKey(key)); } catch { return null; } },
-  set(key, value) { try { localStorage.setItem(scopedKey(key), value); } catch { /* private mode */ } },
+  set(key, value) {
+    try { localStorage.setItem(scopedKey(key), value); } catch { /* private mode */ }
+    if (SYNCABLE_PROFILE_KEYS.has(key) && /^account:[a-z0-9-]+$/i.test(profileScope) && typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ta-te:profile-setting', { detail: { key, value: String(value), scope: profileScope } }));
+    }
+  },
   setProfileScope(scope) { profileScope = scope === 'guest' || /^account:[a-z0-9-]+$/i.test(scope) ? scope : 'guest'; },
   getProfileScope() { return profileScope; },
   clearProfileScope(scope = profileScope) {
