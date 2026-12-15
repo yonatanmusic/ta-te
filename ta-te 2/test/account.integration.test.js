@@ -268,6 +268,44 @@ describe("Ta-Te account and progression API", () => {
     }
   });
 
+  it("saves personal settings to the account and keeps accounts isolated", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const register = async (username) => api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    const first = await register("settings_a_" + suffix);
+    const second = await register("settings_b_" + suffix);
+    const firstCookie = first.headers.get("Set-Cookie")?.split(";")[0];
+    const secondCookie = second.headers.get("Set-Cookie")?.split(";")[0];
+
+    const save = await api("/api/profile/settings", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: firstCookie },
+      body: json({ settings: { level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", openAll: "1", name: "Student A" } }),
+    });
+    expect(save.status).toBe(200);
+    const restored = await api("/api/progress", { headers: { Cookie: firstCookie } });
+    expect((await restored.json()).settings).toMatchObject({
+      level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", openAll: "1", name: "Student A",
+    });
+
+    const partial = await api("/api/profile/settings", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: firstCookie },
+      body: json({ settings: { bpm: 55 } }),
+    });
+    expect(partial.status).toBe(200);
+    const merged = await (await api("/api/progress", { headers: { Cookie: firstCookie } })).json();
+    expect(merged.settings).toMatchObject({ level: 6, meter: "7/8", bars: 4, bpm: 55, name: "Student A" });
+
+    const other = await (await api("/api/progress", { headers: { Cookie: secondCookie } })).json();
+    expect(other.settings).toEqual({});
+    const invalid = await api("/api/profile/settings", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: firstCookie },
+      body: json({ settings: { bpm: 999 } }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
   it("treats malformed session cookies as signed out", async () => {
     const response = await api("/api/auth/me", {
       headers: { Cookie: "__Host-ta_te_session=%" },
