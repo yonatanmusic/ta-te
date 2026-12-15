@@ -476,4 +476,27 @@ describe("Ta-Te account and progression API", () => {
     });
     expect(newLogin.status).toBe(200);
   });
+  it("rate-limits repeated invalid teacher invitation codes", async () => {
+    const username = "invlim_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    for (let attempt = 1; attempt <= 9; attempt++) {
+      const response = await api("/api/student/link-invites", {
+        method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: json({ code: "BAD" }),
+      });
+      expect(response.status).toBe(400);
+    }
+    const blocked = await api("/api/student/link-invites", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ code: "BAD" }),
+    });
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).error).toBe("rate_limited");
+  });
+
 });
