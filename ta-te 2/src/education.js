@@ -22,11 +22,11 @@ async function ensureOwnerTopic(env, playerId) {
   row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
   return row?.topic||topic;
 }
-async function notifyOwners(env) {
+export async function notifyOwners(env, send=fetch) {
   const result=await env.DB.prepare('SELECT player_id FROM owner_roles').all();
   await Promise.allSettled((result.results||[]).map(async ({player_id}) => {
     const topic=await ensureOwnerTopic(env,player_id);
-    await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{
+    await send('https://ntfy.sh/'+encodeURIComponent(topic),{
       method:'POST',
       headers:{Title:'Ta-Te',Priority:'default',Tags:'bell',Click:'https://ta-te.netpage.workers.dev/education'},
       body:'A new teacher application is waiting for review. Open the Owner dashboard.',
@@ -116,7 +116,7 @@ export async function handleEducationApi(request,env,ctx) {
     try {
       await env.DB.prepare('INSERT INTO teacher_applications (id,player_id,message) VALUES (?,?,?)').bind(id,player.id,message).run();
     } catch(e) { if(String(e?.message||'').includes('UNIQUE constraint failed')) return json({error:'application_pending'},409); throw e; }
-    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env).catch(()=>{}));
+    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env,ctx.ntfyFetch||fetch).catch(()=>{}));
     return json({application:{id,status:'pending'}},201);
   }
 
