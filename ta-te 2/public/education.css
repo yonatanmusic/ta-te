@@ -41,3 +41,27 @@
 .assignment-practice-heading{background:var(--card);border:2px solid var(--ink);border-radius:1.8rem;padding:clamp(18px,4vw,32px);margin-bottom:1.25rem;box-shadow:0 6px 0 rgb(28 20 80 / .08)}
 .assignment-practice-heading h1{margin:.7rem 0;font-size:clamp(2.7rem,8vw,4.5rem)}
 .assignment-practice-heading .note{margin:.4rem 0;color:var(--soft)}
+
+.education-chart-bars{display:grid;gap:10px;margin-top:10px}
+.education-chart-row{display:grid;grid-template-columns:28px minmax(70px,1fr) 28px;align-items:center;gap:9px}
+.education-chart-label,.education-chart-value{font-size:.88rem;font-weight:700}
+.education-chart-value{text-align:end}
+.education-chart-track{height:12px;border-radius:999px;background:color-mix(in srgb,var(--ink) 12%,transparent);overflow:hidden}
+.education-chart-fill{display:block;height:100%;border-radius:inherit;background:var(--blue);min-width:0}
+.education-stage-track{height:10px}
+.education-stage-fill{background:var(--action)}
+.education-student-bars{display:grid;gap:15px}
+.education-student-bar{display:grid;gap:6px}
+.education-student-bar-heading{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.92rem}
+.education-student-bar-heading span{color:var(--soft)}
+.education-trend-wrap{min-width:0;overflow-x:auto}
+.education-trend-chart{display:grid;grid-template-columns:repeat(30,minmax(10px,1fr));gap:4px;align-items:end;min-width:440px;height:150px;padding-top:8px}
+.education-trend-day{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;min-width:0}
+.education-trend-columns{height:125px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.education-trend-columns span{display:block;width:45%;min-height:0;border-radius:4px 4px 0 0}
+.education-trend-stage,.education-trend-stage-key{background:var(--blue)}
+.education-trend-assignment,.education-trend-assignment-key{background:var(--action)}
+.education-trend-day small{height:14px;font-size:.62rem;color:var(--soft);white-space:nowrap}
+.education-chart-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:.82rem;color:var(--soft)}
+.education-chart-legend span{display:flex;align-items:center;gap:6px}
+.education-chart-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}

@@ -93,13 +93,20 @@ describe("owner, classes, and rhythm assignments",()=>{
   const syncedStudentAssignments=await (await api("/api/classes/"+klass.id+"/assignments",{headers:{Cookie:student.cookie}})).json();
   expect(syncedStudentAssignments.assignments[0].successfulAttempts).toBe(4);
   expect(syncedStudentAssignments.assignments[0].completedAt).toBeTruthy();
+  const stageCompletion=await api("/api/progress/complete",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({stage:1,accuracy:0.96,turns:4})});
+  expect(stageCompletion.status).toBe(200);
   const teacherProgress=await (await api("/api/classes/"+klass.id,{headers:{Cookie:teacher.cookie}})).json();
   expect(teacherProgress.assignments[0].progress).toHaveLength(1);
   expect(teacherProgress.assignments[0].progress[0].successfulAttempts).toBe(4);
   expect(teacherProgress.assignments[0].progress[0].completedAt).toBeTruthy();
+  expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
+  expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
   const ownerAnalytics=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
   const studentAnalytics=ownerAnalytics.users.find(user=>user.id===student.user.id);
   expect(studentAnalytics.assignmentCompletions).toBe(1);
+  expect(ownerAnalytics.analytics.levelDistribution).toHaveLength(8);
+  expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
+  expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
 
   const invalidPattern=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Bad pattern",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee"],targetSuccesses:3})});
   expect(invalidPattern.status).toBe(400);
@@ -140,6 +147,32 @@ describe("owner, classes, and rhythm assignments",()=>{
   const shared=await (await api("/api/classes/"+klass.id,{headers:{Cookie:second.cookie}})).json();
   expect(shared.coTeachers.map(t=>t.id)).toContain(first.user.id);
   expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
+ });
+ it("sends generic Gmail alerts only to verified Owner addresses",async()=>{
+  const owner=await register("owner"),applicant=await register("applicant");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  const ownerEmail=owner.user.username+"@example.com";
+  await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(ownerEmail,owner.user.id).run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const status=await (await api("/api/owner/email-status",{headers:{Cookie:owner.cookie}})).json();
+  expect(status.recipient).toBe(ownerEmail);
+  expect(status.recipientVerified).toBe(true);
+  const mailEnv=Object.assign(Object.create(env),{
+   GMAIL_CLIENT_ID:"test-client",
+   GMAIL_CLIENT_SECRET:"test-secret",
+   GMAIL_REFRESH_TOKEN:"test-refresh",
+   GMAIL_FROM:"ta-te@example.com",
+  });
+  const pushes=[],emails=[];
+  await notifyOwners(mailEnv,async(url,options)=>{pushes.push({url:String(url),options});return new Response(null,{status:200});},
+   async(_env,message)=>{emails.push(message);return {sent:true};});
+  expect(pushes).toHaveLength(1);
+  expect(emails).toHaveLength(1);
+  expect(emails[0].to).toBe(ownerEmail);
+  expect(emails[0].subject).toContain("teacher application");
+  expect(emails[0].text).toContain("Owner dashboard");
+  expect(emails[0].text).not.toContain(applicant.user.username);
+  expect(emails[0].text).not.toContain("private application message");
  });
  it("supports multiple Owners, restricts management to Owners, and protects the final Owner",async()=>{
   const owner=await register("owner"),second=await register("second"),outsider=await register("outsider");
