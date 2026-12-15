@@ -102,7 +102,7 @@ export async function handleEducationApi(request,env) {
 
   if(path==='/api/owner/overview'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    const [users,applications,classes]=await Promise.all([
+    const [users,applications,classes,stageRows]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
         (SELECT COALESCE(SUM(x.attempts),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_attempts,
@@ -113,9 +113,11 @@ export async function handleEducationApi(request,env) {
       env.DB.prepare(`SELECT a.id,a.player_id,a.message,a.created_at,p.username FROM teacher_applications a
         JOIN players p ON p.id=a.player_id WHERE a.status='pending' ORDER BY a.created_at ASC`).all(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM classes').first(),
+      env.DB.prepare('SELECT player_id,stage_id,best_stars,attempts,first_blessed_at,updated_at FROM planet_progress ORDER BY player_id,stage_id').all(),
     ]);
-    const rows=users.results||[];
-    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
+    const rows=users.results||[],stageMap=new Map();
+    for(const stage of stageRows.results||[]){if(!stageMap.has(stage.player_id))stageMap.set(stage.player_id,[]);stageMap.get(stage.player_id).push({stage:Number(stage.stage_id),bestStars:Number(stage.best_stars),attempts:Number(stage.attempts),firstBlessedAt:stage.first_blessed_at||null,updatedAt:stage.updated_at||null});}
+    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
   }
 
   const assignmentMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})(?:\/(repetitions))?$/);
