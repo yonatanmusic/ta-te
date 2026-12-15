@@ -221,6 +221,45 @@ describe("Ta-Te account and progression API", () => {
     expect(secondShop.ownedItems).toEqual([]);
   });
 
+  it("keeps guest and signed-in browser profiles separate when switching accounts", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const values = new Map();
+    const storage = {
+      getItem(key) { return values.has(key) ? values.get(key) : null; },
+      setItem(key, value) { values.set(key, String(value)); },
+      removeItem(key) { values.delete(key); },
+    };
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+    try {
+      const { store } = await import("../public/js/i18n.js?profile-scope-test");
+      store.setProfileScope("guest");
+      store.set("rp", 123);
+      store.set("won1", 3);
+      store.set("ownedItems", JSON.stringify(["cup_mint"]));
+
+      store.setProfileScope("account:alpha");
+      expect(store.get("rp")).toBeNull();
+      expect(store.get("won1")).toBeNull();
+      store.set("rp", 5);
+      store.set("ownedItems", "[]");
+
+      store.setProfileScope("account:beta");
+      expect(store.get("rp")).toBeNull();
+      store.set("rp", 2);
+
+      store.setProfileScope("account:alpha");
+      expect(store.get("rp")).toBe("5");
+      expect(store.get("ownedItems")).toBe("[]");
+      store.setProfileScope("guest");
+      expect(store.get("rp")).toBe("123");
+      expect(store.get("won1")).toBe("3");
+      expect(store.get("ownedItems")).toBe(JSON.stringify(["cup_mint"]));
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else delete globalThis.localStorage;
+    }
+  });
+
   it("treats malformed session cookies as signed out", async () => {
     const response = await api("/api/auth/me", {
       headers: { Cookie: "__Host-ta_te_session=%" },
