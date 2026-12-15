@@ -6,7 +6,7 @@
 - Teacher permission is granted only by an owner. The application state is never exposed to teachers or other students.
 - A teacher sees only classes where they have an active class-teacher membership. Student rosters and pending class join requests are scoped to that class.
 - A student sees only their own active/pending class memberships and assignments for classes they have joined.
-- Multiple teachers are supported by the class_teachers relation. The initial UI/API creates the class creator as its first teacher; adding co-teacher invitation acceptance is a follow-up before production.
+- Multiple teachers are optional. A class teacher can invite another already-approved teacher by username; the recipient must accept or decline the invitation before they can access that class.
 
 ## Owner bootstrap
 After applying migration 0003, grant the owner's existing account using the exact username:
