@@ -49,11 +49,15 @@ function syncLocal(progress) {
 
 function guestSnapshot() {
   let ownedItems = [];
-  try { ownedItems = JSON.parse(store.get('ownedItems') || '[]'); } catch { ownedItems = []; }
+  try {
+    const parsed = JSON.parse(store.get('ownedItems') || '[]');
+    ownedItems = Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+  } catch { ownedItems = []; }
+  const points = Number(store.get('rp') || 0);
   return {
     planets: Array.from({ length: 30 }, (_, i) => ({ stage: i + 1, stars: Number(store.get(`won${i + 1}`) || 0) }))
-      .filter((planet) => planet.stars > 0),
-    rhythmPoints: Number(store.get('rp') || 0),
+      .filter((planet) => Number.isInteger(planet.stars) && planet.stars >= 1 && planet.stars <= 3),
+    rhythmPoints: Number.isFinite(points) ? Math.max(0, Math.min(1000000, Math.floor(points))) : 0,
     ownedItems,
     selectedColor: store.get('cupSkin') || 'default',
     selectedAccessory: store.get('cupAccessory') || 'none',
