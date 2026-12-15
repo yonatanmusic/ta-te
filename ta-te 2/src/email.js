@@ -5,10 +5,10 @@ function base64Url(bytes) {
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
   }
-  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-const header = (value) => String(value || '').replace(/[\\r\\n]+/g, ' ').trim();
+const header = (value) => String(value || '').replace(/[\r\n]+/g, ' ').trim();
 
 export async function sendGmail(env, { to, subject, text }, fetcher = fetch) {
   const clientId = env.GMAIL_CLIENT_ID;
@@ -18,7 +18,7 @@ export async function sendGmail(env, { to, subject, text }, fetcher = fetch) {
   if (!clientId || !clientSecret || !refreshToken || !from) {
     return { sent: false, reason: 'not_configured' };
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(to || '')) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(from))) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || '')) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(from))) {
     throw new Error('gmail_address_invalid');
   }
 
@@ -37,20 +37,20 @@ export async function sendGmail(env, { to, subject, text }, fetcher = fetch) {
   if (!tokenPayload.access_token) throw new Error('gmail_auth_failed');
 
   const message = [
-    `From: ${header(from)}`,
-    `To: ${header(to)}`,
-    `Subject: ${header(subject)}`,
+    'From: ' + header(from),
+    'To: ' + header(to),
+    'Subject: ' + header(subject),
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: 8bit',
     '',
-    String(text || '').replace(/\\r\\n/g, '\\n'),
-  ].join('\\r\\n');
+    String(text || '').replace(/\r\n/g, '\n'),
+  ].join('\r\n');
   const raw = base64Url(encoder.encode(message));
   const sendResponse = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${tokenPayload.access_token}`,
+      Authorization: 'Bearer ' + tokenPayload.access_token,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ raw }),
