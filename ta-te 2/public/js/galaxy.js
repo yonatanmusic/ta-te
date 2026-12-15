@@ -1,5 +1,5 @@
 // The home page: a star map of the planets watched over by the Ancient Celestial Coffee Sphinx. (refresh-spirals-v2)
-import { t, lang, store } from './i18n.js?v=21';
+import { t, lang, store } from './i18n.js?v=22';
 import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
 import { GUARDIANS, SHIP, planetLook } from './battle-art.js?v=19';

@@ -1,4 +1,4 @@
-import { t, store } from './i18n.js?v=21';
+import { t, store } from './i18n.js?v=22';
 import { cellBlock, cellName, h, button, strip, choices, newFigures, meterSelect } from './ui.js';
 import { fits, full } from './slots.js';
 import { palette, LEVELS } from './rhythm.js';

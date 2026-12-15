@@ -1,4 +1,4 @@
-import { t, lang, setLang, store } from './i18n.js?v=21';
+import { t, lang, setLang, store } from './i18n.js?v=22';
 import { h, button, cellBlock, cellName } from './ui.js';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
@@ -6,7 +6,7 @@ import { play } from './audio.js';
 import { practice } from './practice.js';
 import { battle } from './battle.js?v=20';
 import { galaxy } from './galaxy.js?v=20';
-import { accountPage } from './account.js?v=21';
+import { accountPage } from './account.js?v=22';
 import { shopPage } from './shop.js?v=20';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';
@@ -58,4 +58,40 @@ function render() {
 }
 
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
-render();
+
+async function boot() {
+  let scope = 'guest';
+  let user = null;
+  try {
+    const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (response.ok) {
+      const payload = await response.json();
+      user = payload.user;
+      scope = user?.id ? `account:${user.id}` : 'guest';
+    }
+  } catch { /* Keep guest mode available while offline. */ }
+  store.migrateLegacyProfile('guest');
+  store.setProfileScope(scope);
+  if (user?.id) {
+    try {
+      const response = await fetch('/api/progress', { credentials: 'same-origin' });
+      if (response.ok) {
+        const progress = await response.json();
+        for (let stage = 1; stage <= 30; stage++) {
+          store.set(`won${stage}`, 0);
+          store.set(`tea${stage}`, '0');
+        }
+        store.set('rp', progress.rhythmPoints);
+        store.set('unlockedStage', progress.unlockedStage);
+        store.set('cupSkin', progress.settings?.selectedColor || progress.settings?.selectedItem || 'default');
+        store.set('cupAccessory', progress.settings?.selectedAccessory || 'none');
+        store.set('ownedItems', JSON.stringify(progress.settings?.ownedItems || []));
+        store.set('achievements', JSON.stringify((progress.achievements || []).map((item) => item.id)));
+        progress.planets.forEach((planet) => store.set(`won${planet.stage}`, planet.stars));
+        progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
+      }
+    } catch { /* The signed-in UI can retry its own account request. */ }
+  }
+  render();
+}
+boot();

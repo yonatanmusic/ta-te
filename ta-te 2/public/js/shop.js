@@ -1,4 +1,4 @@
-import { t, lang, store } from './i18n.js?v=21';
+import { t, lang, store } from './i18n.js?v=22';
 import { h, button } from './ui.js';
 
 const ITEMS = [

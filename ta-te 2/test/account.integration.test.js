@@ -167,6 +167,107 @@ describe("Ta-Te account and progression API", () => {
     expect(invalidName.status).toBe(400);
     expect((await invalidName.json()).error).toBe("username_invalid");
   });
+  it("imports guest progress and shop state during registration without re-awarding points", async () => {
+    const username = "guest_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const guestProgress = {
+      planets: [{ stage: 1, stars: 3 }, { stage: 2, stars: 2 }],
+      rhythmPoints: 125,
+      ownedItems: ["cup_mint", "acc_star"],
+      selectedColor: "cup_mint",
+      selectedAccessory: "acc_star",
+    };
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!", guestProgress }),
+    });
+    expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const payload = await registered.json();
+    expect(payload.progress.rhythmPoints).toBe(125);
+    expect(payload.progress.unlockedStage).toBe(3);
+    expect(payload.progress.planets).toEqual([{ stage: 1, stars: 3, attempts: 1 }, { stage: 2, stars: 2, attempts: 1 }]);
+    expect(payload.progress.teas).toEqual([1, 2]);
+    const shop = await api("/api/shop", { headers: { Cookie: cookie } });
+    const shopData = await shop.json();
+    expect(shopData.rhythmPoints).toBe(125);
+    expect(shopData.ownedItems).toEqual(["cup_mint", "acc_star"]);
+    expect(shopData.selectedColor).toBe("cup_mint");
+    expect(shopData.selectedAccessory).toBe("acc_star");
+  });
+
+  it("keeps guest conversion and separate accounts isolated", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const first = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username: "first_" + suffix, password: "Rhythm-Tea-2026!", guestProgress: {
+        planets: [{ stage: 3, stars: 2 }], rhythmPoints: 47, ownedItems: ["cup_rose"], selectedColor: "cup_rose",
+      } }),
+    });
+    const second = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username: "second_" + suffix, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const firstCookie = first.headers.get("Set-Cookie")?.split(";")[0];
+    const secondCookie = second.headers.get("Set-Cookie")?.split(";")[0];
+    const firstProgress = await (await api("/api/progress", { headers: { Cookie: firstCookie } })).json();
+    const secondProgress = await (await api("/api/progress", { headers: { Cookie: secondCookie } })).json();
+    expect(firstProgress.rhythmPoints).toBe(47);
+    expect(firstProgress.planets).toEqual([{ stage: 3, stars: 2, attempts: 1 }]);
+    expect(secondProgress.rhythmPoints).toBe(0);
+    expect(secondProgress.planets).toEqual([]);
+    const secondShop = await (await api("/api/shop", { headers: { Cookie: secondCookie } })).json();
+    expect(secondShop.ownedItems).toEqual([]);
+  });
+
+  it("keeps guest and signed-in browser profiles separate when switching accounts", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const values = new Map();
+    const storage = {
+      getItem(key) { return values.has(key) ? values.get(key) : null; },
+      setItem(key, value) { values.set(key, String(value)); },
+      removeItem(key) { values.delete(key); },
+    };
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+    try {
+      const { store } = await import("../public/js/i18n.js?profile-scope-test");
+      store.setProfileScope("guest");
+      store.set("rp", 123);
+      store.set("won1", 3);
+      store.set("ownedItems", JSON.stringify(["cup_mint"]));
+      store.set("name", "GuestPlayer");
+      store.set("openAll", "1");
+
+      store.setProfileScope("account:alpha");
+      expect(store.get("rp")).toBeNull();
+      expect(store.get("won1")).toBeNull();
+      expect(store.get("name")).toBeNull();
+      expect(store.get("openAll")).toBeNull();
+      store.set("rp", 5);
+      store.set("ownedItems", "[]");
+      store.set("name", "AlphaPlayer");
+
+      store.setProfileScope("account:beta");
+      expect(store.get("rp")).toBeNull();
+      store.set("rp", 2);
+
+      store.setProfileScope("account:alpha");
+      expect(store.get("rp")).toBe("5");
+      expect(store.get("ownedItems")).toBe("[]");
+      expect(store.get("name")).toBe("AlphaPlayer");
+      store.setProfileScope("guest");
+      expect(store.get("rp")).toBe("123");
+      expect(store.get("won1")).toBe("3");
+      expect(store.get("ownedItems")).toBe(JSON.stringify(["cup_mint"]));
+      expect(store.get("name")).toBe("GuestPlayer");
+      expect(store.get("openAll")).toBe("1");
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else delete globalThis.localStorage;
+    }
+  });
+
   it("treats malformed session cookies as signed out", async () => {
     const response = await api("/api/auth/me", {
       headers: { Cookie: "__Host-ta_te_session=%" },
