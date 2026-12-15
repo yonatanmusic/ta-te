@@ -115,6 +115,16 @@ export async function handleEducationApi(request,env) {
     return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
   }
 
+  const revokeTeacher=path.match(/^\\/api\\/owner\\/teachers\\/([a-f0-9-]{36})$/);
+  if(revokeTeacher&&request.method==='POST') {
+    if(!await isOwner(env,player.id))return json({error:'owner_access_required'},403);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM teacher_roles WHERE player_id=?').bind(revokeTeacher[1]),
+      env.DB.prepare("UPDATE class_teachers SET status='pending' WHERE teacher_id=?").bind(revokeTeacher[1]),
+    ]);
+    return json({ok:true});
+  }
+
   const appDecision=path.match(/^\/api\/owner\/teacher-applications\/([a-f0-9-]{36})$/);
   if(appDecision&&request.method==='POST') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
