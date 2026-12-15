@@ -18,17 +18,17 @@ export function detectOnsets(frames) {
   // Do not scale every onset against the loudest consonant in the take. A
   // sharp /t/ burst can otherwise raise the threshold enough to hide a softer
   // but sustained /f/ fricative. Use the take's noise floor instead.
-  const threshold = Math.max(floor * 2.2, floor + 0.0025, 0.0035);
+  const threshold = Math.max(floor * 1.35, floor + 0.0015, 0.003);
   const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
   const back = Math.max(2, Math.round(0.08 / hop));
   const sustainFrames = Math.max(6, Math.round(0.07 / hop));
-  const sustainFloor = Math.max(floor * 1.35, floor + 0.0015);
+  const sustainFloor = Math.max(floor * 1.2, floor + 0.0008);
   const requiredActive = Math.ceil(sustainFrames * 0.7);
   const onsets = [];
   // Stage 23 uses 32nd-note onsets as close as ~104 ms apart at its
   // fastest tempo. Keep enough separation to reject repeated peaks within
   // one spoken syllable, without suppressing the next legitimate 32nd note.
-  const minOnsetGap = 0.08;
+  const minOnsetGap = 0.09;
   let last = -Infinity;
 
   for (let i = 1; i < e.length - 1; i++) {
@@ -44,8 +44,14 @@ export function detectOnsets(frames) {
     // Report the first threshold crossing, not the later loudest frame. This
     // keeps a soft consonant's onset from drifting toward its vowel.
     let onsetIndex = i;
-    for (let j = Math.max(1, i - back); j <= i; j++) {
-      if (e[j] > threshold && e[j - 1] <= threshold) { onsetIndex = j; break; }
+    const onsetLookback = Math.max(2, Math.round(0.03 / hop));
+    for (let j = Math.max(1, i - onsetLookback); j <= i - 2; j++) {
+      // Require a short run above threshold so a slow noise-floor fluctuation
+      // cannot pull the onset backwards ahead of the actual consonant.
+      if (e[j] > threshold && e[j - 1] <= threshold && e[j + 1] > threshold && e[j + 2] > threshold) {
+        onsetIndex = j;
+        break;
+      }
     }
     const onsetTime = frames[onsetIndex].t;
     if (onsetTime - last <= minOnsetGap) continue;
