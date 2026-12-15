@@ -435,8 +435,15 @@ export async function handleAccountApi(request, env) {
         .bind(player.id, studentMatch[1]).first();
       if (!link) return json({ error: 'student_not_linked' }, 404);
       const student = await env.DB.prepare('SELECT id, username FROM players WHERE id = ?').bind(studentMatch[1]).first();
-      const progress = await progressSnapshot(env, student.id);
-      return json({ student: { id: student.id, username: student.username, displayName: displayNameFromSettings(JSON.stringify(progress.settings), student.username) }, progress });
+      const fullProgress = await progressSnapshot(env, student.id);
+      const progress = {
+        unlockedStage: fullProgress.unlockedStage,
+        rhythmPoints: fullProgress.rhythmPoints,
+        planets: fullProgress.planets,
+        teas: fullProgress.teas,
+        achievements: fullProgress.achievements,
+      };
+      return json({ student: { id: student.id, username: student.username, displayName: displayNameFromSettings(JSON.stringify(fullProgress.settings), student.username) }, progress });
     }
 
     const revokeMatch = path.match(/^\\/api\\/teacher\\/links\\/([a-f0-9-]{36})$/);
@@ -476,6 +483,12 @@ export async function handleAccountApi(request, env) {
         .bind(await digest(code)).first();
       if (!invite) return json({ error: 'invite_invalid' }, 404);
       if (invite.teacher_id === player.id) return json({ error: 'cannot_link_self' }, 400);
+      const existingLink = await env.DB.prepare('SELECT id FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
+        .bind(invite.teacher_id, player.id).first();
+      if (existingLink) return json({ error: 'already_linked' }, 409);
+      const existingRequest = await env.DB.prepare("SELECT id FROM teacher_link_requests WHERE teacher_id = ? AND student_id = ? AND status = 'pending'")
+        .bind(invite.teacher_id, player.id).first();
+      if (existingRequest) return json({ error: 'request_pending' }, 409);
       const requestId = crypto.randomUUID();
       const batch = await env.DB.batch([
         env.DB.prepare(`UPDATE teacher_invites SET redeemed_by = ?, redeemed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -492,7 +505,9 @@ export async function handleAccountApi(request, env) {
     if (decisionMatch && request.method === 'POST') {
       let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
       if (!['approve', 'decline'].includes(data.decision)) return json({ error: 'decision_invalid' }, 400);
-      const linkRequest = await env.DB.prepare("SELECT teacher_id FROM teacher_link_requests WHERE id = ? AND student_id = ? AND status = 'pending'")
+      const linkRequest = await env.DB.prepare(`SELECT r.teacher_id FROM teacher_link_requests r
+        JOIN teacher_roles tr ON tr.player_id = r.teacher_id
+        WHERE r.id = ? AND r.student_id = ? AND r.status = 'pending'`)
         .bind(decisionMatch[1], player.id).first();
       if (!linkRequest) return json({ error: 'request_not_found' }, 404);
       if (data.decision === 'decline') {
