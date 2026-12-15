@@ -496,3 +496,46 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .node .here.accessory-acc_flower::before { content: '✿'; color: #ff9fc4; }
 .node .here.accessory-acc_halo::before { content: '☼'; }
 .node .here.accessory-acc_satellite::before { content: '✧'; }
+
+
+/* Keep control labels inside their shapes, including long translations and narrow screens. */
+.btn {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.dockbar {
+  align-items: stretch;
+  border-radius: 1.1rem;
+}
+.dockbar .btn {
+  flex: 1 1 8rem;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.8rem;
+  padding: .4rem .65rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.account-link {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.stage-card { min-width: 0; }
+.stage-card > * { min-width: 0; }
+.stage-card strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.08;
+}
+.mode { min-width: 0; }
+.mode strong, .mode span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
