@@ -106,6 +106,11 @@ async function loadClass(id){
   const data=await api('/api/classes/'+id);
   const panel=el('section',{className:'education-card'},el('div',{className:'education-header'},el('h2',{},data.class.name),action('Back',load)));
   panel.append(el('p',{className:'education-muted'},data.class.description||''));
+  panel.append(el('h3',{},'Teachers'));
+  panel.append(el('p',{className:'education-muted'},(data.coTeachers||[]).map(t=>'@'+t.username).join(', ')||'No teachers listed.'));
+  const coName=input('teacherUsername','Existing teacher username');
+  const coForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{await api('/api/classes/'+id+'/teachers',{username:coName.value});panel.append(statusBox('Invitation sent. The other teacher must accept it.'));coName.value='';}catch(err){panel.append(statusBox(fail(err)));}}},field('Invite another approved teacher',coName),action('Invite co-teacher',()=>{},'submit'));
+  panel.append(coForm);
   if(data.pending.length){
    panel.append(el('h3',{},'Join requests'));
    for(const p of data.pending)panel.append(el('div',{className:'education-row'},el('span',{},p.username),el('div',{className:'education-actions'},action('Approve',async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'approve'});loadClass(id);}),action('Decline',async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'decline'});loadClass(id);}))));
