@@ -1,4 +1,4 @@
-import { t, store } from './i18n.js?v=19';
+import { t, store } from './i18n.js?v=20';
 import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS, LEVELS, BARS } from './rhythm.js';
 import { play, openMic, tapSound, audio } from './audio.js';
 import { detectOnsets, score } from './listen.js';
@@ -7,19 +7,15 @@ import { h, button, strip, choices, cellBlock, cellName, meterSelect } from './u
 
 const PRACTICE_DAILY_CAP = 40;
 async function earnPracticePoints(requested) {
-  try {
-    const response = await fetch('/api/progress/practice', {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: requested }),
-    });
-    if (response.status !== 401) {
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'practice_reward_failed');
-      store.set('rp', data.rhythmPoints);
-      return { earned: data.pointsAwarded, balance: data.rhythmPoints, capped: data.dailyCapReached };
-    }
-  } catch (error) {
-    if (error.message !== 'Failed to fetch' && error.message !== 'practice_reward_failed') throw error;
+  const response = await fetch('/api/progress/practice', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: requested }),
+  });
+  if (response.status !== 401) {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'practice_reward_failed');
+    store.set('rp', data.rhythmPoints);
+    return { earned: data.pointsAwarded, balance: data.rhythmPoints, capped: data.dailyCapReached };
   }
   const today = new Date().toISOString().slice(0, 10);
   const used = store.get('practiceRewardDate') === today ? Number(store.get('practiceRewardPoints') || 0) : 0;
