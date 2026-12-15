@@ -1,3 +1,4 @@
+import { CELLS, slots, WORDS } from './rhythm.js';
 const root=document.querySelector('#education-root');
 const el=(tag,attrs={},...children)=>{
   const node=document.createElement(tag);
@@ -13,6 +14,8 @@ const card=(title,...children)=>el('section',{className:'education-card'},el('h2
 const field=(label,input)=>el('label',{},label,input);
 const input=(name,placeholder,type='text')=>el('input',{name,placeholder,type,required:true});
 const action=(label,fn,kind='button')=>el('button',{type:kind,className:'education-button',onclick:fn},label);
+const rhythmLabel=id=>slots(id).map(slot=>WORDS.en[slot.key]??String(slot.key)).filter(Boolean).join(' · ');
+const rhythmCellLabel=id=>id+' — '+rhythmLabel(id);
 async function api(path,data){
   const r=await fetch(path,{method:data?'POST':'GET',credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
   const payload=await r.json().catch(()=>({}));
@@ -108,7 +111,7 @@ async function load(){
       el('div',{},el('strong',{},a.title),
         el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)'),
         el('p',{},a.instructions||''),
-        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.join(', ')+' · Goal: '+a.target_successes+' successful repetitions'))));
+        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.map(rhythmCellLabel).join('  |  ')+' · Goal: '+a.target_successes+' successful repetitions'))));
     }
    }catch{}
   }
@@ -142,13 +145,19 @@ async function loadClass(id){
   const meter=el('select',{name:'meter'},...['2/4','3/4','4/4','5/4','6/8','9/8','12/8','5/8','7/8','11/8','13/8','15/8','17/16'].map(x=>el('option',{value:x},x)));
   const bars=el('select',{name:'bars'},...[1,2,4].map(x=>el('option',{value:x},x+' bar(s)')));
   const bpm=el('input',{name:'bpm',type:'number',min:'40',max:'180',value:'80',required:true});
-  const pattern=el('input',{name:'pattern',placeholder:'e.g. q,ee,ssss',required:true});
+  const patternCells=[];
+  const patternSelect=el('select',{name:'cell'},...Object.keys(CELLS).map(id=>el('option',{value:id},rhythmCellLabel(id))));
+  const patternDisplay=el('p',{className:'education-notice'},'No rhythm figures added yet.');
+  const hiddenPattern=el('input',{name:'pattern',type:'hidden'});
+  const refreshPattern=()=>{hiddenPattern.value=patternCells.join(',');patternDisplay.textContent=patternCells.length?patternCells.map(rhythmCellLabel).join('  |  '):'No rhythm figures added yet.';};
+  const addCell=action('Add figure',()=>{patternCells.push(patternSelect.value);refreshPattern();});
+  const removeCell=action('Remove last',()=>{patternCells.pop();refreshPattern();});
   const target=el('input',{name:'target',type:'number',min:'1',max:'20',value:'3',required:true});
-  const form=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();const f=new FormData(form);try{await api('/api/classes/'+id+'/assignments',{title:f.get('title'),instructions:f.get('instructions'),level:Number(f.get('level')),meter:f.get('meter'),bars:Number(f.get('bars')),bpm:Number(f.get('bpm')),pattern:String(f.get('pattern')).split(',').map(x=>x.trim()).filter(Boolean),targetSuccesses:Number(f.get('target'))});loadClass(id);}catch(err){assignment.append(statusBox(fail(err)));}}},field('Title',title),field('Instructions',instructions),field('Level',level),field('Meter',meter),field('Bars',bars),field('Tempo (BPM)',bpm),field('Rhythm cells (comma-separated)',pattern),field('Successful repetitions goal',target),action('Publish assignment',()=>{},'submit'));
+  const form=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();const f=new FormData(form);try{await api('/api/classes/'+id+'/assignments',{title:f.get('title'),instructions:f.get('instructions'),level:Number(f.get('level')),meter:f.get('meter'),bars:Number(f.get('bars')),bpm:Number(f.get('bpm')),pattern:patternCells,targetSuccesses:Number(f.get('target'))});loadClass(id);}catch(err){assignment.append(statusBox(fail(err)));}}},field('Title',title),field('Instructions',instructions),field('Level',level),field('Meter',meter),field('Bars',bars),field('Tempo (BPM)',bpm),field('Add rhythm figure',patternSelect),el('div',{className:'education-actions'},addCell,removeCell),patternDisplay,hiddenPattern,field('Successful repetitions goal',target),action('Publish assignment',()=>{},'submit'));
   assignment.append(el('p',{className:'education-muted'},'Use rhythm cell IDs from the app, such as q, ee, ssss, syn, or tri. The selected pattern must exactly fill the chosen number of bars.'),form);
   const assignments=card('Assignments');
   if(!data.assignments.length)assignments.append(el('p',{},'No assignments yet.'));
-  for(const a of data.assignments)assignments.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' bar(s) · '+a.pattern.join(', ')),el('p',{},a.instructions||''))));
+  for(const a of data.assignments)assignments.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' bar(s) · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''))));
   panel.append(assignment,assignments);
   root.replaceChildren(el('div',{className:'education-header'},el('h1',{},'Class management'),el('a',{href:'/education.html'},'Dashboard')),panel);
  }catch(err){root.append(statusBox(fail(err)));}
