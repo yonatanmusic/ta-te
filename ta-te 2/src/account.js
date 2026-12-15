@@ -264,7 +264,7 @@ export async function handleAccountApi(request, env) {
       .bind(item.cost, JSON.stringify(settings), player.id, item.cost, oldSettings).run();
     if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
     const progress = await progressSnapshot(env, player.id);
-    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', selectedColor: progress.settings.selectedColor || progress.settings.selectedItem || 'default', selectedAccessory: progress.settings.selectedAccessory || 'none', rhythmPoints: progress.rhythmPoints });
   }
 
   if (path === '/api/shop/equip' && request.method === 'POST') {
@@ -287,7 +287,7 @@ export async function handleAccountApi(request, env) {
       .bind(JSON.stringify(settings), player.id, oldSettings).run();
     if (!update.meta?.changes) return json({ error: 'purchase_conflict' }, 409);
     const progress = await progressSnapshot(env, player.id);
-    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', selectedColor: progress.settings.selectedColor || progress.settings.selectedItem || 'default', selectedAccessory: progress.settings.selectedAccessory || 'none', rhythmPoints: progress.rhythmPoints });
   }
 
   if (path === '/api/progress' && request.method === 'GET') {
@@ -311,7 +311,7 @@ export async function handleAccountApi(request, env) {
       if (!awarded) return json({ pointsAwarded: 0, rhythmPoints: Number(row?.rhythm_points || 0), dailyCapReached: true });
       settings.practiceRewardDate = day;
       settings.practiceRewardPoints = used + awarded;
-      const update = await env.DB.prepare('UPDATE player_progress SET rhythm_points = rhythm_points + ?, settings_json = ?, updated_at = strftime(\\' %Y-%m-%dT%H:%M:%fZ\\',\\'now\\') WHERE player_id = ? AND settings_json = ?')
+      const update = await env.DB.prepare('UPDATE player_progress SET rhythm_points = rhythm_points + ?, settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE player_id = ? AND settings_json = ?')
         .bind(awarded, JSON.stringify(settings), player.id, row?.settings_json || '{}').run();
       if (update.meta?.changes) return json({ pointsAwarded: awarded, rhythmPoints: Number(row?.rhythm_points || 0) + awarded, dailyCapReached: used + awarded >= 40 });
     }
