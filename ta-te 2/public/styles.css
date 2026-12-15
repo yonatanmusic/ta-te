@@ -473,3 +473,26 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .shop-item { display: flex; flex-direction: column; }
 .shop-item .shop-price { margin-top: auto; padding-top: .5rem; }
 .reward-points { color: var(--mint); font-weight: 700; }
+
+.node .here svg { filter: drop-shadow(0 0 8px #19f0c0) hue-rotate(var(--skin-hue, 0deg)) saturate(var(--skin-sat, 1)) brightness(var(--skin-bright, 1)); }
+.node .here.skin-cup_mint { --skin-hue: 80deg; }
+.node .here.skin-cup_lavender { --skin-hue: 240deg; }
+.node .here.skin-cup_solar { --skin-hue: 25deg; }
+.node .here.skin-cup_ocean { --skin-hue: 180deg; }
+.node .here.skin-cup_rose { --skin-hue: 330deg; }
+.node .here.skin-cup_sky { --skin-hue: 190deg; }
+.node .here.skin-cup_peach { --skin-hue: 12deg; --skin-sat: .8; }
+.node .here.skin-cup_plum { --skin-hue: 260deg; }
+.node .here.skin-cup_berry { --skin-hue: 300deg; }
+.node .here.skin-cup_sage { --skin-hue: 105deg; --skin-sat: .72; }
+.node .here.skin-cup_cream { --skin-hue: 28deg; --skin-sat: .38; --skin-bright: 1.2; }
+.node .here.skin-cup_midnight { --skin-hue: 215deg; --skin-bright: .76; }
+.node .here::before { position: absolute; z-index: 5; top: -18%; left: 50%; transform: translateX(-50%); font-size: 1rem; line-height: 1; color: #ffe08a; -webkit-text-stroke: .6px #17152b; text-shadow: 0 1px 3px #17152b; pointer-events: none; }
+.node .here.accessory-acc_star::before { content: '✦'; }
+.node .here.accessory-acc_bow::before { content: '🎀'; }
+.node .here.accessory-acc_leaf::before { content: '❧'; color: #8bd69b; }
+.node .here.accessory-acc_crown::before { content: '♛'; }
+.node .here.accessory-acc_glasses::before { content: '◉'; }
+.node .here.accessory-acc_flower::before { content: '✿'; color: #ff9fc4; }
+.node .here.accessory-acc_halo::before { content: '☼'; }
+.node .here.accessory-acc_satellite::before { content: '✧'; }
