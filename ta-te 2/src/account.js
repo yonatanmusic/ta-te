@@ -486,7 +486,10 @@ export async function handleAccountApi(request, env) {
         JOIN teacher_roles tr ON tr.player_id = i.teacher_id
         WHERE i.code_hash = ? AND i.redeemed_at IS NULL AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
         .bind(await digest(code)).first();
-      if (!invite) {\n        if (!await recordFailedAttempt(env, request, inviteAttemptId)) return json({ error: 'rate_limited' }, 429);\n        return json({ error: 'invite_invalid' }, 404);\n      }
+      if (!invite) {
+        if (!await recordFailedAttempt(env, request, inviteAttemptId)) return json({ error: 'rate_limited' }, 429);
+        return json({ error: 'invite_invalid' }, 404);
+      }
       if (invite.teacher_id === player.id) return json({ error: 'cannot_link_self' }, 400);
       const existingLink = await env.DB.prepare('SELECT id FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
         .bind(invite.teacher_id, player.id).first();
