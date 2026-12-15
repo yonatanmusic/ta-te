@@ -26,14 +26,14 @@ async function ensureOwnerTopic(env, playerId) {
 export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
   const result=await env.DB.prepare(`SELECT o.player_id,p.email
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
-  await Promise.allSettled((result.results||[]).map(async ({player_id,email}) => {
+  await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
     const topic=await ensureOwnerTopic(env,player_id);
     const jobs=[send('https://ntfy.sh/'+encodeURIComponent(topic),{
       method:'POST',
       headers:{Title:'Ta-Te',Priority:'default',Tags:'bell',Click:'https://ta-te.netpage.workers.dev/education'},
       body:'A new teacher application is waiting for review. Open the Owner dashboard.',
     })];
-    if(email && env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM) {
+    if(email && email_verified && env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
