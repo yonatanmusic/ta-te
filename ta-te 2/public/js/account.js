@@ -166,6 +166,7 @@ export function accountPage(root) {
       try {
         await request('/api/profile/settings', { settings: { name } });
         progress.settings = { ...(progress.settings || {}), name };
+        store.set('name', name);
         message = t('accountDisplayNameSaved');
       } catch (error) { message = errorText(error); }
       finally { busy = false; render(); }
