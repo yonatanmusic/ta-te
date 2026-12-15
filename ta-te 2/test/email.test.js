@@ -30,7 +30,7 @@ describe('Gmail API email sender', () => {
     expect(result).toEqual({ sent: true, id: 'gmail-message-id' });
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toBe('https://oauth2.googleapis.com/token');
-    expect(calls[0].options.body).toContain('grant_type=refresh_token');
+    expect(new URLSearchParams(calls[0].options.body).get('grant_type')).toBe('refresh_token');
     expect(calls[1].url).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
     expect(calls[1].options.headers.Authorization).toBe('Bearer short-lived-access-token');
     const raw = JSON.parse(calls[1].options.body).raw;
