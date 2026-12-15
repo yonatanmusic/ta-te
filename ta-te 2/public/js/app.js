@@ -14,6 +14,50 @@ import { hostSetup, joinSetup, game } from './party.js';
 const root = document.getElementById('main');
 const header = document.getElementById('top');
 let cleanup = null;
+let profileSyncTimer = null;
+let profileSyncPending = {};
+let profileSyncInFlight = false;
+
+function queueProfileSetting(event) {
+  const { key, value, scope } = event.detail || {};
+  if (!key || !/^account:[a-z0-9-]+$/i.test(scope || '') || scope !== store.getProfileScope()) return;
+  profileSyncPending[key] = value;
+  clearTimeout(profileSyncTimer);
+  profileSyncTimer = setTimeout(flushProfileSettings, 500);
+}
+
+async function flushProfileSettings() {
+  if (profileSyncInFlight || !Object.keys(profileSyncPending).length || !/^account:[a-z0-9-]+$/i.test(store.getProfileScope())) return;
+  const scope = store.getProfileScope();
+  const settings = profileSyncPending;
+  profileSyncPending = {};
+  profileSyncInFlight = true;
+  try {
+    const response = await fetch('/api/profile/settings', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }),
+    });
+    if (!response.ok) throw new Error('profile_settings_sync_failed');
+  } catch {
+    if (scope === store.getProfileScope()) profileSyncPending = { ...settings, ...profileSyncPending };
+  } finally {
+    profileSyncInFlight = false;
+    if (Object.keys(profileSyncPending).length && scope === store.getProfileScope()) {
+      clearTimeout(profileSyncTimer);
+      profileSyncTimer = setTimeout(flushProfileSettings, 1500);
+    }
+  }
+}
+
+addEventListener('ta-te:profile-setting', queueProfileSetting);
+addEventListener('online', flushProfileSettings);
+
+function applyProfileSettings(settings = {}) {
+  for (const key of ['name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll']) {
+    if (Object.prototype.hasOwnProperty.call(settings, key)) store.set(key, settings[key]);
+    else if (store.get(key) !== null) store.set(key, store.get(key)); // Upload legacy settings from this device once.
+  }
+}
 
 const theme = () => document.documentElement.dataset.theme;
 function setTheme(next) { document.documentElement.dataset.theme = next; store.set('theme', next); }
@@ -89,6 +133,7 @@ async function boot() {
         store.set('achievements', JSON.stringify((progress.achievements || []).map((item) => item.id)));
         progress.planets.forEach((planet) => store.set(`won${planet.stage}`, planet.stars));
         progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
+        applyProfileSettings(progress.settings || {});
       }
     } catch { /* The signed-in UI can retry its own account request. */ }
   }
