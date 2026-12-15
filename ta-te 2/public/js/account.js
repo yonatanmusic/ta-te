@@ -1,6 +1,6 @@
-import { t, lang, store } from './i18n.js?v=19';
+import { t, lang, store } from './i18n.js?v=20';
 import { h, button } from './ui.js';
-import { teaName } from './galaxy.js?v=19';
+import { teaName } from './galaxy.js?v=20';
 
 const ACHIEVEMENTS = {
   first_harvest: ['First Harvest', 'הקטיף הראשון'],
