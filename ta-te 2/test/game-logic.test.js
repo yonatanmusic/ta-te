@@ -89,6 +89,20 @@ test('microphone detector detects sustained syllable-like pulses', () => {
   assert.ok(Math.abs(found[1] - 1.5) < 0.04);
 });
 
+test('microphone detector keeps consecutive Stage 23 32nd-note onsets', () => {
+  const spacing = 60 / 72 / 12 * 1.5; // 32nd-note spacing at 72 BPM
+  const pulses = Array.from({ length: 8 }, (_, i) => {
+    const start = 0.4 + i * spacing;
+    return [start, start + 0.072];
+  });
+  const found = detectOnsets(framesWith(pulses, 1.5, 0.006, 0.001));
+  assert.equal(found.length, 8, `expected eight fast onsets, got ${found}`);
+  found.forEach((time, i) => {
+    assert.ok(Math.abs(time - pulses[i][0]) < 0.035,
+      `onset ${i + 1} was ${time}, expected near ${pulses[i][0]}`);
+  });
+});
+
 test('timing scorer gives full credit for consistently delayed correct notes', () => {
   const result = score([1, 2, 3], [1.06, 2.06, 3.06]);
   assert.deepEqual(result.results.map((item) => item.status), ['good', 'good', 'good']);
