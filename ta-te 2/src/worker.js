@@ -4,6 +4,7 @@ import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
 import { handleAccountApi } from './account.js';
+import { handleEducationApi } from './education.js';
 
 const MAX_PLAYERS = 60;
 const json = (data, status = 200) => Response.json(data, { status });
@@ -12,6 +13,8 @@ const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const educationResponse = await handleEducationApi(request, env);
+    if (educationResponse) return educationResponse;
     const accountResponse = await handleAccountApi(request, env);
     if (accountResponse) return accountResponse;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
