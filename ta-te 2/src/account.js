@@ -86,7 +86,7 @@ async function clearLoginAttempts(env, request, identifier) {
   await env.DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').bind(key).run();
 }
 
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 
@@ -209,9 +209,10 @@ export async function handleAccountApi(request, env) {
     if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
     const registrationKey = 'register:' + username;
-    if (await isRateLimited(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
-    let stage = 'id_generation';
+    let stage = 'rate_limit_check';
     try {
+      if (await isRateLimited(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
+      stage = 'id_generation';
       const id = crypto.randomUUID();
       const salt = randomToken(16);
       stage = 'password_hash';
