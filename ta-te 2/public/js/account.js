@@ -116,14 +116,14 @@ export function accountPage(root) {
     const title = h('h1', {}, t('account'));
     const status = h('p', { class: 'account-message', 'aria-live': 'polite' }, message);
 
-    if (!user && resetToken) {
+    if (resetToken) {
       const newPassword=h('input',{name:'password',type:'password',required:true,minlength:'10',maxlength:'128',autocomplete:'new-password',placeholder:t('password')});
       const resetForm=h('form',{class:'account-form',onsubmit:async event=>{
         event.preventDefault();if(busy)return;busy=true;
         try{
           await request('/api/auth/password-reset/complete',{token:resetToken,password:new FormData(resetForm).get('password')});
           resetToken='';const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('reset');history.replaceState({},'',cleanUrl.pathname+cleanUrl.hash);
-          mode='login';message=t('accountResetComplete');
+          user=null;progress=null;store.setProfileScope('guest');mode='login';message=t('accountResetComplete');
         }catch(error){message=errorText(error);}
         finally{busy=false;render();}
       }},passwordField(t('password'),newPassword),button(busy?t('pleaseWait'):t('accountResetPassword'),()=>{},'primary',{type:'submit',disabled:busy}));
@@ -201,7 +201,7 @@ export function accountPage(root) {
     }
 
     const verificationAction = user.email&&!user.emailVerified
-      ? h('div',{class:'account-verification'},h('p',{class:'account-help'},t('accountVerificationUnavailable')),button(busy?t('pleaseWait'):t('accountResendVerification'),async()=>{
+      ? h('div',{class:'account-verification'},h('p',{class:'account-help'},t('accountVerificationPending')),button(busy?t('pleaseWait'):t('accountResendVerification'),async()=>{
           if(busy)return;busy=true;
           try{await request('/api/auth/email/verification',{});message=t('accountVerificationSent');}
           catch(error){message=errorText(error);}
