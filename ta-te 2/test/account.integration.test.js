@@ -281,12 +281,12 @@ describe("Ta-Te account and progression API", () => {
 
     const save = await api("/api/profile/settings", {
       method: "POST", headers: { "Content-Type": "application/json", Cookie: firstCookie },
-      body: json({ settings: { level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", openAll: "1", name: "Student A" } }),
+      body: json({ settings: { level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", name: "Student A" } }),
     });
     expect(save.status).toBe(200);
     const restored = await api("/api/progress", { headers: { Cookie: firstCookie } });
     expect((await restored.json()).settings).toMatchObject({
-      level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", openAll: "1", name: "Student A",
+      level: 6, meter: "7/8", bars: 4, bpm: 90, lag: 0.125, tutorial: "done", name: "Student A",
     });
 
     const partial = await api("/api/profile/settings", {
