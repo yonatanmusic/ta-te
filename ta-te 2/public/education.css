@@ -54,7 +54,7 @@
 .education-student-bar{display:grid;gap:6px}
 .education-student-bar-heading{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.92rem}
 .education-student-bar-heading span{color:var(--soft)}
-.education-trend-wrap{min-width:0}
+.education-trend-wrap{min-width:0;overflow-x:auto}
 .education-trend-chart{display:grid;grid-template-columns:repeat(30,minmax(10px,1fr));gap:4px;align-items:end;min-width:440px;height:150px;padding-top:8px}
 .education-trend-day{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;min-width:0}
 .education-trend-columns{height:125px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
