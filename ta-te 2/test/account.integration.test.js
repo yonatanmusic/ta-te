@@ -69,8 +69,8 @@ describe("Ta-Te account and progression API", () => {
     for (let i = 0; i < 5; i++) expect((await practiceReward()).status).toBe(200);
     const capped = await practiceReward();
     expect((await capped.json()).pointsAwarded).toBe(0);
-    expect((await api('/api/progress')).status).toBe(200);
-    const afterPractice = await api('/api/progress');
+    expect((await api('/api/progress', { headers: { Cookie: cookie } })).status).toBe(200);
+    const afterPractice = await api('/api/progress', { headers: { Cookie: cookie } });
     expect((await afterPractice.json()).rhythmPoints).toBe(110);
 
     const accessoryBuy = await api('/api/shop/buy', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'acc_star' }) });
