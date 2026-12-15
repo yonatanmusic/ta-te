@@ -1,4 +1,5 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
+import { sendGmail } from './email.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 const encoder = new TextEncoder();
@@ -22,15 +23,24 @@ async function ensureOwnerTopic(env, playerId) {
   row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
   return row?.topic||topic;
 }
-export async function notifyOwners(env, send=fetch) {
-  const result=await env.DB.prepare('SELECT player_id FROM owner_roles').all();
-  await Promise.allSettled((result.results||[]).map(async ({player_id}) => {
+export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
+  const result=await env.DB.prepare(`SELECT o.player_id,p.email
+    FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
+  await Promise.allSettled((result.results||[]).map(async ({player_id,email}) => {
     const topic=await ensureOwnerTopic(env,player_id);
-    await send('https://ntfy.sh/'+encodeURIComponent(topic),{
+    const jobs=[send('https://ntfy.sh/'+encodeURIComponent(topic),{
       method:'POST',
       headers:{Title:'Ta-Te',Priority:'default',Tags:'bell',Click:'https://ta-te.netpage.workers.dev/education'},
       body:'A new teacher application is waiting for review. Open the Owner dashboard.',
-    });
+    })];
+    if(email && env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM) {
+      jobs.push(emailSender(env,{
+        to:email,
+        subject:'Ta-Te: a teacher application is waiting',
+        text:'A new teacher application is waiting for review. Sign in to Ta-Te and open the Owner dashboard to review it.\\n\\nThis notification does not include the applicant’s name or application message.',
+      }));
+    }
+    await Promise.allSettled(jobs);
   }));
 }
 const cookieToken = (request) => {
@@ -167,9 +177,20 @@ export async function handleEducationApi(request,env,ctx) {
     return json({topic,subscribeUrl:'https://ntfy.sh/'+encodeURIComponent(topic)});
   }
 
+  if(path==='/api/owner/email-status'&&request.method==='GET') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    const recipient=await env.DB.prepare('SELECT email,email_verified FROM players WHERE id=?').bind(player.id).first();
+    return json({
+      configured:Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM),
+      sender:env.GMAIL_FROM||null,
+      recipient:recipient?.email||null,
+      recipientVerified:Boolean(recipient?.email_verified),
+    });
+  }
+
   if(path==='/api/owner/overview'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    const [users,applications,classes,stageRows]=await Promise.all([
+    const [users,applications,classes,stageRows,stageEvents,assignmentEvents]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
         (SELECT COALESCE(SUM(x.attempts),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_attempts,
@@ -182,10 +203,19 @@ export async function handleEducationApi(request,env,ctx) {
         JOIN players p ON p.id=a.player_id WHERE a.status='pending' ORDER BY a.created_at ASC`).all(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM classes').first(),
       env.DB.prepare('SELECT player_id,stage_id,best_stars,attempts,first_blessed_at,updated_at FROM planet_progress ORDER BY player_id,stage_id').all(),
+      env.DB.prepare(`SELECT strftime('%Y-%m-%d',created_at) AS day,COUNT(*) AS n FROM stage_progress_events
+        WHERE created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).all(),
+      env.DB.prepare(`SELECT strftime('%Y-%m-%d',created_at) AS day,COUNT(*) AS n FROM assignment_attempts
+        WHERE successful=1 AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).all(),
     ]);
     const rows=users.results||[],stageMap=new Map();
     for(const stage of stageRows.results||[]){if(!stageMap.has(stage.player_id))stageMap.set(stage.player_id,[]);stageMap.get(stage.player_id).push({stage:Number(stage.stage_id),bestStars:Number(stage.best_stars),attempts:Number(stage.attempts),firstBlessedAt:stage.first_blessed_at||null,updatedAt:stage.updated_at||null});}
-    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
+    const trend=new Map();
+    for(const row of stageEvents.results||[])trend.set(row.day,{day:row.day,stageCompletions:Number(row.n),successfulAssignmentRepetitions:0});
+    for(const row of assignmentEvents.results||[]){const item=trend.get(row.day)||{day:row.day,stageCompletions:0,successfulAssignmentRepetitions:0};item.successfulAssignmentRepetitions=Number(row.n);trend.set(row.day,item);}
+    const mappedUsers=rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Math.min(8,Math.max(1,Number(s.level||1))),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};});
+    const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedUsers.filter(u=>u.level===i+1).length}));
+    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),analytics:{levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day))}});
   }
 
 
@@ -337,7 +367,20 @@ export async function handleEducationApi(request,env,ctx) {
         JOIN players p ON p.id=m.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
         LEFT JOIN assignment_progress ap ON ap.assignment_id=a.id AND ap.student_id=m.student_id
         WHERE a.class_id=?`).bind(classId).all()).results||[];
-      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})}))});
+      const [classStageEvents,classAssignmentEvents]=teacher?await Promise.all([
+        env.DB.prepare(`SELECT strftime('%Y-%m-%d',e.created_at) AS day,COUNT(*) AS n FROM stage_progress_events e
+          JOIN class_memberships m ON m.student_id=e.player_id AND m.class_id=? AND m.status='active'
+          WHERE e.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).bind(classId).all(),
+        env.DB.prepare(`SELECT strftime('%Y-%m-%d',a.created_at) AS day,COUNT(*) AS n FROM assignment_attempts a
+          JOIN class_assignments x ON x.id=a.assignment_id
+          WHERE x.class_id=? AND a.successful=1 AND a.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).bind(classId).all(),
+      ]):[{results:[]},{results:[]}];
+      const classTrend=new Map();
+      for(const row of classStageEvents.results||[])classTrend.set(row.day,{day:row.day,stageCompletions:Number(row.n),successfulAssignmentRepetitions:0});
+      for(const row of classAssignmentEvents.results||[]){const item=classTrend.get(row.day)||{day:row.day,stageCompletions:0,successfulAssignmentRepetitions:0};item.successfulAssignmentRepetitions=Number(row.n);classTrend.set(row.day,item);}
+      const mappedStudents=students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Math.min(8,Math.max(1,Number(settings.level||1))),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)};});
+      const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedStudents.filter(u=>u.level===i+1).length}));
+      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:mappedStudents,pending,analytics:{levelDistribution,progressTimeline:[...classTrend.values()].sort((a,b)=>a.day.localeCompare(b.day))},assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})}))});
     }
     if(sub==='assignments'&&request.method==='GET') {
       if(!member||member.status!=='active')return json({error:'class_access_required'},403);
