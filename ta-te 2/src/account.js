@@ -234,10 +234,22 @@ function normalizeGuestProgress(value) {
   return { planets: planets.sort((a, b) => a.stage - b.stage), rhythmPoints, unlockedStage, settings };
 }
 
+function displayNameFromSettings(value, username) {
+  try {
+    const settings = JSON.parse(value || '{}');
+    const name = typeof settings.name === 'string' ? settings.name.trim().slice(0, 30) : '';
+    return name || username;
+  } catch { return username; }
+}
+
+async function teacherPlayer(env, playerId) {
+  return env.DB.prepare('SELECT player_id FROM teacher_roles WHERE player_id = ?').bind(playerId).first();
+}
+
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile')) return null;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile') && !path.startsWith('/api/teacher/') && !path.startsWith('/api/student/')) return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
 
   if (path === '/api/auth/register' && request.method === 'POST') {
@@ -327,6 +339,187 @@ export async function handleAccountApi(request, env) {
     const player = await currentPlayer(request, env);
     if (!player) return json({ user: null });
     return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
+  }
+
+  if (path === '/api/profile/username' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const username = cleanName(data.username);
+    const password = String(data.password || '');
+    if (!validName(username)) return json({ error: 'username_invalid' }, 400);
+    if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
+    const credentials = await env.DB.prepare('SELECT password_hash, password_salt FROM players WHERE id = ?').bind(player.id).first();
+    const candidate = await passwordHash(password, credentials.password_salt);
+    if (!safeEqual(candidate, credentials.password_hash)) return json({ error: 'credentials_invalid' }, 401);
+    try {
+      const updated = await env.DB.prepare("UPDATE players SET username = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?")
+        .bind(username, player.id).run();
+      if (!updated.meta?.changes) return json({ error: 'profile_update_failed' }, 409);
+    } catch (error) {
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'username_taken' }, 409);
+      throw error;
+    }
+    return json({ username });
+  }
+
+  if (path === '/api/teacher/me' && request.method === 'GET') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    const role = await teacherPlayer(env, player.id);
+    return json({ isTeacher: Boolean(role) });
+  }
+
+  if (path.startsWith('/api/teacher/')) {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    if (!await teacherPlayer(env, player.id)) return json({ error: 'teacher_access_required' }, 403);
+
+    if (path === '/api/teacher/link-requests' && request.method === 'POST') {
+      let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      const username = cleanName(data.username);
+      if (!validName(username)) return json({ error: 'username_invalid' }, 400);
+      const student = await env.DB.prepare('SELECT id, username FROM players WHERE username = ?').bind(username).first();
+      if (!student) return json({ error: 'student_not_found' }, 404);
+      if (student.id === player.id) return json({ error: 'cannot_link_self' }, 400);
+      const existing = await env.DB.prepare('SELECT id FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
+        .bind(player.id, student.id).first();
+      if (existing) return json({ error: 'already_linked' }, 409);
+      const id = crypto.randomUUID();
+      try {
+        await env.DB.prepare('INSERT INTO teacher_link_requests (id, teacher_id, student_id) VALUES (?, ?, ?)')
+          .bind(id, player.id, student.id).run();
+      } catch (error) {
+        if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'request_pending' }, 409);
+        throw error;
+      }
+      return json({ request: { id, username: student.username, status: 'pending' } }, 201);
+    }
+
+    if (path === '/api/teacher/invites' && request.method === 'POST') {
+      const id = crypto.randomUUID();
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const bytes = new Uint8Array(8); crypto.getRandomValues(bytes);
+      const code = Array.from(bytes, (value) => alphabet[value % alphabet.length]).join('');
+      const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+      await env.DB.prepare('INSERT INTO teacher_invites (id, teacher_id, code_hash, expires_at) VALUES (?, ?, ?, ?)')
+        .bind(id, player.id, await digest(code), expiresAt).run();
+      return json({ code, expiresAt }, 201);
+    }
+
+    if (path === '/api/teacher/students' && request.method === 'GET') {
+      const rows = result(await env.DB.prepare(`SELECT l.id AS link_id, p.id, p.username, pp.settings_json,
+          pp.unlocked_stage, pp.rhythm_points, pp.updated_at,
+          COUNT(DISTINCT CASE WHEN planet.best_stars > 0 THEN planet.stage_id END) AS completed_stages,
+          COALESCE(SUM(planet.best_stars), 0) AS total_stars,
+          MAX(planet.updated_at) AS last_stage_activity
+        FROM teacher_student_links l
+        JOIN players p ON p.id = l.student_id
+        LEFT JOIN player_progress pp ON pp.player_id = p.id
+        LEFT JOIN planet_progress planet ON planet.player_id = p.id
+        WHERE l.teacher_id = ? AND l.revoked_at IS NULL
+        GROUP BY l.id, p.id, p.username, pp.settings_json, pp.unlocked_stage, pp.rhythm_points, pp.updated_at
+        ORDER BY p.username COLLATE NOCASE`).bind(player.id).all());
+      return json({ students: rows.map((row) => ({
+        linkId: row.link_id, id: row.id, username: row.username,
+        displayName: displayNameFromSettings(row.settings_json, row.username),
+        unlockedStage: Number(row.unlocked_stage || 1), rhythmPoints: Number(row.rhythm_points || 0),
+        completedStages: Number(row.completed_stages || 0), totalStars: Number(row.total_stars || 0),
+        lastActivity: row.last_stage_activity || row.updated_at || null,
+      })) });
+    }
+
+    const studentMatch = path.match(/^\\/api\\/teacher\\/students\\/([a-f0-9-]{36})$/);
+    if (studentMatch && request.method === 'GET') {
+      const link = await env.DB.prepare('SELECT 1 FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
+        .bind(player.id, studentMatch[1]).first();
+      if (!link) return json({ error: 'student_not_linked' }, 404);
+      const student = await env.DB.prepare('SELECT id, username FROM players WHERE id = ?').bind(studentMatch[1]).first();
+      const progress = await progressSnapshot(env, student.id);
+      return json({ student: { id: student.id, username: student.username, displayName: displayNameFromSettings(JSON.stringify(progress.settings), student.username) }, progress });
+    }
+
+    const revokeMatch = path.match(/^\\/api\\/teacher\\/links\\/([a-f0-9-]{36})$/);
+    if (revokeMatch && request.method === 'DELETE') {
+      const result = await env.DB.prepare("UPDATE teacher_student_links SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND teacher_id = ? AND revoked_at IS NULL")
+        .bind(revokeMatch[1], player.id).run();
+      return result.meta?.changes ? json({ ok: true }) : json({ error: 'link_not_found' }, 404);
+    }
+  }
+
+  if (path.startsWith('/api/student/')) {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+
+    if (path === '/api/student/links' && request.method === 'GET') {
+      const [links, requests] = await Promise.all([
+        env.DB.prepare(`SELECT l.id, p.username, pp.settings_json FROM teacher_student_links l
+          JOIN players p ON p.id = l.teacher_id LEFT JOIN player_progress pp ON pp.player_id = p.id
+          WHERE l.student_id = ? AND l.revoked_at IS NULL ORDER BY p.username COLLATE NOCASE`).bind(player.id).all(),
+        env.DB.prepare(`SELECT r.id, p.username, pp.settings_json, r.created_at FROM teacher_link_requests r
+          JOIN players p ON p.id = r.teacher_id LEFT JOIN player_progress pp ON pp.player_id = p.id
+          WHERE r.student_id = ? AND r.status = 'pending' ORDER BY r.created_at`).bind(player.id).all(),
+      ]);
+      return json({
+        teachers: result(links).map((row) => ({ linkId: row.id, username: row.username, displayName: displayNameFromSettings(row.settings_json, row.username) })),
+        requests: result(requests).map((row) => ({ id: row.id, username: row.username, displayName: displayNameFromSettings(row.settings_json, row.username), createdAt: row.created_at })),
+      });
+    }
+
+    if (path === '/api/student/link-invites' && request.method === 'POST') {
+      let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      const code = String(data.code || '').trim().toUpperCase();
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return json({ error: 'invite_invalid' }, 400);
+      const invite = await env.DB.prepare(`SELECT i.id, i.teacher_id FROM teacher_invites i
+        JOIN teacher_roles tr ON tr.player_id = i.teacher_id
+        WHERE i.code_hash = ? AND i.redeemed_at IS NULL AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+        .bind(await digest(code)).first();
+      if (!invite) return json({ error: 'invite_invalid' }, 404);
+      if (invite.teacher_id === player.id) return json({ error: 'cannot_link_self' }, 400);
+      const requestId = crypto.randomUUID();
+      const batch = await env.DB.batch([
+        env.DB.prepare(`UPDATE teacher_invites SET redeemed_by = ?, redeemed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ? AND redeemed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(player.id, invite.id),
+        env.DB.prepare(`INSERT OR IGNORE INTO teacher_link_requests (id, teacher_id, student_id, invite_id)
+          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teacher_invites WHERE id = ? AND redeemed_by = ?)`)
+          .bind(requestId, invite.teacher_id, player.id, invite.id, invite.id, player.id),
+      ]);
+      if (!batch[0]?.meta?.changes || !batch[1]?.meta?.changes) return json({ error: 'invite_invalid' }, 409);
+      return json({ request: { id: requestId, status: 'pending' } }, 201);
+    }
+
+    const decisionMatch = path.match(/^\\/api\\/student\\/link-requests\\/([a-f0-9-]{36})$/);
+    if (decisionMatch && request.method === 'POST') {
+      let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      if (!['approve', 'decline'].includes(data.decision)) return json({ error: 'decision_invalid' }, 400);
+      const linkRequest = await env.DB.prepare("SELECT teacher_id FROM teacher_link_requests WHERE id = ? AND student_id = ? AND status = 'pending'")
+        .bind(decisionMatch[1], player.id).first();
+      if (!linkRequest) return json({ error: 'request_not_found' }, 404);
+      if (data.decision === 'decline') {
+        await env.DB.prepare("UPDATE teacher_link_requests SET status = 'declined', decided_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND student_id = ? AND status = 'pending'")
+          .bind(decisionMatch[1], player.id).run();
+        return json({ ok: true, status: 'declined' });
+      }
+      const linkId = crypto.randomUUID();
+      const batch = await env.DB.batch([
+        env.DB.prepare("UPDATE teacher_link_requests SET status = 'approved', decided_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND student_id = ? AND status = 'pending'")
+          .bind(decisionMatch[1], player.id),
+        env.DB.prepare(`INSERT OR IGNORE INTO teacher_student_links (id, teacher_id, student_id)
+          SELECT ?, teacher_id, student_id FROM teacher_link_requests
+          WHERE id = ? AND student_id = ? AND status = 'approved'
+          AND NOT EXISTS (SELECT 1 FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL)`)
+          .bind(linkId, decisionMatch[1], player.id, linkRequest.teacher_id, player.id),
+      ]);
+      if (!batch[0]?.meta?.changes) return json({ error: 'request_not_found' }, 409);
+      return json({ ok: true, status: 'approved' });
+    }
+
+    const unlinkMatch = path.match(/^\\/api\\/student\\/links\\/([a-f0-9-]{36})$/);
+    if (unlinkMatch && request.method === 'DELETE') {
+      const result = await env.DB.prepare("UPDATE teacher_student_links SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND student_id = ? AND revoked_at IS NULL")
+        .bind(unlinkMatch[1], player.id).run();
+      return result.meta?.changes ? json({ ok: true }) : json({ error: 'link_not_found' }, 404);
+    }
   }
 
   if (path === '/api/auth/logout' && request.method === 'POST') {
