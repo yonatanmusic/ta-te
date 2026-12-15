@@ -129,24 +129,25 @@ describe("Ta-Te account and progression API", () => {
     expect(tenth.status).toBe(429);
     expect((await tenth.json()).error).toBe("rate_limited");
 
-    const keyRows = await env.DB.prepare(
-      "SELECT attempts, blocked_until FROM login_attempts WHERE attempt_key = (SELECT attempt_key FROM login_attempts ORDER BY rowid DESC LIMIT 1)"
+    const blockedRows = await env.DB.prepare(
+      "SELECT attempts, blocked_until FROM login_attempts WHERE attempts = 10 AND blocked_until IS NOT NULL"
     ).all();
-    expect(keyRows.results.some((row) => Number(row.attempts) === 10 &&
+    expect(blockedRows.results.some((row) =>
       Date.parse(row.blocked_until) - Date.now() > 0 &&
       Date.parse(row.blocked_until) - Date.now() <= 2 * 60 * 1000)).toBe(true);
   });
 
   it("does not count a successful registration as a failed attempt", async () => {
     const username = "fresh_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts").first();
     const response = await api("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: json({ username, password: "Rhythm-Tea-2026!" }),
     });
     expect(response.status).toBe(201);
-    const rows = await env.DB.prepare("SELECT attempts FROM login_attempts").all();
-    expect(rows.results.every((row) => Number(row.attempts) < 10)).toBe(true);
+    const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts").first();
+    expect(Number(after.n)).toBe(Number(before.n));
   });
 
   it("rejects weak passwords and invalid usernames", async () => {
