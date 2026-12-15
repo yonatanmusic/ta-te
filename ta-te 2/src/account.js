@@ -60,7 +60,7 @@ const body = async (request) => {
 };
 const cleanName = (value) => String(value || '').trim().toLowerCase();
 const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
-const validEmail = (value) => !value || (value.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value));
+export const validEmail = (value) => !value || (value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 const result = (r) => r?.results || [];
 
 async function currentPlayer(request, env) {

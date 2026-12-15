@@ -116,13 +116,6 @@ h2 { font-size: 2.2rem; }
 .figures { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
 
 /* Home */
-.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: 1.5rem; }
-.mode { display: flex; flex-direction: column; padding: 1.4rem .9rem 1rem; border-radius: 3.5rem 3.5rem .8rem .8rem; background: var(--card); color: inherit; text-decoration: none; text-align: center; }
-.mode strong { font: 700 2.3rem/1 var(--display); }
-.mode span { font-size: .85rem; line-height: 1.35; }
-.mode.big { grid-column: 1 / -1; background: var(--tomato); color: #1c1450; border-radius: 6rem 6rem 1rem 1rem; padding-block: 1.8rem; }
-.mode.big strong { font-size: 5rem; }
-.mode.big span { font-size: 1.05rem; }
 .party { margin-top: 2.5rem; }
 
 /* Team game */
@@ -149,18 +142,9 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 
 @media (prefers-reduced-motion: reduce) { .dot { transition: none; } .dot i { animation: none; } }
 .badge { border-radius: 2.2rem; }
-@media (max-width: 34rem) { .mode strong { font-size: 1.9rem; white-space: nowrap; } .mode.big strong { font-size: 5rem; } .mode { padding-inline: .4rem; } }
 
 .brand { display: flex; align-items: center; gap: .4rem; }
 .brand .teacup { width: 3rem; height: 3rem; }
-.welcome { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-block: .5rem 1rem; }
-.welcome .hero { font-size: clamp(3rem, 11vw, 6rem); margin: 0; }
-.welcome .teacup { width: clamp(8rem, 36vw, 15rem); flex: none; order: 2; }
-.welcome .note { animation: rise 3.2s ease-in-out 2 alternate; }
-.welcome .note.b { animation-delay: .5s; }
-.welcome .note.c { animation-delay: 1s; }
-@keyframes rise { to { transform: translateY(-7px); } }
-@media (prefers-reduced-motion: reduce) { .welcome .note { animation: none; } }
 
 .brick { width: 5.6rem; }
 .brick:has(.len-24, .len-36) { width: 8.4rem; }
@@ -168,20 +152,6 @@ input { width: 100%; padding: .7rem 1.1rem; border: 2.5px solid var(--ink); bord
 .cell svg { align-self: flex-start; }
 
 /* Planet guardian trials */
-.battle-link { display: flex; flex-direction: column; text-align: center; margin-top: 1.5rem; padding: 1.4rem 1rem; border-radius: 6rem 6rem 1rem 1rem; background: linear-gradient(#150f36, #4a1d6e); color: #f4f1ff; text-decoration: none; border: 3px solid var(--mint); }
-.battle-link strong { font: 700 3.6rem/1 var(--display); }
-.stage-list { display: grid; gap: .7rem; }
-.stage-card { display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; border-radius: 2.5rem 2.5rem 1rem 1rem; color: #fff; text-decoration: none; background: linear-gradient(120deg, var(--a), var(--b)); border: 2px solid var(--n); }
-.stage-card .thumb { width: 5.5rem; flex: none; }
-.stage-card .thumb svg { display: block; width: 100%; max-height: 5.5rem; }
-.stage-card strong { display: block; font: 700 2.6rem/1 var(--display); }
-.stage-card .stars { margin-top: .3rem; gap: .3rem; }
-.stage-card .stars span { width: .9rem; height: .9rem; border: 2px solid #fff; }
-.stage-card .stars .full { background: #ffc62e; border-color: #ffc62e; }
-.look-1 { --a: #120b38; --b: #4a1d6e; --n: #ff4d8d; } .look-2 { --a: #071a3d; --b: #12606e; --n: #35f2d0; }
-.look-3 { --a: #062a22; --b: #1f6b3f; --n: #b6ff5c; } .look-4 { --a: #1b1030; --b: #6b3a25; --n: #ffb13d; }
-.look-5 { --a: #0a0a24; --b: #2d2a66; --n: #8fd6ff; } .look-6 { --a: #240818; --b: #7a1233; --n: #ff5a47; }
-.look-7 { --a: #05051a; --b: #3b1670; --n: #ff6be6; }
 .in-battle header { display: none; }
 .battle-top { display: flex; justify-content: space-between; align-items: center; padding-block: .3rem; }
 .battle-top h1 { margin: 0; font-size: 2rem; }
@@ -526,16 +496,4 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: center;
-}
-.stage-card { min-width: 0; }
-.stage-card > * { min-width: 0; }
-.stage-card strong {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  line-height: 1.08;
-}
-.mode { min-width: 0; }
-.mode strong, .mode span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }

@@ -15,7 +15,7 @@ export default {
     const accountResponse = await handleAccountApi(request, env);
     if (accountResponse) return accountResponse;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      const settings = await request.json().catch(() => ({}));
+      const settings = (await request.json().catch(() => null)) || {};
       for (let i = 0; i < 20; i++) {
         const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
         const token = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(settings);
@@ -44,7 +44,7 @@ export class Room extends DurableObject {
     const clamp = (v, min, max) => Math.min(max, Math.max(min, Math.round(Number(v)) || min));
     const teams = clamp(input.teams, 2, 4);
     const level = clamp(input.level, 1, 8);
-    const meter = METERS[input.meter] ? input.meter : '4/4';
+    const meter = Object.hasOwn(METERS, input.meter) ? input.meter : '4/4';
     const bars = clamp(input.bars, 1, 2);
     const bpm = clamp(input.bpm, 40, 120);
     const rounds = clamp(input.rounds, 1, 5);
