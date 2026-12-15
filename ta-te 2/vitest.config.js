@@ -12,7 +12,7 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ["test/room.integration.test.js", "test/account.integration.test.js"],
+    include: ["test/room.integration.test.js", "test/account.integration.test.js", "test/education.integration.test.js"],
     setupFiles: ["./test/apply-migrations.js"],
     fileParallelism: false,
     maxWorkers: 1,
