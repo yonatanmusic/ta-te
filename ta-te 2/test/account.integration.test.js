@@ -381,4 +381,57 @@ describe("Ta-Te account and progression API", () => {
     expect(teacherStage.status).toBe(200);
   });
 
+
+  it("verifies email challenges and resets passwords without retaining old sessions", async () => {
+    const username = "mail_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const email = username + "@example.com";
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, email, password }),
+    });
+    expect(registered.status).toBe(201);
+    const payload = await registered.json();
+    expect(payload.user.emailVerified).toBe(false);
+    expect(payload.emailServiceConfigured).toBe(false);
+    expect(payload.emailVerificationSent).toBe(false);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const hashToken = async (token) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))), b => b.toString(16).padStart(2, "0")).join("");
+
+    const verifyToken = crypto.randomUUID().replaceAll("-", "").padEnd(64, "a");
+    await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
+      .bind(await hashToken(verifyToken), payload.user.id, email, new Date(Date.now()+86400000).toISOString()).run();
+    const verify = await api("/api/auth/verify-email",{method:"POST",headers:{"Content-Type":"application/json"},body:json({token:verifyToken})});
+    expect(verify.status).toBe(200);
+    const player = await env.DB.prepare("SELECT email_verified FROM players WHERE id=?").bind(payload.user.id).first();
+    expect(player.email_verified).toBe(1);
+    const emailLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: email, password }),
+    });
+    expect(emailLogin.status).toBe(200);
+
+    const recoveryToken = crypto.randomUUID().replaceAll("-", "").padEnd(64, "b");
+    await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'recovery',?)")
+      .bind(await hashToken(recoveryToken), payload.user.id, email, new Date(Date.now()+1800000).toISOString()).run();
+    const reset = await api("/api/auth/password-reset/complete", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ token: recoveryToken, password: "New-Rhythm-Password-2026!" }),
+    });
+    expect(reset.status).toBe(200);
+    const oldSession = await api("/api/auth/me", { headers: { Cookie: cookie } });
+    expect((await oldSession.json()).user).toBeNull();
+    const newLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: username, password: "New-Rhythm-Password-2026!" }),
+    });
+    expect(newLogin.status).toBe(200);
+    const replay = await api("/api/auth/password-reset/complete", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ token: recoveryToken, password: "Another-Rhythm-Password-2026!" }),
+    });
+    expect(replay.status).toBe(400);
+  });
+
+
 });
