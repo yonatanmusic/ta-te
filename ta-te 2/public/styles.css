@@ -514,3 +514,6 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .tut-actions > span { display: flex; gap: .4rem; }
 .tut-help { flex: 0 0 auto !important; min-width: 2.6rem !important; font: 700 1.4rem/1 var(--display); border-radius: 50% !important; padding: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .tut-backdrop { backdrop-filter: none; } }
+
+.account-education-link{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:rgba(120,160,220,.14);text-decoration:none;font-weight:600}
+.account-education-link:hover{background:rgba(120,160,220,.22)}
