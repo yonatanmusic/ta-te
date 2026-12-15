@@ -1,5 +1,5 @@
 // First-visit tutorial. Shows once, reopenable from the floating ? button.
-import { t, store } from './i18n.js?v=20';
+import { t, store } from './i18n.js?v=21';
 import { h } from './ui.js';
 
 const STEPS = 4;
