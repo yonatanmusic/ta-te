@@ -29,7 +29,11 @@ async function isOwner(env,id) {
   return env.DB.prepare('SELECT player_id FROM owner_roles WHERE player_id=?').bind(id).first();
 }
 async function isTeacher(env,id) {
-  return env.DB.prepare('SELECT player_id FROM teacher_roles WHERE player_id=?').bind(id).first();
+  const [teacher,owner]=await Promise.all([
+    env.DB.prepare('SELECT player_id FROM teacher_roles WHERE player_id=?').bind(id).first(),
+    env.DB.prepare('SELECT player_id FROM owner_roles WHERE player_id=?').bind(id).first(),
+  ]);
+  return teacher||owner;
 }
 async function canTeachClass(env,classId,playerId) {
   return env.DB.prepare("SELECT 1 FROM class_teachers WHERE class_id=? AND teacher_id=? AND status='active'")
