@@ -124,8 +124,8 @@ function showAssignmentNotice(root) {
   fetch('/api/education/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(async me=>{
     if(!me?.studentClasses?.length)return;
     const active=me.studentClasses.filter(c=>c.status==='active');
-    const lists=await Promise.all(active.map(c=>fetch('/api/classes/'+c.id+'/assignments',{credentials:'same-origin'}).then(r=>r.ok?r.json():{assignments:[]}).catch(()=>({assignments:[]}))));
-    const pending=lists.flatMap(x=>x.assignments||[]).filter(a=>!a.completedAt);
+    const lists=await Promise.all(active.map(c=>fetch('/api/classes/'+c.id+'/assignments',{credentials:'same-origin'}).then(r=>r.ok?r.json():{assignments:[]}).catch(()=>({assignments:[]})).then(x=>({className:c.name,assignments:x.assignments||[]}))));
+    const pending=lists.flatMap(x=>x.assignments.map(a=>({...a,className:x.className}))).filter(a=>!a.completedAt);
     const assignment=pending.find(a=>{
       try{return localStorage.getItem('ta-te:assignment-notice:'+a.id)!=='dismissed';}catch{return true;}
     });
