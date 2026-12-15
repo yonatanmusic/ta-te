@@ -167,4 +167,12 @@ describe("Ta-Te account and progression API", () => {
     expect(invalidName.status).toBe(400);
     expect((await invalidName.json()).error).toBe("username_invalid");
   });
+  it("treats malformed session cookies as signed out", async () => {
+    const response = await api("/api/auth/me", {
+      headers: { Cookie: "__Host-ta_te_session=%" },
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).user).toBeNull();
+  });
+
 });

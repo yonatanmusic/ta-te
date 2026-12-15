@@ -60,7 +60,7 @@ const safeEqual = (a, b) => {
 const cookieToken = (request) => {
   const cookie = request.headers.get('Cookie') || '';
   const found = cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('__Host-ta_te_session='));
-  return found ? decodeURIComponent(found.slice('__Host-ta_te_session='.length)) : '';
+  return found ? found.slice('__Host-ta_te_session='.length) : '';
 };
 const sessionCookie = (token) => `__Host-ta_te_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
 const clearCookie = '__Host-ta_te_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
