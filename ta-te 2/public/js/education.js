@@ -104,7 +104,11 @@ async function load(){
     const list=await api('/api/classes/'+membership.id+'/assignments');
     for(const a of list.assignments){
      assignmentCount++;
-     assigned.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)),el('p',{},a.instructions||''),el('p',{className:'education-muted'},'Rhythm: '+a.pattern.join(', ')+' · Goal: '+a.target_successes+' successful repetitions')));
+     assigned.append(el('div',{className:'education-row'},
+      el('div',{},el('strong',{},a.title),
+        el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)'),
+        el('p',{},a.instructions||''),
+        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.join(', ')+' · Goal: '+a.target_successes+' successful repetitions'))));
     }
    }catch{}
   }
