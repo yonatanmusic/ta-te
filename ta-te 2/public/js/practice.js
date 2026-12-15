@@ -25,7 +25,7 @@ async function earnPracticePoints(requested) {
   return { earned, balance, capped: used + earned >= PRACTICE_DAILY_CAP };
 }
 const practiceRewardLine = (reward) => h('p', { class: 'reward-points' },
-  reward.earned ? t('practiceRpEarned', { n: reward.earned }) : t('practiceRpCap'));
+  reward.earned ? t('practiceRpEarned', { n: reward.earned }) : reward.capped ? t('practiceRpCap') : t('practiceRpTryAgain'));
 
 const settings = {
   level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
@@ -139,7 +139,8 @@ export function practice(root, mode) {
       const s = score(take.expected, heard, useMic && saved !== null ? Number(saved) : null);
       view.mark(noteList(pattern), s.results);
       const seen = [...new Set(s.results.map((r) => r.status))];
-      const reward = await earnPracticePoints([0, 2, 5, 8][s.stars] || 0);
+      const requestedReward = [0, 2, 5, 8][s.stars] || 0;
+      const reward = requestedReward ? await earnPracticePoints(requestedReward) : { earned: 0, capped: false };
       result.replaceChildren(
         h('div', { class: 'stars', 'aria-label': `${s.stars} / 3` },
           [1, 2, 3].map((i) => h('span', { class: i <= s.stars ? 'full' : '' }))),
