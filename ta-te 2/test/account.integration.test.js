@@ -314,4 +314,166 @@ describe("Ta-Te account and progression API", () => {
     expect((await response.json()).user).toBeNull();
   });
 
+
+  it("supports teacher username requests with explicit student approval and revocation", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const password = "Rhythm-Tea-2026!";
+    const register = async (username) => api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password }),
+    });
+    const teacherResponse = await register("teacher_" + suffix);
+    const studentResponse = await register("student_" + suffix);
+    const otherResponse = await register("other_" + suffix);
+    expect(teacherResponse.status).toBe(201);
+    expect(studentResponse.status).toBe(201);
+    expect(otherResponse.status).toBe(201);
+    const teacherCookie = teacherResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const studentCookie = studentResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const otherCookie = otherResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const teacher = (await teacherResponse.json()).user;
+    const student = (await studentResponse.json()).user;
+
+    const denied = await api("/api/teacher/students", { headers: { Cookie: teacherCookie } });
+    expect(denied.status).toBe(403);
+    await env.DB.prepare("INSERT INTO teacher_roles (player_id) VALUES (?)").bind(teacher.id).run();
+
+    const request = await api("/api/teacher/link-requests", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: teacherCookie },
+      body: json({ username: student.username }),
+    });
+    expect(request.status).toBe(201);
+    const requestId = (await request.json()).request.id;
+
+    const pending = await api("/api/student/links", { headers: { Cookie: studentCookie } });
+    const pendingData = await pending.json();
+    expect(pendingData.requests).toHaveLength(1);
+    expect(pendingData.requests[0].username).toBe(teacher.username);
+
+    const saveName = await api("/api/profile/settings", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: studentCookie },
+      body: json({ settings: { name: "Student Display" } }),
+    });
+    expect(saveName.status).toBe(200);
+
+    const approved = await api("/api/student/link-requests/" + requestId, {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: studentCookie },
+      body: json({ decision: "approve" }),
+    });
+    expect(approved.status).toBe(200);
+
+    const students = await (await api("/api/teacher/students", { headers: { Cookie: teacherCookie } })).json();
+    expect(students.students).toHaveLength(1);
+    expect(students.students[0]).toMatchObject({
+      id: student.id, username: student.username, displayName: "Student Display",
+    });
+
+    const privateView = await api("/api/teacher/students/" + student.id, { headers: { Cookie: otherCookie } });
+    expect(privateView.status).toBe(403);
+    const detail = await api("/api/teacher/students/" + student.id, { headers: { Cookie: teacherCookie } });
+    expect(detail.status).toBe(200);
+    const detailData = await detail.json();
+    expect(detailData.student.displayName).toBe("Student Display");
+    expect(detailData.progress.settings).toBeUndefined();
+
+    const studentCannotUseTeacherApi = await api("/api/teacher/students", { headers: { Cookie: studentCookie } });
+    expect(studentCannotUseTeacherApi.status).toBe(403);
+
+    const studentUnlink = await api("/api/student/links/" + students.students[0].linkId, {
+      method: "DELETE", headers: { Cookie: studentCookie },
+    });
+    expect(studentUnlink.status).toBe(200);
+    const afterUnlink = await api("/api/teacher/students", { headers: { Cookie: teacherCookie } });
+    expect((await afterUnlink.json()).students).toHaveLength(0);
+  });
+
+  it("supports one-time teacher invitation codes but still requires student approval", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const password = "Rhythm-Tea-2026!";
+    const register = async (username) => api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password }),
+    });
+    const teacherResponse = await register("invite_teacher_" + suffix);
+    const studentResponse = await register("invite_student_" + suffix);
+    const secondStudentResponse = await register("invite_other_" + suffix);
+    const teacherCookie = teacherResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const studentCookie = studentResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const secondCookie = secondStudentResponse.headers.get("Set-Cookie")?.split(";")[0];
+    const teacher = (await teacherResponse.json()).user;
+    await env.DB.prepare("INSERT INTO teacher_roles (player_id) VALUES (?)").bind(teacher.id).run();
+
+    const created = await api("/api/teacher/invites", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: teacherCookie }, body: "{}",
+    });
+    expect(created.status).toBe(201);
+    const { code } = await created.json();
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+
+    const submitted = await api("/api/student/link-invites", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: studentCookie },
+      body: json({ code: code.toLowerCase() }),
+    });
+    expect(submitted.status).toBe(201);
+    const requestId = (await submitted.json()).request.id;
+    expect((await (await api("/api/student/links", { headers: { Cookie: studentCookie } })).json()).requests).toHaveLength(1);
+
+    const reused = await api("/api/student/link-invites", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: secondCookie },
+      body: json({ code }),
+    });
+    expect(reused.status).toBe(404);
+
+    const approved = await api("/api/student/link-requests/" + requestId, {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: studentCookie },
+      body: json({ decision: "approve" }),
+    });
+    expect(approved.status).toBe(200);
+    const students = await (await api("/api/teacher/students", { headers: { Cookie: teacherCookie } })).json();
+    expect(students.students).toHaveLength(1);
+
+    const teacherUnlink = await api("/api/teacher/links/" + students.students[0].linkId, {
+      method: "DELETE", headers: { Cookie: teacherCookie },
+    });
+    expect(teacherUnlink.status).toBe(200);
+    expect((await (await api("/api/teacher/students", { headers: { Cookie: teacherCookie } })).json()).students).toHaveLength(0);
+  });
+
+  it("allows a username change only after password confirmation and keeps the account identity", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username: "old_" + suffix, password }),
+    });
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const user = (await registered.json()).user;
+
+    const wrongPassword = await api("/api/profile/username", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ username: "new_" + suffix, password: "Wrong-password-1" }),
+    });
+    expect(wrongPassword.status).toBe(401);
+
+    const changed = await api("/api/profile/username", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ username: "new_" + suffix, password }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).username).toBe("new_" + suffix);
+
+    const me = await (await api("/api/auth/me", { headers: { Cookie: cookie } })).json();
+    expect(me.user.id).toBe(user.id);
+    expect(me.user.username).toBe("new_" + suffix);
+    const oldLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "old_" + suffix, password }),
+    });
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "new_" + suffix, password }),
+    });
+    expect(newLogin.status).toBe(200);
+  });
 });
