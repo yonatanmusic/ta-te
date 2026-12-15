@@ -276,6 +276,7 @@ export async function handleAccountApi(request, env) {
     const row = await env.DB.prepare('SELECT settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
     const oldSettings = row?.settings_json || '{}';
     let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+    if (!settings.selectedColor) settings.selectedColor = SHOP_ITEMS.find((entry) => entry.id === settings.selectedItem && entry.type === 'color')?.id || 'default';
     const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
     if (selected !== 'default' && !owned.includes(selected)) return json({ error: 'item_not_owned' }, 403);
     const itemType = SHOP_ITEMS.find((entry) => entry.id === selected)?.type;
