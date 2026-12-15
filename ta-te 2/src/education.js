@@ -133,6 +133,31 @@ export async function handleEducationApi(request,env) {
     return json({ok:true,decision:data.decision});
   }
 
+  if(path==='/api/education/teacher-invitations'&&request.method==='GET') {
+    if(!await isTeacher(env,player.id)) return json({error:'teacher_access_required'},403);
+    const rows=await env.DB.prepare(`SELECT i.id,i.class_id,c.name AS class_name,p.username AS invited_by
+      FROM class_teacher_invites i JOIN classes c ON c.id=i.class_id JOIN players p ON p.id=i.invited_by
+      WHERE i.invited_teacher_id=? AND i.status='pending' ORDER BY i.created_at`).bind(player.id).all();
+    return json({invitations:rows.results||[]});
+  }
+  const teacherInviteDecision=path.match(/^\\/api\\/education\\/teacher-invitations\\/([a-f0-9-]{36})$/);
+  if(teacherInviteDecision&&request.method==='POST') {
+    if(!await isTeacher(env,player.id)) return json({error:'teacher_access_required'},403);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    if(!['accept','decline'].includes(data.decision)) return json({error:'decision_invalid'},400);
+    const invite=await env.DB.prepare("SELECT id,class_id FROM class_teacher_invites WHERE id=? AND invited_teacher_id=? AND status='pending'").bind(teacherInviteDecision[1],player.id).first();
+    if(!invite)return json({error:'invitation_not_pending'},404);
+    if(data.decision==='accept') {
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO class_teachers (class_id,teacher_id,status,invited_by) VALUES (?,?,'active',?)").bind(invite.class_id,player.id,player.id),
+        env.DB.prepare("UPDATE class_teacher_invites SET status='accepted',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending'").bind(invite.id),
+      ]);
+    } else {
+      await env.DB.prepare("UPDATE class_teacher_invites SET status='declined',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending'").bind(invite.id).run();
+    }
+    return json({ok:true,decision:data.decision});
+  }
+
   if(path==='/api/classes'&&request.method==='GET') {
     if(await isTeacher(env,player.id)) return json({classes:await teacherClasses(env,player.id)});
     return json({classes:await studentClasses(env,player.id)});
@@ -177,6 +202,7 @@ export async function handleEducationApi(request,env) {
     if(sub===''&&request.method==='GET') {
       if(!teacher&&!member) return json({error:'class_access_required'},403);
       const klass=await classRow(env,classId);if(!klass)return json({error:'class_not_found'},404);
+      const coTeachers=teacher?(await env.DB.prepare(`SELECT p.id,p.username FROM class_teachers t JOIN players p ON p.id=t.teacher_id WHERE t.class_id=? AND t.status='active' ORDER BY p.username`).bind(classId).all()).results||[]:[];
       const students=teacher?(await env.DB.prepare(`SELECT p.id,p.username,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed
         FROM class_memberships m JOIN players p ON p.id=m.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
@@ -184,7 +210,7 @@ export async function handleEducationApi(request,env) {
       const pending=teacher?(await env.DB.prepare(`SELECT m.id,p.username,m.created_at FROM class_memberships m JOIN players p ON p.id=m.student_id
         WHERE m.class_id=? AND m.status='pending' ORDER BY m.created_at`).bind(classId).all()).results||[]:[];
       const assignments=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? ORDER BY created_at DESC").bind(classId).all()).results||[];
-      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
+      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
     }
     if(sub==='assignments'&&request.method==='GET') {
       if(!member||member.status!=='active')return json({error:'class_access_required'},403);
@@ -201,6 +227,21 @@ export async function handleEducationApi(request,env) {
       if(decision==='approve') await env.DB.prepare("UPDATE class_memberships SET status='active',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(id).run();
       else await env.DB.prepare("UPDATE class_memberships SET status='declined',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(id).run();
       return json({ok:true});
+    }
+    if(sub==='teachers'&&request.method==='POST') {
+      let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+      const username=clean(data.username,20).toLowerCase();
+      if(!/^[a-z0-9_-]{3,20}$/.test(username))return json({error:'username_invalid'},400);
+      const target=await env.DB.prepare('SELECT id,username FROM players WHERE username=?').bind(username).first();
+      if(!target)return json({error:'teacher_not_found'},404);
+      if(target.id===player.id)return json({error:'cannot_invite_self'},400);
+      if(!await isTeacher(env,target.id))return json({error:'account_not_teacher'},409);
+      const existing=await env.DB.prepare("SELECT status FROM class_teachers WHERE class_id=? AND teacher_id=?").bind(classId,target.id).first();
+      if(existing?.status==='active')return json({error:'already_class_teacher'},409);
+      const id=crypto.randomUUID();
+      try{await env.DB.prepare("INSERT INTO class_teacher_invites (id,class_id,invited_teacher_id,invited_by) VALUES (?,?,?,?)").bind(id,classId,target.id,player.id).run();}
+      catch(e){if(String(e?.message||'').includes('UNIQUE constraint failed'))return json({error:'invitation_pending'},409);throw e;}
+      return json({invitation:{id,username:target.username,status:'pending'}},201);
     }
     if(sub==='settings'&&request.method==='POST') {
       let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
