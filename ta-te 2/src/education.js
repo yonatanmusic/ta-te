@@ -115,7 +115,7 @@ export async function handleEducationApi(request,env) {
     return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
   }
 
-  const revokeTeacher=path.match(/^\\/api\\/owner\\/teachers\\/([a-f0-9-]{36})$/);
+  const revokeTeacher=path.match(/^\/api\/owner\/teachers\/([a-f0-9-]{36})$/);
   if(revokeTeacher&&request.method==='POST') {
     if(!await isOwner(env,player.id))return json({error:'owner_access_required'},403);
     await env.DB.batch([
@@ -150,7 +150,7 @@ export async function handleEducationApi(request,env) {
       WHERE i.invited_teacher_id=? AND i.status='pending' ORDER BY i.created_at`).bind(player.id).all();
     return json({invitations:rows.results||[]});
   }
-  const teacherInviteDecision=path.match(/^\\/api\\/education\\/teacher-invitations\\/([a-f0-9-]{36})$/);
+  const teacherInviteDecision=path.match(/^\/api\/education\/teacher-invitations\/([a-f0-9-]{36})$/);
   if(teacherInviteDecision&&request.method==='POST') {
     if(!await isTeacher(env,player.id)) return json({error:'teacher_access_required'},403);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
