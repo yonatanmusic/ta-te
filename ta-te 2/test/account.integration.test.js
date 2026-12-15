@@ -78,7 +78,9 @@ describe("Ta-Te account and progression API", () => {
     expect((await accessoryBuy.json()).rhythmPoints).toBe(20);
     const accessoryEquip = await api('/api/shop/equip', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'acc_star' }) });
     expect(accessoryEquip.status).toBe(200);
-    expect((await accessoryEquip.json()).selectedAccessory).toBe('acc_star');
+    const accessoryEquipped = await accessoryEquip.json();
+    expect(accessoryEquipped.selectedAccessory).toBe('acc_star');
+    expect(accessoryEquipped.selectedColor).toBe('cup_mint');
 
     const logout = await api("/api/auth/logout", {
       method: "POST",
