@@ -1,0 +1,19 @@
+.education-root{width:min(1100px,calc(100% - 28px));margin:24px auto 64px}
+.education-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.education-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.education-card{background:var(--panel,rgba(255,255,255,.08));border:1px solid var(--line,rgba(255,255,255,.14));border-radius:18px;padding:18px;min-width:0}
+.education-card h2,.education-card h3{margin-top:0}
+.education-form{display:grid;gap:10px}
+.education-form label{display:grid;gap:5px}
+.education-form input,.education-form textarea,.education-form select{width:100%;box-sizing:border-box}
+.education-list{display:grid;gap:10px;padding:0;list-style:none}
+.education-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.12))}
+.education-muted{opacity:.72;font-size:.92em}
+.education-code{font:700 1.3rem ui-monospace,monospace;letter-spacing:.18em;padding:10px 14px;border-radius:10px;background:rgba(120,160,220,.14);display:inline-block}
+.education-notice{padding:10px 12px;border-radius:10px;background:rgba(120,160,220,.13);margin:10px 0}
+.education-actions{display:flex;gap:8px;flex-wrap:wrap}
+.education-root button,.education-root .education-button{cursor:pointer}
+.education-root table{width:100%;border-collapse:collapse;font-size:.92em}
+.education-root td,.education-root th{text-align:start;padding:8px;border-bottom:1px solid var(--line,rgba(255,255,255,.12))}
+.education-root .danger{color:#d66}
+@media(max-width:560px){.education-root{width:calc(100% - 20px);margin-top:14px}.education-card{padding:14px}}
