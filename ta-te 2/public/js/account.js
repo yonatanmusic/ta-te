@@ -56,18 +56,17 @@ async function importGuestProgress(userId) {
 
 function errorText(error) {
   const messages = {
-    username_invalid: 'Use 3–20 letters, numbers, underscores or hyphens for your username.',
-    password_invalid: 'Your password must be between 10 and 128 characters.',
-    email_invalid: 'That email address does not look valid.',
-    account_exists: 'That username or email is already in use.',
-    credentials_invalid: 'The username or password is incorrect.',
-    rate_limited: 'Too many attempts. Please wait 15 minutes before trying again.',
-    request_failed: 'The request could not be completed. Please try again.',
-    registration_unavailable: 'The account could not be created on the server. Your entries have been kept; please try again shortly.',
-    too_large: 'The submitted information is too long. Please shorten it and try again.',
-    origin_not_allowed: 'The request was blocked by the site security check. Refresh the page and try again.',
+    username_invalid: 'accountUsernameInvalid',
+    password_invalid: 'accountPasswordInvalid',
+    email_invalid: 'accountEmailInvalid',
+    account_exists: 'accountExists',
+    credentials_invalid: 'accountCredentialsInvalid',
+    rate_limited: 'accountRateLimited',
+    registration_unavailable: 'accountRegistrationUnavailable',
+    too_large: 'accountRequestTooLarge',
+    origin_not_allowed: 'accountOriginBlocked',
   };
-  return messages[error.message] || messages.request_failed;
+  return t(messages[error.message] || 'accountRequestFailed');
 }
 
 export function accountPage(root) {
