@@ -194,6 +194,7 @@ export function accountPage(root) {
 
     root.replaceChildren(title, h('section', { class: 'panel account-panel' },
       h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, displayName), h('p', {}, '@' + user.username)),
+        h('a', { href: '/education.html', class: 'account-education-link' }, 'Education dashboard'),
         button(t('signOut'), async () => {
           await request('/api/auth/logout', {});
           store.setProfileScope('guest');
