@@ -208,6 +208,32 @@ async function progressSnapshot(env, playerId) {
   };
 }
 
+function normalizeGuestProgress(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const rawPlanets = Array.isArray(value.planets) ? value.planets : [];
+  if (rawPlanets.length > 30) return null;
+  const seen = new Set(), planets = [];
+  for (const item of rawPlanets) {
+    if (!item || typeof item !== 'object') return null;
+    const stage = Number(item.stage), stars = Number(item.stars);
+    if (!Number.isInteger(stage) || stage < 1 || stage > 30 || !Number.isInteger(stars) || stars < 1 || stars > 3 || seen.has(stage)) return null;
+    seen.add(stage); planets.push({ stage, stars });
+  }
+  const rhythmPoints = Number(value.rhythmPoints ?? 0);
+  if (!Number.isSafeInteger(rhythmPoints) || rhythmPoints < 0 || rhythmPoints > 1000000) return null;
+  const rawOwned = value.ownedItems ?? [];
+  if (!Array.isArray(rawOwned) || rawOwned.length > SHOP_ITEMS.length) return null;
+  const ownedItems = [...new Set(rawOwned)];
+  if (ownedItems.length !== rawOwned.length || ownedItems.some((id) => !SHOP_ITEMS.some((item) => item.id === id))) return null;
+  const selectedColor = value.selectedColor === 'default' || SHOP_ITEMS.some((item) => item.id === value.selectedColor && item.type === 'color' && ownedItems.includes(item.id))
+    ? (value.selectedColor || 'default') : 'default';
+  const selectedAccessory = value.selectedAccessory === 'none' || SHOP_ITEMS.some((item) => item.id === value.selectedAccessory && item.type === 'accessory' && ownedItems.includes(item.id))
+    ? (value.selectedAccessory || 'none') : 'none';
+  const unlockedStage = Math.min(30, Math.max(1, ...planets.map((planet) => planet.stage + 1)));
+  const settings = { ownedItems, selectedColor, selectedAccessory, selectedItem: selectedAccessory !== 'none' ? selectedAccessory : selectedColor };
+  return { planets: planets.sort((a, b) => a.stage - b.stage), rhythmPoints, unlockedStage, settings };
+}
+
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -223,6 +249,8 @@ export async function handleAccountApi(request, env) {
     if (!validName(username)) return json({ error: 'username_invalid' }, 400);
     if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
+    const guestProgress = data.guestProgress == null ? null : normalizeGuestProgress(data.guestProgress);
+    if (data.guestProgress != null && !guestProgress) return json({ error: 'guest_progress_invalid' }, 400);
     const registrationKey = 'register:' + username;
     let stage = 'rate_limit_check';
     try {
@@ -233,11 +261,20 @@ export async function handleAccountApi(request, env) {
       const hash = await passwordHash(password, salt, (nextStage) => { stage = nextStage; });
       stage = 'database_insert';
       try {
-        await env.DB.batch([
+        const initial = guestProgress || { unlockedStage: 1, rhythmPoints: 0, settings: {}, planets: [] };
+        const statements = [
           env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
             .bind(id, username, email || null, hash, salt),
-          env.DB.prepare('INSERT INTO player_progress (player_id) VALUES (?)').bind(id),
-        ]);
+          env.DB.prepare('INSERT INTO player_progress (player_id, unlocked_stage, rhythm_points, settings_json) VALUES (?, ?, ?, ?)')
+            .bind(id, initial.unlockedStage, initial.rhythmPoints, JSON.stringify(initial.settings)),
+        ];
+        for (const planet of initial.planets) {
+          statements.push(env.DB.prepare(`INSERT INTO planet_progress (player_id, stage_id, best_stars, attempts, first_blessed_at)
+            VALUES (?, ?, ?, 1, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).bind(id, planet.stage, planet.stars));
+          statements.push(env.DB.prepare('INSERT INTO player_teas (player_id, tea_id) VALUES (?, ?)').bind(id, planet.stage));
+        }
+        await env.DB.batch(statements);
+        if (initial.planets.length) await awardAchievements(env, id);
       } catch (error) {
         if (String(error?.message || '').includes('UNIQUE constraint failed')) {
           if (!await recordFailedAttempt(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
@@ -384,20 +421,5 @@ export async function handleAccountApi(request, env) {
     return json({ reward, progress: await progressSnapshot(env, player.id) });
   }
 
-  if (path === '/api/progress/import' && request.method === 'POST') {
-    const player = await currentPlayer(request, env);
-    if (!player) return json({ error: 'not_signed_in' }, 401);
-    let data;
-    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
-    if (!Array.isArray(data.planets) || data.planets.length > 30) return json({ error: 'import_invalid' }, 400);
-    const seen = new Set();
-    for (const item of data.planets) {
-      const stage = Number(item.stage), stars = Number(item.stars);
-      if (!Number.isInteger(stage) || stage < 1 || stage > 30 || !Number.isInteger(stars) || stars < 1 || stars > 3 || seen.has(stage)) return json({ error: 'import_invalid' }, 400);
-      seen.add(stage);
-    }
-    for (const item of data.planets.sort((a, b) => a.stage - b.stage)) await completeStage(env, player.id, Number(item.stage), Number(item.stars));
-    return json({ progress: await progressSnapshot(env, player.id) });
-  }
   return json({ error: 'not_found' }, 404);
 }
