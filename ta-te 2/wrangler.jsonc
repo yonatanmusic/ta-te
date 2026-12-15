@@ -2,6 +2,13 @@
   "name": "ta-te",
   "main": "src/worker.js",
   "compatibility_date": "2026-09-01",
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false,
+      "head_sampling_rate": 1
+    }
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
