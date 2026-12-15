@@ -109,9 +109,17 @@ async function load(){
     apps.append(row);
    }
    const users=card(tr('All app users','כל חשבונות האתר'),el('p',{className:'education-muted'},owner.users.length+' accounts · '+owner.classCount+' classes'));
-   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב'),tr('Teacher','מורה'),tr('Owner','בעלים')].map(x=>el('th',{},x)))));
+   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Stages completed','שלבים שהושלמו'),tr('Stage attempts','ניסיונות בשלבים'),tr('Best stars','כוכבים'),tr('Rhythm points','נקודות קצב'),tr('Assignments completed','משימות שהושלמו'),tr('Teacher','מורה'),tr('Owner','בעלים'),tr('Stage details','פירוט שלבים')].map(x=>el('th',{},x)))));
    const tbody=el('tbody');
-   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.rhythmPoints),el('td',{},u.isTeacher?'Yes':'No'),el('td',{},u.isOwner?'Yes':'No')));
+   for(const u of owner.users){
+    const stageTable=el('table',{},el('thead',{},el('tr',{},...[tr('Stage','שלב'),tr('Best stars','כוכבים'),tr('Attempts','ניסיונות')].map(x=>el('th',{},x)))));
+    const stageBody=el('tbody');
+    for(const stage of (u.stageProgress||[]))stageBody.append(el('tr',{},el('td',{},stage.stage),el('td',{},stage.bestStars+'/3'),el('td',{},stage.attempts)));
+    if(!u.stageProgress?.length)stageBody.append(el('tr',{},el('td',{colSpan:'3'},tr('No recorded stage attempts yet.','עדיין אין ניסיונות מתועדים.'))));
+    stageTable.append(stageBody);
+    const details=el('details',{},el('summary',{},tr('View stage breakdown','הצגת פירוט השלבים')),stageTable);
+    tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.totalAttempts),el('td',{},u.totalStars+'/3'),el('td',{},u.rhythmPoints),el('td',{},u.assignmentCompletions),el('td',{},u.isTeacher?tr('Yes','כן'):tr('No','לא')),el('td',{},u.isOwner?tr('Yes','כן'):tr('No','לא')),el('td',{},details)));
+   }
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
    sections.push(el('div',{className:'education-grid'},ownerManagement,notificationCard));
@@ -155,9 +163,11 @@ async function load(){
      assignmentCount++;
      assigned.append(el('div',{className:'education-row'},
       el('div',{},el('strong',{},a.title),
-        el('p',{className:'education-muted'},membership.name+' · Level '+a.level+' · '+a.meter+' · '+a.bars+' bar(s)'),
-        el('p',{},a.instructions||''),
-        el('p',{className:'education-muted'},'Rhythm: '+a.pattern.map(rhythmCellLabel).join('  |  ')+' · Goal: '+a.target_successes+' successful repetitions'))));
+       el('p',{className:'education-muted'},membership.name+' · '+tr('Level','שלב')+' '+a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')),
+       el('p',{},a.instructions||''),
+       el('p',{className:'education-muted'},tr('Rhythm: ','מקצב: ')+a.pattern.map(rhythmCellLabel).join('  |  ')+' · '+tr('Goal: ','יעד: ')+a.target_successes+' '+tr('successful repetitions','חזרות מוצלחות')),
+       el('p',{className:'education-notice'},tr('Your progress: ','ההתקדמות שלך: ')+a.successfulAttempts+'/'+a.target_successes+' '+tr('successful repetitions','חזרות מוצלחות')+(a.completedAt?' · '+tr('Completed','הושלם'):'')),
+       el('a',{href:'/#assignment/'+a.id,className:'btn primary'},a.completedAt?tr('Practise again','לתרגל שוב'):tr('Practise assignment','תרגול המשימה')))));
     }
    }catch{}
   }
@@ -205,7 +215,14 @@ async function loadClass(id){
   assignment.append(el('p',{className:'education-muted'},tr('Use rhythm cell IDs from the app, such as q, ee, ssss, syn, or tri. The selected pattern must exactly fill the chosen number of bars.','בחרו תבניות מקצב מתוך האפליקציה. התבנית צריכה למלא בדיוק את מספר התיבות שנבחר.')),form);
   const assignments=card(tr('Assignments','משימות'));
   if(!data.assignments.length)assignments.append(el('p',{},tr('No assignments yet.','אין עדיין משימות.')));
-  for(const a of data.assignments)assignments.append(el('div',{className:'education-row'},el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' bar(s) · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''))));
+  for(const a of data.assignments){
+   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')+' · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' '+tr('of','מתוך')+' '+data.students.length+' '+tr('students completed this assignment.','תלמידים השלימו את המשימה.')));
+   const progressTable=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Successful repetitions','חזרות מוצלחות'),tr('Status','מצב')].map(x=>el('th',{},x)))));
+   const progressBody=el('tbody');
+   for(const student of (a.progress||[]))progressBody.append(el('tr',{},el('td',{},student.displayName+' (@'+student.username+')'),el('td',{},student.successfulAttempts+' / '+a.target_successes),el('td',{},student.completedAt?tr('Completed','הושלם'):tr('In progress','בתהליך'))));
+   progressTable.append(progressBody);
+   assignments.append(el('div',{className:'assignment-progress'},detail,progressTable));
+  }
   panel.append(assignment,assignments);
   root.replaceChildren(el('div',{className:'education-header'},el('h1',{},tr('Class management','ניהול כיתה')),el('a',{href:'/education.html'},'Dashboard')),panel);
  }catch(err){root.append(statusBox(fail(err)));}

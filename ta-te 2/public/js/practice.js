@@ -1,4 +1,4 @@
-import { t, store } from './i18n.js?v=22';
+import { t, store, lang } from './i18n.js?v=22';
 import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS, LEVELS, BARS } from './rhythm.js';
 import { play, openMic, tapSound, audio } from './audio.js';
 import { detectOnsets, score } from './listen.js';
@@ -27,17 +27,17 @@ async function earnPracticePoints(requested) {
 const practiceRewardLine = (reward) => h('p', { class: 'reward-points' },
   reward.earned ? t('practiceRpEarned', { n: reward.earned }) : reward.capped ? t('practiceRpCap') : t('practiceRpTryAgain'));
 
-export function practice(root, mode) {
+export function practice(root, mode, assignment = null) {
   // Read the active profile when entering Practice, after account hydration has
   // selected the correct guest/account storage scope.
   const settings = {
-    level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
-    meter: METERS[store.get('meter')] ? store.get('meter') : '4/4',
-    bars: BARS.includes(Number(store.get('bars'))) ? Number(store.get('bars')) : 1,
-    bpm: Number(store.get('bpm')) || 70,
+    level: assignment ? Number(assignment.level) : LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
+    meter: assignment ? assignment.meter : METERS[store.get('meter')] ? store.get('meter') : '4/4',
+    bars: assignment ? Number(assignment.bars) : BARS.includes(Number(store.get('bars'))) ? Number(store.get('bars')) : 1,
+    bpm: assignment ? Number(assignment.bpm) : Number(store.get('bpm')) || 70,
     words: true,
   };
-  let pattern = generate(settings);
+  let pattern = assignment?.pattern ? [...assignment.pattern] : generate(settings);
   const look = (extra = {}) => ({ meter: settings.meter, ...extra });
   let running = null;
   let mic = null;
@@ -52,8 +52,8 @@ export function practice(root, mode) {
     url = null;
   };
 
-  const fresh = () => { halt(); pattern = generate(settings, pattern); draw(); };
-  const set = (key, value) => { settings[key] = value; store.set(key, value); halt(); pattern = generate(settings); draw(); };
+  const fresh = () => { halt(); pattern = assignment?.pattern ? [...assignment.pattern] : generate(settings, pattern); draw(); };
+  const set = (key, value) => { if (assignment) return; settings[key] = value; store.set(key, value); halt(); pattern = generate(settings); draw(); };
 
   const toolbar = () => h('div', { class: 'toolbar' },
     choices(t('level'), LEVELS.map((n) => [n, String(n)]), settings.level, (v) => set('level', v)),
@@ -73,9 +73,15 @@ export function practice(root, mode) {
   }
 
   function draw() {
-    root.replaceChildren(h('h1', {}, t('train')),
-      h('nav', { class: 'tabs' }, ['say', 'match', 'build', 'tap'].map((m) => h('a', { href: `#${m}`, 'aria-current': m === mode ? 'page' : null }, t(`${m}It`)))),
-      h('p', { class: 'note' }, t(`${mode}Hint`)), toolbar(), ({ say: speak, tap: speak, match, build }[mode])());
+    root.replaceChildren(
+      assignment ? h('div', { class: 'assignment-practice-heading' },
+        h('a', { href: '/education.html', class: 'btn quiet' }, '← '+(lang==='he'?'לוח הלמידה':'Education dashboard')),
+        h('h1', {}, assignment.title),
+        h('p', { class: 'note' }, `${assignment.className} · Level ${settings.level} · ${settings.meter} · ${settings.bars} bar(s) · ${settings.bpm} BPM`),
+        h('p', { class: 'note' }, `Goal: ${assignment.targetSuccesses} successful repetitions. A repetition counts with at least 2 stars.`))
+      : h('h1', {}, t('train')),
+      assignment ? '' : h('nav', { class: 'tabs' }, ['say', 'match', 'build', 'tap'].map((m) => h('a', { href: `#${m}`, 'aria-current': m === mode ? 'page' : null }, t(`${m}It`)))),
+      assignment ? '' : h('p', { class: 'note' }, t(`${mode}Hint`)), assignment ? '' : toolbar(), ({ say: speak, tap: speak, match, build }[mode])());
   }
 
   // Say it and Tap it share a screen: read, perform in time, see the result.
@@ -141,14 +147,35 @@ export function practice(root, mode) {
       view.mark(noteList(pattern), s.results);
       const seen = [...new Set(s.results.map((r) => r.status))];
       const requestedReward = [0, 2, 5, 8][s.stars] || 0;
-      const reward = requestedReward ? await earnPracticePoints(requestedReward) : { earned: 0, capped: false };
+      let reward = { earned: 0, capped: false };
+      if (requestedReward) {
+        try { reward = await earnPracticePoints(requestedReward); }
+        catch { /* A reward-service hiccup must not discard a scored assignment repetition. */ }
+      }
+      let assignmentStatus = null;
+      if (assignment) {
+        try {
+          const response = await fetch(`/api/assignments/${encodeURIComponent(assignment.id)}/repetitions`, {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attemptId: crypto.randomUUID(), stars: s.stars }),
+          });
+          const progress = await response.json();
+          if (!response.ok) throw new Error(progress.error || 'assignment_progress_sync_failed');
+          assignmentStatus = h('p', { class: 'reward-points', role: 'status' },
+            progress.completed
+              ? `Assignment completed! ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions.`
+              : `Assignment progress: ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions. ${progress.successful ? 'This repetition counts.' : 'Earn at least 2 stars for a successful repetition.'}`);
+        } catch {
+          assignmentStatus = h('p', { class: 'note', role: 'status' }, 'Your result could not be synced to the assignment. Please check your connection and try again.');
+        }
+      }
       result.replaceChildren(
         h('div', { class: 'stars', 'aria-label': `${s.stars} / 3` },
           [1, 2, 3].map((i) => h('span', { class: i <= s.stars ? 'full' : '' }))),
         h('h2', {}, t(`stars${s.stars}`)),
         h('p', { class: 'key' }, seen.map((k) => h('span', { class: `mark ${k}` }, t(k)))),
         s.extra ? h('p', {}, t('extra', { n: s.extra })) : '',
-        practiceRewardLine(reward), playback || '');
+        practiceRewardLine(reward), assignmentStatus || '', playback || '');
     }
 
     const wordsToggle = button(t(settings.words ? 'hideWords' : 'showWords'), () => {

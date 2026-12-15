@@ -119,6 +119,44 @@ function galaxyArt(count) {
   }).join('');
   return sky + bands;
 }
+
+function showAssignmentNotice(root) {
+  fetch('/api/education/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(async me=>{
+    if(!me?.studentClasses?.length)return;
+    const active=me.studentClasses.filter(c=>c.status==='active');
+    const lists=await Promise.all(active.map(c=>fetch('/api/classes/'+c.id+'/assignments',{credentials:'same-origin'}).then(r=>r.ok?r.json():{assignments:[]}).catch(()=>({assignments:[]})).then(x=>({className:c.name,assignments:x.assignments||[]}))));
+    const pending=lists.flatMap(x=>x.assignments.map(a=>({...a,className:x.className}))).filter(a=>!a.completedAt);
+    const assignment=pending.find(a=>{
+      try{return localStorage.getItem('ta-te:assignment-notice:'+a.id)!=='dismissed';}catch{return true;}
+    });
+    if(!assignment)return;
+    const backdrop=h('div',{class:'assignment-notice-backdrop'});
+    const close=()=>backdrop.remove();
+    const dismiss=()=>{
+      try{localStorage.setItem('ta-te:assignment-notice:'+assignment.id,'dismissed');}catch{}
+      close();
+    };
+    const title=lang==='he'?'משימת מקצב חדשה':'New rhythm assignment';
+    const description=lang==='he'
+      ? 'המורה שלך פרסם משימה חדשה. אפשר לפתוח אותה עכשיו ולתרגל את המקצב.'
+      : 'Your teacher has posted a rhythm assignment. Open it now to practise the assigned rhythm.';
+    const meta=assignment.className+' · '+(lang==='he'?'שלב':'Level')+' '+assignment.level+' · '+assignment.meter;
+    backdrop.append(h('section',{class:'assignment-notice',role:'dialog','aria-modal':'true','aria-labelledby':'assignment-notice-title'},
+      h('p',{class:'eyebrow'},lang==='he'?'תא־תה · למידה':'Ta-Te · Education'),
+      h('h2',{id:'assignment-notice-title'},title),
+      h('h3',{},assignment.title),
+      h('p',{},description),
+      h('p',{class:'note'},meta),
+      h('div',{class:'actions'},
+        h('a',{class:'btn primary',href:'/#assignment/'+assignment.id,onclick:dismiss},lang==='he'?'לפתיחת המשימה':'Open assignment'),
+        h('button',{class:'btn quiet',type:'button',onclick:dismiss},lang==='he'?'אחר כך':'Later')
+      )
+    ));
+    root.append(backdrop);
+    backdrop.querySelector('a')?.focus();
+  }).catch(()=>{});
+}
+
 export function galaxy(root) {
   if(!permissionLoaded){
     permissionLoaded=true;
@@ -220,6 +258,7 @@ export function galaxy(root) {
     map,
     teacherCanOpenAll ? h('p', {}, h('button', { type: 'button', class: 'btn quiet', 'aria-pressed':String(openAll), onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))) : null);
   tutorial(root);
+  showAssignmentNotice(root);
   fetch('/api/rooms/0000').then((res) => {
     if (res.headers.get('content-type')?.includes('json')) { party.hidden = false; join.hidden = false; }
   }).catch(() => {});  if (next > 2) requestAnimationFrame(() => map.querySelector('.next')?.scrollIntoView({ block: 'center' }));
