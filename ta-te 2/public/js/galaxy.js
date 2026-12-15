@@ -7,6 +7,7 @@ import { logo } from './logo.js';
 import { tutorial, helpButton } from './tutorial.js';
 let teacherCanOpenAll=false;
 let permissionLoaded=false;
+addEventListener('ta-te:profile-scope-changed',()=>{teacherCanOpenAll=false;permissionLoaded=false;});
 
 const TEAS = [
   ['צ׳אי רחוב', 'Street chai'], ['נענע ירחית', 'Moon mint'], ['ג׳ינג׳ר שביטים', 'Comet ginger'], ['מאצ׳ה סייבר', 'Cyber matcha'],
@@ -123,7 +124,6 @@ export function galaxy(root) {
     permissionLoaded=true;
     fetch('/api/education/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(me=>{
       teacherCanOpenAll=Boolean(me?.isTeacher||me?.isOwner);
-      if(!teacherCanOpenAll)store.set('openAll','0');
       galaxy(root);
     }).catch(()=>{teacherCanOpenAll=false;galaxy(root);});
   }
