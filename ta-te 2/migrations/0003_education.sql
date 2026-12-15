@@ -77,3 +77,17 @@ CREATE TABLE IF NOT EXISTS assignment_progress (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY(assignment_id,student_id)
 );
+
+CREATE TABLE IF NOT EXISTS class_teacher_invites (
+  id TEXT PRIMARY KEY,
+  class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  invited_teacher_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  invited_by TEXT NOT NULL REFERENCES players(id),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','declined')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  decided_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS class_teacher_invite_pending_unique
+  ON class_teacher_invites(class_id,invited_teacher_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS class_teacher_invites_recipient_idx
+  ON class_teacher_invites(invited_teacher_id,status,created_at);
