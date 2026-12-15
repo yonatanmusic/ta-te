@@ -3,7 +3,7 @@ import { h, button, cellBlock, cellName } from './ui.js';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
 import { play } from './audio.js';
-import { practice } from './practice.js';
+import { practice } from './practice.js?v=23';
 import { battle } from './battle.js?v=20';
 import { galaxy } from './galaxy.js?v=20';
 import { accountPage } from './account.js?v=22';
@@ -100,6 +100,20 @@ function render() {
   const [page, arg] = location.hash.slice(1).split('/');
   document.body.classList.toggle('in-battle', page === 'battle' && Boolean(STAGES[arg - 1]));
   if (['say', 'match', 'build', 'tap'].includes(page)) cleanup = practice(root, page);
+  else if (page === 'assignment' && arg) {
+    let cancelled = false;
+    let stopPractice = null;
+    root.replaceChildren(h('p', {}, 'Loading assigned rhythm…'));
+    fetch('/api/assignments/' + encodeURIComponent(arg), { credentials: 'same-origin' })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'assignment_unavailable');
+        return payload.assignment;
+      })
+      .then(assignment => { if (!cancelled) stopPractice = practice(root, 'say', assignment); })
+      .catch(() => { if (!cancelled) root.replaceChildren(h('h1', {}, 'Assignment unavailable'), h('p', {}, 'Open Education from your account and check that you are still enrolled in this class.'), h('a', { href: '/education.html' }, 'Back to Education')); });
+    cleanup = () => { cancelled = true; stopPractice?.(); };
+  }
   else if (page === 'battle' && STAGES[arg - 1]) cleanup = battle(root, Number(arg));
   else if (page === 'chart') cleanup = chart();
   else if (page === 'host') hostSetup(root);

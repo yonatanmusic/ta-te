@@ -1,19 +1,33 @@
-.education-root{width:min(1100px,calc(100% - 28px));margin:24px auto 64px}
+/* Education uses the same palette, type, and rounded controls as the main Ta-Te experience. */
+.education-root{width:min(1100px,calc(100% - 28px));max-width:none;margin:24px auto 64px;padding:0 0 4rem;color:var(--ink)}
 .education-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.education-header h1{margin:.2rem 0;font-size:clamp(2.8rem,7vw,4rem)}
 .education-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
-.education-card{background:var(--panel,rgba(255,255,255,.08));border:1px solid var(--line,rgba(255,255,255,.14));border-radius:18px;padding:18px;min-width:0}
+.education-card{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:1.8rem;padding:18px;min-width:0;box-shadow:0 6px 0 rgb(28 20 80 / .08)}
 .education-card h2,.education-card h3{margin-top:0}
+.education-card h2{font-size:2rem}
 .education-form{display:grid;gap:10px}
-.education-form label{display:grid;gap:5px}
-.education-form input,.education-form textarea,.education-form select{width:100%;box-sizing:border-box}
+.education-form label{display:grid;gap:5px;font-weight:600}
+.education-form input,.education-form textarea,.education-form select{width:100%;box-sizing:border-box;border:2px solid var(--soft);border-radius:1rem;padding:.7rem .85rem;background:var(--paper);color:var(--ink);font:inherit}
+.education-form input:focus,.education-form textarea:focus,.education-form select:focus{outline:3px solid var(--blue);outline-offset:2px}
 .education-list{display:grid;gap:10px;padding:0;list-style:none}
-.education-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.12))}
-.education-muted{opacity:.72;font-size:.92em}
-.education-code{font:700 1.3rem ui-monospace,monospace;letter-spacing:.18em;padding:10px 14px;border-radius:10px;background:rgba(120,160,220,.14);display:inline-block}
-.education-notice{padding:10px 12px;border-radius:10px;background:rgba(120,160,220,.13);margin:10px 0}
+.education-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--rest)}
+.education-muted{color:var(--soft);font-size:.92em}
+.education-code{font:700 1.3rem ui-monospace,monospace;letter-spacing:.18em;padding:10px 14px;border-radius:10px;background:var(--lemon);color:var(--ink);display:inline-block}
+.education-notice{padding:10px 12px;border-radius:14px;background:var(--paper);border:1px solid var(--rest);color:var(--ink);margin:10px 0}
 .education-actions{display:flex;gap:8px;flex-wrap:wrap}
-.education-root button,.education-root .education-button{cursor:pointer}
-.education-root table{width:100%;border-collapse:collapse;font-size:.92em}
-.education-root td,.education-root th{text-align:start;padding:8px;border-bottom:1px solid var(--line,rgba(255,255,255,.12))}
-.education-root .danger{color:#d66}
-@media(max-width:560px){.education-root{width:calc(100% - 20px);margin-top:14px}.education-card{padding:14px}}
+.education-root button{cursor:pointer}
+.education-root table{width:100%;border-collapse:collapse;font-size:.92em;white-space:nowrap}
+.education-root td,.education-root th{text-align:start;padding:9px 10px;border-bottom:1px solid var(--rest)}
+.education-root th{font-weight:800;color:var(--soft);background:var(--paper)}
+.education-root .danger{color:var(--bad)}
+.education-root .education-card>table{display:block;max-width:100%;overflow-x:auto}
+.assignment-progress{padding:14px 0;border-bottom:1px solid var(--rest);overflow-x:auto}
+.assignment-progress:last-child{border-bottom:0}
+.assignment-progress table{margin-top:8px}
+.education-root a.btn{white-space:normal}
+@media(max-width:560px){.education-root{width:calc(100% - 20px);margin-top:14px}.education-card{padding:14px}.education-header{align-items:flex-start}.education-header .btn{max-width:100%}}
+
+.education-root details>summary{cursor:pointer;color:var(--blue);font-weight:700;white-space:normal}
+.education-root details table{margin-top:8px}
+.education-root details table td,.education-root details table th{padding:5px 8px}
