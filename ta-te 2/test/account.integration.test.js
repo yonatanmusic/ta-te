@@ -352,4 +352,33 @@ describe("Ta-Te account and progression API", () => {
     expect(newLogin.status).toBe(200);
   });
 
+
+  it("restricts the open-all-stars override to teacher accounts", async () => {
+    const username = "stars_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(registered.status).toBe(201);
+    const account = await registered.json();
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const setting = (value) => api("/api/profile/settings", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ settings: { openAll: value } }),
+    });
+    expect((await setting("1")).status).toBe(403);
+    const skipped = await api("/api/progress/complete", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ stage: 3, accuracy: 0.99, turns: 4 }),
+    });
+    expect(skipped.status).toBe(403);
+    await env.DB.prepare("INSERT INTO teacher_roles (player_id) VALUES (?)").bind(account.user.id).run();
+    expect((await setting("1")).status).toBe(200);
+    const teacherStage = await api("/api/progress/complete", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ stage: 3, accuracy: 0.99, turns: 4 }),
+    });
+    expect(teacherStage.status).toBe(200);
+  });
+
 });
