@@ -222,9 +222,9 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .territory i { width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid var(--soft); flex: none; }
 .territory i.mine { background: #19f0c0; border-color: #19f0c0; }
 
-.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap;
-  margin: 1rem auto; max-width: 32rem; padding: .4rem; border-radius: 99px; background: var(--card); border: 2.5px solid var(--ink); }
-.dockbar .btn { flex: 1 1 0; min-height: 2.6rem; min-width: 0; font-size: 1rem; padding: .35rem .9rem; white-space: nowrap; text-align: center; }
+.dockbar { position: sticky; bottom: .8rem; z-index: 5; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem;
+  margin: 1rem auto; max-width: 32rem; padding: .4rem; border-radius: 1.1rem; background: var(--card); border: 2.5px solid var(--ink); }
+.dockbar .btn { min-height: 2.6rem; min-width: 0; font-size: 1rem; line-height: 1.2; padding: .35rem .45rem; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .dockbar .btn.party { margin-top: 0; }
 
 @media (max-width: 40rem) {
@@ -280,7 +280,7 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .meter-number { min-width: 2.6rem; text-align: end; font-weight: 800; font-variant-numeric: tabular-nums; }
 .guardian { z-index: 1; right: 50%; transform: translateX(50%); top: 4.1rem; width: 9.5rem; height: 9rem; filter: drop-shadow(0 0 15px rgb(255 198 46 / .4)); animation: guardian-float 3s ease-in-out infinite alternate; }
 .guardian-speech { position: absolute; z-index: 2; top: 13rem; left: 50%; transform: translateX(-50%); width: min(86%, 24rem); margin: 0; padding: .5rem .8rem; border-radius: 1rem; text-align: center; background: rgb(255 248 220 / .95); color: #24162d; font-weight: 700; box-shadow: 0 3px 12px #0006; }
-.player-cup { z-index: 2; left: 50%; transform: translateX(-50%); bottom: 4rem; width: 7.5rem; height: 6.4rem; transition: filter .5s, opacity .5s; }
+.player-cup { z-index: 1; left: 50%; transform: translateX(-50%); bottom: 4rem; width: 7.5rem; height: 6.4rem; transition: filter .5s, opacity .5s; }
 .player-cup svg { overflow: visible; filter: hue-rotate(calc(var(--cold-hue, 0deg) + var(--skin-hue, 0deg))) saturate(var(--cold-sat, 1)) brightness(var(--cold-bright, 1)); }
 .player-cup.skin-cup_mint { --skin-hue: 80deg; }
 .player-cup.skin-cup_lavender { --skin-hue: 240deg; }
