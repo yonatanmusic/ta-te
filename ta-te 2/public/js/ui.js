@@ -1,4 +1,4 @@
-import { t, lang } from './i18n.js?v=19';
+import { t, lang } from './i18n.js?v=20';
 import { CELLS, WORDS, METERS, slots, split, barTicks, palette } from './rhythm.js';
 import { svg } from './notation.js';
 
