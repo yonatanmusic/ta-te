@@ -72,6 +72,35 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(studentAssignments.status).toBe(200);
   expect((await studentAssignments.json()).assignments[0].pattern).toEqual(["ee","ee","ee","ee"]);
 
+  const assignmentId=(await assignment.clone().json()).assignment.id;
+  const assignmentView=await api("/api/assignments/"+assignmentId,{headers:{Cookie:student.cookie}});
+  expect(assignmentView.status).toBe(200);
+  expect((await assignmentView.json()).assignment.successfulAttempts).toBe(0);
+  const outsiderAssignment=await api("/api/assignments/"+assignmentId,{headers:{Cookie:outsider.cookie}});
+  expect(outsiderAssignment.status).toBe(403);
+
+  const failedAttempt=await api("/api/assignments/"+assignmentId+"/repetitions",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({attemptId:crypto.randomUUID(),stars:1})});
+  expect(failedAttempt.status).toBe(200);
+  expect((await failedAttempt.json()).successfulAttempts).toBe(0);
+  let completedProgress;
+  for(let i=0;i<4;i++){
+   const repetition=await api("/api/assignments/"+assignmentId+"/repetitions",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({attemptId:crypto.randomUUID(),stars:2})});
+   expect(repetition.status).toBe(200);
+   completedProgress=await repetition.json();
+  }
+  expect(completedProgress.successfulAttempts).toBe(4);
+  expect(completedProgress.completed).toBe(true);
+  const syncedStudentAssignments=await (await api("/api/classes/"+klass.id+"/assignments",{headers:{Cookie:student.cookie}})).json();
+  expect(syncedStudentAssignments.assignments[0].successfulAttempts).toBe(4);
+  expect(syncedStudentAssignments.assignments[0].completedAt).toBeTruthy();
+  const teacherProgress=await (await api("/api/classes/"+klass.id,{headers:{Cookie:teacher.cookie}})).json();
+  expect(teacherProgress.assignments[0].progress).toHaveLength(1);
+  expect(teacherProgress.assignments[0].progress[0].successfulAttempts).toBe(4);
+  expect(teacherProgress.assignments[0].progress[0].completedAt).toBeTruthy();
+  const ownerAnalytics=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
+  const studentAnalytics=ownerAnalytics.users.find(user=>user.id===student.user.id);
+  expect(studentAnalytics.assignmentCompletions).toBe(1);
+
   const invalidPattern=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Bad pattern",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee"],targetSuccesses:3})});
   expect(invalidPattern.status).toBe(400);
  });
