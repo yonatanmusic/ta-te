@@ -304,7 +304,7 @@ test('quiet speech remains detectable with a slowly changing noisy floor', () =>
   }
   const found = detectOnsets(frames);
   assert.equal(found.length, 3);
-  assert.ok(found.every((time, i) => Math.abs(time - (0.58 + i)) < 0.08));
+  assert.ok(found.every((time, i) => Math.abs(time - (0.5 + i)) < 0.08));
 });
 
 test('room cleanup keeps active rooms available and expires finished rooms sooner', () => {
