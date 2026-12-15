@@ -72,10 +72,10 @@ function passwordField(label, input) {
   const toggle = button('👁', () => {
     const visible = input.type === 'password';
     input.type = visible ? 'text' : 'password';
-    toggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-label', t(visible ? 'hidePassword' : 'showPassword'));
     toggle.setAttribute('aria-pressed', String(visible));
-    toggle.title = visible ? 'Hide password' : 'Show password';
-  }, 'password-toggle', { 'aria-label': 'Show password', 'aria-pressed': 'false', title: 'Show password' });
+    toggle.title = t(visible ? 'hidePassword' : 'showPassword');
+  }, 'password-toggle', { 'aria-label': t('showPassword'), 'aria-pressed': 'false', title: t('showPassword') });
   return h('label', {}, label, h('span', { class: 'password-field' }, input, toggle));
 }
 
