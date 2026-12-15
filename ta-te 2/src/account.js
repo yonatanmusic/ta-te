@@ -274,13 +274,20 @@ export async function handleAccountApi(request, env) {
           statements.push(env.DB.prepare('INSERT INTO player_teas (player_id, tea_id) VALUES (?, ?)').bind(id, planet.stage));
         }
         await env.DB.batch(statements);
-        if (initial.planets.length) await awardAchievements(env, id);
       } catch (error) {
         if (String(error?.message || '').includes('UNIQUE constraint failed')) {
           if (!await recordFailedAttempt(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
           return json({ error: 'account_exists' }, 409);
         }
         throw error;
+      }
+      if (guestProgress?.planets.length) {
+        try { await awardAchievements(env, id); }
+        catch (error) {
+          // The account and imported progress are already committed. Achievement
+          // bookkeeping is best-effort and must not make registration appear to fail.
+          console.warn('Guest-import achievement bookkeeping failed', { errorName: error instanceof Error ? error.name : 'UnknownError' });
+        }
       }
       stage = 'clear_rate_limit';
       await clearLoginAttempts(env, request, registrationKey);
