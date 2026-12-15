@@ -91,7 +91,7 @@ export async function handleEducationApi(request,env) {
     if(pending) return json({error:'application_pending'},409);
     const declined=await env.DB.prepare("SELECT decided_at FROM teacher_applications WHERE player_id=? AND status='declined' ORDER BY decided_at DESC LIMIT 1").bind(player.id).first();
     if(declined?.decided_at&&Date.now()-Date.parse(declined.decided_at)<7*86400000) return json({error:'application_cooldown',retryAt:new Date(Date.parse(declined.decided_at)+7*86400000).toISOString()},429);
-    const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM teacher_applications WHERE player_id=? AND created_at>datetime('now','-30 days')").bind(player.id).first();
+    const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM teacher_applications WHERE player_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')").bind(player.id).first();
     if(Number(recent?.n||0)>=3) return json({error:'application_rate_limited'},429);
     const id=crypto.randomUUID();
     try {
@@ -159,7 +159,7 @@ export async function handleEducationApi(request,env) {
     if(!klass||!klass.is_open) return json({error:'class_not_found_or_closed'},404);
     const existing=await env.DB.prepare("SELECT id,status FROM class_memberships WHERE class_id=? AND student_id=? AND status IN ('pending','active')").bind(klass.id,player.id).first();
     if(existing) return json({error:existing.status==='active'?'already_in_class':'join_request_pending'},409);
-    const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM class_memberships WHERE student_id=? AND created_at>datetime('now','-1 day')").bind(player.id).first();
+    const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM class_memberships WHERE student_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(player.id).first();
     if(Number(recent?.n||0)>=5) return json({error:'join_request_rate_limited'},429);
     const declined=await env.DB.prepare("SELECT decided_at FROM class_memberships WHERE class_id=? AND student_id=? AND status='declined' ORDER BY decided_at DESC LIMIT 1").bind(klass.id,player.id).first();
     if(declined?.decided_at&&Date.now()-Date.parse(declined.decided_at)<86400000) return json({error:'join_request_cooldown'},429);
@@ -186,6 +186,11 @@ export async function handleEducationApi(request,env) {
       const assignments=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? ORDER BY created_at DESC").bind(classId).all()).results||[];
       return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
     }
+    if(sub==='assignments'&&request.method==='GET') {
+      if(!member||member.status!=='active')return json({error:'class_access_required'},403);
+      const rows=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? AND active=1 ORDER BY created_at DESC").bind(classId).all()).results||[];
+      return json({assignments:rows.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
+    }
     if(!teacher) return json({error:'class_teacher_required'},403);
     if(sub==='requests'&&request.method==='POST') {
       let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
@@ -211,11 +216,6 @@ export async function handleEducationApi(request,env) {
       await env.DB.prepare('INSERT INTO class_assignments (id,class_id,created_by,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .bind(id,classId,player.id,title,instructions,meter,level,bars,bpm,JSON.stringify(data.pattern),target,data.dueAt?clean(data.dueAt,32):null).run();
       return json({assignment:{id,title,instructions,meter,level,bars,bpm,pattern:data.pattern,targetSuccesses:target}},201);
-    }
-    if(sub==='assignments'&&request.method==='GET') {
-      if(!member||member.status!=='active')return json({error:'class_access_required'},403);
-      const rows=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? AND active=1 ORDER BY created_at DESC").bind(classId).all()).results||[];
-      return json({assignments:rows.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
     }
     return json({error:'not_found'},404);
   }
