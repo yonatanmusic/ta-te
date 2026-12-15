@@ -89,6 +89,7 @@ export function accountPage(root) {
   let user = null;
   let progress = null;
   let busy = false;
+  let educationPending = 0;
   let message = '';
   let formValues = { username: '', email: '', identifier: '', password: '' };
 
@@ -194,7 +195,7 @@ export function accountPage(root) {
 
     root.replaceChildren(title, h('section', { class: 'panel account-panel' },
       h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, displayName), h('p', {}, '@' + user.username)),
-        h('a', { href: '/education.html', class: 'account-education-link' }, 'Education dashboard'),
+        h('a', { href: '/education.html', class: 'account-education-link' }, educationPending ? `Education dashboard · ${educationPending} pending` : 'Education dashboard'),
         button(t('signOut'), async () => {
           await request('/api/auth/logout', {});
           store.setProfileScope('guest');
@@ -211,11 +212,15 @@ export function accountPage(root) {
   };
 
   root.replaceChildren(h('p', {}, t('pleaseWait')));
-  request('/api/auth/me').then((payload) => {
+  request('/api/auth/me').then(async (payload) => {
     user = payload.user;
     if (user?.id) store.setProfileScope(`account:${user.id}`);
     progress = payload.progress || null;
     if (progress) syncLocal(progress);
+    if (user?.id) {
+      try { const education = await request('/api/education/me'); educationPending = Number(education.ownerPending || 0); }
+      catch { educationPending = 0; }
+    }
     render();
   }).catch(() => { message = t('accountOffline'); render(); });
   return () => {};
