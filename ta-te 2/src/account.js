@@ -107,7 +107,7 @@ async function createEmailChallenge(env, player, purpose, origin) {
     env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,?,?)').bind(tokenHash,player.id,player.email,purpose,expires),
   ]);
   const link = purpose === 'verify'
-    ? origin + '/api/auth/verify-email?token=' + encodeURIComponent(token)
+    ? origin + '/?verify=' + encodeURIComponent(token) + '#account'
     : origin + '/?reset=' + encodeURIComponent(token) + '#account';
   const subject = purpose === 'verify' ? 'Verify your Ta-Te email' : 'Reset your Ta-Te password';
   const message = purpose === 'verify'
@@ -271,16 +271,17 @@ export async function handleAccountApi(request, env) {
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
 
 
-  if(path==='/api/auth/verify-email'&&request.method==='GET') {
-    const token=url.searchParams.get('token')||'';
+  if(path==='/api/auth/verify-email'&&request.method==='POST') {
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const token=String(data.token||'');
+    if(!/^[a-f0-9]{64}$/.test(token))return json({error:'verification_invalid'},400);
     const tokenHash=await digest(token);
     const challenge=await env.DB.prepare("SELECT player_id,email FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
-    if(!challenge) return Response.redirect(url.origin+'/?verification=invalid#account',302);
-    await env.DB.batch([
-      env.DB.prepare('UPDATE players SET email_verified=1,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE id=? AND email=?').bind(challenge.player_id,challenge.email),
-      env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id),
-    ]);
-    return Response.redirect(url.origin+'/?verified=1#account',302);
+    if(!challenge)return json({error:'verification_invalid'},400);
+    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND email=?").bind(challenge.player_id,challenge.email).run();
+    if(!updated.meta?.changes)return json({error:'verification_invalid'},400);
+    await env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id).run();
+    return json({ok:true});
   }
 
   if(path==='/api/auth/email/verification'&&request.method==='POST') {
