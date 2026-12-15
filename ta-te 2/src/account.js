@@ -476,12 +476,17 @@ export async function handleAccountApi(request, env) {
     if (path === '/api/student/link-invites' && request.method === 'POST') {
       let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
       const code = String(data.code || '').trim().toUpperCase();
-      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return json({ error: 'invite_invalid' }, 400);
+      const inviteAttemptId = 'teacher-invite:' + player.id;
+      if (await isRateLimited(env, request, inviteAttemptId)) return json({ error: 'rate_limited' }, 429);
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+        if (!await recordFailedAttempt(env, request, inviteAttemptId)) return json({ error: 'rate_limited' }, 429);
+        return json({ error: 'invite_invalid' }, 400);
+      }
       const invite = await env.DB.prepare(`SELECT i.id, i.teacher_id FROM teacher_invites i
         JOIN teacher_roles tr ON tr.player_id = i.teacher_id
         WHERE i.code_hash = ? AND i.redeemed_at IS NULL AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
         .bind(await digest(code)).first();
-      if (!invite) return json({ error: 'invite_invalid' }, 404);
+      if (!invite) {\n        if (!await recordFailedAttempt(env, request, inviteAttemptId)) return json({ error: 'rate_limited' }, 429);\n        return json({ error: 'invite_invalid' }, 404);\n      }
       if (invite.teacher_id === player.id) return json({ error: 'cannot_link_self' }, 400);
       const existingLink = await env.DB.prepare('SELECT id FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
         .bind(invite.teacher_id, player.id).first();
@@ -492,10 +497,14 @@ export async function handleAccountApi(request, env) {
       const requestId = crypto.randomUUID();
       const batch = await env.DB.batch([
         env.DB.prepare(`UPDATE teacher_invites SET redeemed_by = ?, redeemed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          WHERE id = ? AND redeemed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(player.id, invite.id),
+          WHERE id = ? AND redeemed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          AND NOT EXISTS (SELECT 1 FROM teacher_link_requests WHERE teacher_id = ? AND student_id = ? AND status = 'pending')
+          AND NOT EXISTS (SELECT 1 FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL)`)
+          .bind(player.id, invite.id, invite.teacher_id, player.id, invite.teacher_id, player.id),
         env.DB.prepare(`INSERT OR IGNORE INTO teacher_link_requests (id, teacher_id, student_id, invite_id)
-          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teacher_invites WHERE id = ? AND redeemed_by = ?)`)
-          .bind(requestId, invite.teacher_id, player.id, invite.id, invite.id, player.id),
+          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teacher_invites WHERE id = ? AND redeemed_by = ? AND redeemed_at IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM teacher_link_requests WHERE invite_id = ?)`)
+          .bind(requestId, invite.teacher_id, player.id, invite.id, invite.id, player.id, invite.id),
       ]);
       if (!batch[0]?.meta?.changes || !batch[1]?.meta?.changes) return json({ error: 'invite_invalid' }, 409);
       return json({ request: { id: requestId, status: 'pending' } }, 201);
