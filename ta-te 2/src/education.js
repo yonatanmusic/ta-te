@@ -210,7 +210,7 @@ export async function handleEducationApi(request,env) {
     const teacher=await canTeachClass(env,classId,player.id);
     const member=await env.DB.prepare("SELECT status FROM class_memberships WHERE class_id=? AND student_id=? AND status IN ('active','pending')").bind(classId,player.id).first();
     if(sub===''&&request.method==='GET') {
-      if(!teacher&&!member) return json({error:'class_access_required'},403);
+      if(!teacher&&(!member||member.status!=='active')) return json({error:'class_access_required'},403);
       const klass=await classRow(env,classId);if(!klass)return json({error:'class_not_found'},404);
       const coTeachers=teacher?(await env.DB.prepare(`SELECT p.id,p.username FROM class_teachers t JOIN players p ON p.id=t.teacher_id WHERE t.class_id=? AND t.status='active' ORDER BY p.username`).bind(classId).all()).results||[]:[];
       const students=teacher?(await env.DB.prepare(`SELECT p.id,p.username,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,
