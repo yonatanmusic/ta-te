@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
 
 const json = (value) => JSON.stringify(value);
@@ -98,6 +98,55 @@ describe("Ta-Te account and progression API", () => {
     });
     expect(login.status).toBe(200);
     expect((await login.json()).progress.rhythmPoints).toBe(20);
+  });
+
+
+  it("allows nine failed logins and rate-limits the tenth for a short cooldown", async () => {
+    const username = "limit_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password }),
+    });
+    expect(registered.status).toBe(201);
+
+    for (let attempt = 1; attempt <= 9; attempt++) {
+      const response = await api("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: json({ identifier: username, password: "Definitely-wrong-1" }),
+      });
+      expect(response.status).toBe(401);
+      expect((await response.json()).error).toBe("credentials_invalid");
+    }
+
+    const tenth = await api("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ identifier: username, password: "Definitely-wrong-1" }),
+    });
+    expect(tenth.status).toBe(429);
+    expect((await tenth.json()).error).toBe("rate_limited");
+
+    const keyRows = await env.DB.prepare(
+      "SELECT attempts, blocked_until FROM login_attempts WHERE attempt_key = (SELECT attempt_key FROM login_attempts ORDER BY rowid DESC LIMIT 1)"
+    ).all();
+    expect(keyRows.results.some((row) => Number(row.attempts) === 10 &&
+      Date.parse(row.blocked_until) - Date.now() > 0 &&
+      Date.parse(row.blocked_until) - Date.now() <= 2 * 60 * 1000)).toBe(true);
+  });
+
+  it("does not count a successful registration as a failed attempt", async () => {
+    const username = "fresh_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const response = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(response.status).toBe(201);
+    const rows = await env.DB.prepare("SELECT attempts FROM login_attempts").all();
+    expect(rows.results.every((row) => Number(row.attempts) < 10)).toBe(true);
   });
 
   it("rejects weak passwords and invalid usernames", async () => {
