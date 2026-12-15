@@ -24,7 +24,7 @@ async function ensureOwnerTopic(env, playerId) {
   return row?.topic||topic;
 }
 export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
-  const result=await env.DB.prepare(`SELECT o.player_id,p.email
+  const result=await env.DB.prepare(`SELECT o.player_id,p.email,p.email_verified
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
   await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
     const topic=await ensureOwnerTopic(env,player_id);
@@ -37,7 +37,7 @@ export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
-        text:'A new teacher application is waiting for review. Sign in to Ta-Te and open the Owner dashboard to review it.\\n\\nThis notification does not include the applicant’s name or application message.',
+        text:'A new teacher application is waiting for review. Sign in to Ta-Te and open the Owner dashboard to review it.\n\nThis notification does not include the applicant’s name or application message.',
       }));
     }
     await Promise.allSettled(jobs);
