@@ -420,6 +420,10 @@ export async function handleAccountApi(request, env) {
     if (!player) return json({ error: 'not_signed_in' }, 401);
     let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
     const incoming = data.settings;
+    if(incoming&&Object.prototype.hasOwnProperty.call(incoming,'openAll')){
+      const permission=await env.DB.prepare("SELECT 1 AS allowed WHERE EXISTS(SELECT 1 FROM teacher_roles WHERE player_id=?) OR EXISTS(SELECT 1 FROM owner_roles WHERE player_id=?)").bind(player.id,player.id).first();
+      if(!permission) return json({error:'teacher_access_required'},403);
+    }
     const allowed = new Set(['name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll']);
     if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) ||
         Object.keys(incoming).length === 0 || Object.keys(incoming).some((key) => !allowed.has(key))) {
@@ -497,6 +501,12 @@ export async function handleAccountApi(request, env) {
       return json({ error: 'completion_invalid' }, 400);
     }
     const stars = accuracy >= 0.92 ? 3 : accuracy >= 0.78 ? 2 : 1;
+    const progressRow=await env.DB.prepare('SELECT unlocked_stage,settings_json FROM player_progress WHERE player_id=?').bind(player.id).first();
+    const unlockedStage=Number(progressRow?.unlocked_stage||1);
+    let settings={};try{settings=JSON.parse(progressRow?.settings_json||'{}')}catch{}
+    const teacher=await env.DB.prepare("SELECT 1 AS allowed WHERE EXISTS(SELECT 1 FROM teacher_roles WHERE player_id=?) OR EXISTS(SELECT 1 FROM owner_roles WHERE player_id=?)").bind(player.id,player.id).first();
+    const maySkip=Boolean(teacher&&settings.openAll==='1');
+    if(stage>unlockedStage+1&&!maySkip) return json({error:'stage_locked'},403);
     const reward = await completeStage(env, player.id, stage, stars);
     return json({ reward, progress: await progressSnapshot(env, player.id) });
   }

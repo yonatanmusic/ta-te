@@ -5,6 +5,9 @@ import { STAGES } from './battle-rules.js';
 import { GUARDIANS, SHIP, planetLook } from './battle-art.js?v=19';
 import { logo } from './logo.js';
 import { tutorial, helpButton } from './tutorial.js';
+let teacherCanOpenAll=false;
+let permissionLoaded=false;
+addEventListener('ta-te:profile-scope-changed',()=>{teacherCanOpenAll=false;permissionLoaded=false;});
 
 const TEAS = [
   ['צ׳אי רחוב', 'Street chai'], ['נענע ירחית', 'Moon mint'], ['ג׳ינג׳ר שביטים', 'Comet ginger'], ['מאצ׳ה סייבר', 'Cyber matcha'],
@@ -23,7 +26,7 @@ export const stageName = (n) => `${t('level')} ${lang === 'he' ? HEBREW[n - 1] :
 
 export const stars = (n) => Number(store.get(`won${n}`) || 0);
 export const owned = (n) => stars(n) > 0;
-export const unlocked = (n) => n === 1 || owned(n - 1) || owned(n) || store.get('openAll') === '1';
+export const unlocked = (n) => n === 1 || owned(n - 1) || owned(n) || (teacherCanOpenAll && store.get('openAll') === '1');
 export const bossLook = (n) => ({ art: GUARDIANS[(n - 1) % GUARDIANS.length].art, hue: 0 });
 
 const XS = [28, 68, 40, 72, 32, 58];
@@ -117,6 +120,13 @@ function galaxyArt(count) {
   return sky + bands;
 }
 export function galaxy(root) {
+  if(!permissionLoaded){
+    permissionLoaded=true;
+    fetch('/api/education/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(me=>{
+      teacherCanOpenAll=Boolean(me?.isTeacher||me?.isOwner);
+      galaxy(root);
+    }).catch(()=>{teacherCanOpenAll=false;galaxy(root);});
+  }
   const count = STAGES.length;
   const have = STAGES.filter((_, i) => owned(i + 1)).length;
   const next = STAGES.findIndex((_, i) => !owned(i + 1)) + 1 || count;
@@ -199,7 +209,7 @@ export function galaxy(root) {
   layer.append(...planets);
   map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" aria-hidden="true">${lines}</svg>`;
   map.append(layer);
-  const openAll = store.get('openAll') === '1';
+  const openAll = teacherCanOpenAll && store.get('openAll') === '1';
   const party = h('a', { class: 'btn party', href: '#host' }, t('hostGame'));
   const join = h('a', { class: 'btn party', href: '#join' }, t('joinGame'));
   root.replaceChildren(
@@ -208,7 +218,7 @@ export function galaxy(root) {
         h('div', { class: 'territory', dir: 'ltr' }, STAGES.map((_, i) => h('i', { class: owned(i + 1) ? 'mine' : '' }))))),
     h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#shop' }, t('shopTitle')), h('a', { class: 'btn', href: '#account' }, t('account')), helpButton(root)),
     map,
-    h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))));
+    teacherCanOpenAll ? h('p', {}, h('button', { type: 'button', class: 'btn quiet', 'aria-pressed':String(openAll), onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))) : null);
   tutorial(root);
   fetch('/api/rooms/0000').then((res) => {
     if (res.headers.get('content-type')?.includes('json')) { party.hidden = false; join.hidden = false; }
