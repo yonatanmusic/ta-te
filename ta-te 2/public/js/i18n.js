@@ -31,6 +31,11 @@ const STRINGS = {
     failed: 'Couldn’t reach the game server. Check your connection and try again.',
     needPlayers: 'At least one player needs to join first.',
     learn: 'Learn', mix: 'Mix', master: 'Master',
+    tutTitle: 'How to play', tutNext: 'Next', tutBack: 'Back', tutSkip: 'Skip tutorial', tutDone: 'Let’s go!',
+    tut1B: 'Welcome, tea captain! Fly your teacup from planet to planet and win each guardian’s tea by singing rhythms.',
+    tut2B: 'Tap a planet to meet its guardian. The three buttons at the bottom take you to practice, the rhythm chart, and your account.',
+    tut3B: 'Playing with your class? Press “Host a game” to get a code and QR for your students, or “Join a game” to enter a code from your teacher.',
+    tut4B: 'Winning a planet unlocks the next one. Stars and harvested teas fill your empire. Press the ? button any time to see this again.',
   },
   he: {
     shopTitle: 'בית מלאכת הספלים', cupColors: 'צבעי הספל', cupAccessories: 'אביזרים לספל', noAccessory: 'ללא אביזר', practiceRpEarned: '+{n} נקודות קצב על התרגול!', practiceRpTryAgain: 'נסו שוב כדי לזכות בנקודות קצב.', practiceRpCap: 'הגעתם למכסת נקודות התרגול היומית. אפשר לחזור מחר!', shopIntro: 'השתמשו בנקודות קצב כדי לקנות זיגוגים לספל התה. הבחירה משנה את צבע הספל בכל מבחני השומרים.', buy: 'לקנות', equip: 'לצייד', equipped: 'בשימוש', itemEquipped: 'זיגוג הספל הוחלף.', itemPurchased: 'הזיגוג נקנה! אפשר לצייד אותו מתי שתרצו.', notEnoughPoints: 'אין מספיק נקודות קצב לזיגוג הזה.', shopError: 'החנות לא הצליחה לבצע את הפעולה. נסו שוב.', defaultCup: 'הזיגוג המקורי', guestShopNote: 'רכישות אורח נשמרות בדפדפן הזה. צרו חשבון כדי לשמור את האוסף בין מכשירים.', account: 'חשבון', username: 'שם משתמש', email: 'דוא״ל', emailOptional: 'דוא״ל (לא חובה)', usernameOrVerifiedEmail: 'שם משתמש או דוא״ל מאומת', password: 'סיסמה', signIn: 'כניסה', signOut: 'יציאה', createAccount: 'יצירת חשבון', pleaseWait: 'נא להמתין…', accountSignedIn: 'התחברתם. ההתקדמות מסונכרנת.', accountSignedOut: 'התנתקתם מהחשבון.', accountOffline: 'לא ניתן לבדוק את החשבון. אפשר להמשיך לשחק כאורחים.', accountPasswordHelp: 'יש להשתמש בלפחות 10 תווים. שמרו את הסיסמה לעצמכם ואל תשתמשו בסיסמה ממקום אחר.', accountEmailLoginHelp: 'כניסה באמצעות דוא״ל תתאפשר לאחר הגדרת אימות דוא״ל.', accountEmailLimit: 'אימות דוא״ל ושחזור סיסמה עדיין אינם פעילים. יש לחבר שירות שליחת דוא״ל לפני שניתן יהיה להפעיל אותם.', usernameOnlyAccount: 'חשבון שם משתמש', teaCollection: 'התה שנקטף', noTeaYet: 'עדיין לא נקטף תה. השלימו את מבחן השומר בכוכב כדי לאסוף את התה שלו.', achievements: 'הישגים', noAchievementsYet: 'ההישג הראשון שלכם מחכה בין הכוכבים.', rhythmPoints: 'נקודות קצב', teaHarvests: 'סוגי תה שנקטפו', starsTotal: 'כוכבים שהושגו', train: 'אימון', empire: 'אימפריית התה שלכם', territory: '{a} מתוך {b} כוכבים בידיכם', locked: 'נעול', toMap: 'מפת הכוכבים', newTea: 'הכוכב שלכם! תה חדש: {tea}', openAll: 'למורה: לפתוח את כל הכוכבים', lockAll: 'למורה: לנעול שוב את הכוכבים',
@@ -64,6 +69,11 @@ const STRINGS = {
     failed: 'אין חיבור לשרת המשחק. בדקו את האינטרנט ונסו שוב.',
     needPlayers: 'לפחות שחקן אחד צריך להצטרף.',
     learn: 'למד', mix: 'ערב', master: 'מאסטר',
+    tutTitle: 'איך משחקים', tutNext: 'הבא', tutBack: 'חזרה', tutSkip: 'דילוג על ההדרכה', tutDone: 'קדימה!',
+    tut1B: 'ברוכים הבאים, קברניט התה! עופים עם הספל מכוכב לכוכב וזוכים בתה של כל שומר באמצעות שירת מקצבים.',
+    tut2B: 'לוחצים על כוכב כדי לפגוש את השומר שלו. הכפתורים למטה מובילים לתרגול, לכל המקצבים ולחשבון שלכם.',
+    tut3B: 'משחקים עם הכיתה? לוחצים על ”פתיחת משחק“ כדי לקבל קוד ו־QR לתלמידים, או על ”הצטרפות למשחק“ כדי להקליד קוד שהמורה נתן.',
+    tut4B: 'ניצחון על כוכב פותח את הבא. כוכבים ותה שנקטף מתמלאים באימפריה שלכם. לוחצים על כפתור ה־? בכל רגע כדי לראות את זה שוב.',
   },
 };
 

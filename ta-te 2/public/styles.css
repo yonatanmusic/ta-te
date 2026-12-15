@@ -497,3 +497,18 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   overflow-wrap: anywhere;
   text-align: center;
 }
+
+/* Tutorial overlay */
+.tut-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  padding: 1rem; background: rgb(11 7 36 / .6); backdrop-filter: blur(3px); }
+.tut-card { width: min(100%, 26rem); background: var(--card); color: var(--ink); border: 3px solid var(--ink);
+  border-radius: 2.2rem 2.2rem .9rem .9rem; padding: 1.2rem 1.4rem 1rem; box-shadow: 0 14px 40px rgb(0 0 0 / .35); }
+.tut-card h2 { margin: 0 0 .4rem; font-size: 2.4rem; }
+.tut-card p { margin: .4rem 0 .8rem; line-height: 1.5; }
+.tut-dots { display: flex; justify-content: center; gap: .4rem; margin-bottom: .7rem; }
+.tut-dots i { width: .6rem; height: .6rem; border-radius: 50%; border: 2px solid var(--soft); }
+.tut-dots i.on { background: var(--tomato); border-color: var(--tomato); }
+.tut-actions { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.tut-actions > span { display: flex; gap: .4rem; }
+.tut-help { flex: 0 0 auto !important; min-width: 2.6rem !important; font: 700 1.4rem/1 var(--display); border-radius: 50% !important; padding: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .tut-backdrop { backdrop-filter: none; } }

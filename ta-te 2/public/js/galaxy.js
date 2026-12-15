@@ -4,6 +4,7 @@ import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
 import { GUARDIANS, SHIP, planetLook } from './battle-art.js?v=19';
 import { logo } from './logo.js';
+import { tutorial, helpButton } from './tutorial.js';
 
 const TEAS = [
   ['צ׳אי רחוב', 'Street chai'], ['נענע ירחית', 'Moon mint'], ['ג׳ינג׳ר שביטים', 'Comet ginger'], ['מאצ׳ה סייבר', 'Cyber matcha'],
@@ -199,17 +200,17 @@ export function galaxy(root) {
   map.innerHTML = galaxyArt(count) + `<svg class="routes" width="100%" height="100%" aria-hidden="true">${lines}</svg>`;
   map.append(layer);
   const openAll = store.get('openAll') === '1';
-  const party = h('a', { class: 'btn party', href: '#host', hidden: true }, t('compete'));
-  const join = h('a', { class: 'btn party', href: '#join', hidden: true }, t('joinGame'));
+  const party = h('a', { class: 'btn party', href: '#host' }, t('hostGame'));
+  const join = h('a', { class: 'btn party', href: '#join' }, t('joinGame'));
   root.replaceChildren(
     h('section', { class: 'empire' }, logo(),
       h('div', {}, h('h1', {}, t('empire')), h('p', {}, t('territory', { a: have, b: count })), stats,
         h('div', { class: 'territory', dir: 'ltr' }, STAGES.map((_, i) => h('i', { class: owned(i + 1) ? 'mine' : '' }))))),
-    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#shop' }, t('shopTitle')), h('a', { class: 'btn', href: '#account' }, t('account'))),
+    h('nav', { class: 'dockbar' }, h('a', { class: 'btn', href: '#say' }, t('train')), party, join, h('a', { class: 'btn', href: '#chart' }, t('chart')), h('a', { class: 'btn', href: '#shop' }, t('shopTitle')), h('a', { class: 'btn', href: '#account' }, t('account')), helpButton(root)),
     map,
     h('p', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => { store.set('openAll', openAll ? '0' : '1'); galaxy(root); } }, t(openAll ? 'lockAll' : 'openAll'))));
+  tutorial(root);
   fetch('/api/rooms/0000').then((res) => {
     if (res.headers.get('content-type')?.includes('json')) { party.hidden = false; join.hidden = false; }
-  }).catch(() => {});
-  if (next > 2) requestAnimationFrame(() => map.querySelector('.next')?.scrollIntoView({ block: 'center' }));
+  }).catch(() => {});  if (next > 2) requestAnimationFrame(() => map.querySelector('.next')?.scrollIntoView({ block: 'center' }));
 }
