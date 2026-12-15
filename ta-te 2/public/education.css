@@ -32,3 +32,12 @@
 .education-top-controls{display:flex;align-items:center;gap:.45rem}
 .education-root .education-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:560px){.education-root{width:calc(100% - 20px)}.education-top-controls{gap:2px}.education-top-controls .btn.quiet{font-size:.88rem}}
+
+.assignment-progress{padding:14px 0;border-bottom:1px solid var(--rest);overflow-x:auto}
+.assignment-progress:last-child{border-bottom:0}
+.assignment-progress table{margin-top:8px}
+.education-root details>summary{cursor:pointer;color:var(--blue);font-weight:700;white-space:normal}
+.education-root details table{margin-top:8px}
+.assignment-practice-heading{background:var(--card);border:2px solid var(--ink);border-radius:1.8rem;padding:clamp(18px,4vw,32px);margin-bottom:1.25rem;box-shadow:0 6px 0 rgb(28 20 80 / .08)}
+.assignment-practice-heading h1{margin:.7rem 0;font-size:clamp(2.7rem,8vw,4.5rem)}
+.assignment-practice-heading .note{margin:.4rem 0;color:var(--soft)}
