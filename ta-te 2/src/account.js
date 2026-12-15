@@ -106,7 +106,10 @@ async function recordFailedAttempt(env, request, identifier) {
   const now = Date.now();
   const row = await env.DB.prepare('SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   if (row?.blocked_until && Date.parse(row.blocked_until) > now) return false;
-  const inWindow = row && now - Date.parse(row.window_started_at) < RATE_LIMIT_WINDOW_MS;
+  // Once the short cooldown expires, begin a fresh window instead of immediately
+  // re-locking the account because the old 15-minute window is still active.
+  const cooldownExpired = Boolean(row?.blocked_until && Date.parse(row.blocked_until) <= now);
+  const inWindow = !cooldownExpired && row && now - Date.parse(row.window_started_at) < RATE_LIMIT_WINDOW_MS;
   const attempts = inWindow ? Number(row.attempts) + 1 : 1;
   const blocked = attempts >= RATE_LIMIT_MAX_FAILURES ? new Date(now + RATE_LIMIT_COOLDOWN_MS).toISOString() : null;
   await env.DB.prepare(`INSERT INTO login_attempts (attempt_key, attempts, window_started_at, blocked_until)
