@@ -23,6 +23,27 @@ function blip(at, freq, gain, length, type = 'sine') {
   return osc;
 }
 
+// Rhythm notes need a sustained body, not the short click-style decay used by blips.
+function noteTone(at, freq, gain, duration, type = 'triangle') {
+  const c = audio();
+  const osc = c.createOscillator();
+  const vol = c.createGain();
+  const attack = Math.min(0.008, duration * 0.2);
+  const release = Math.min(0.055, duration * 0.2);
+  const releaseAt = Math.max(at + attack, at + duration - release);
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq * 1.6, at);
+  osc.frequency.exponentialRampToValueAtTime(freq, at + Math.min(0.03, duration * 0.5));
+  vol.gain.setValueAtTime(0.0001, at);
+  vol.gain.exponentialRampToValueAtTime(gain, at + attack);
+  vol.gain.setValueAtTime(gain, releaseAt);
+  vol.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+  osc.connect(vol).connect(c.destination);
+  osc.start(at);
+  osc.stop(at + duration + 0.02);
+  return osc;
+}
+
 export const tapSound = () => blip(audio().currentTime, 420, 0.3, 0.09, 'triangle');
 
 // A count-in, then the rhythm. With sound off, only the picture moves.
@@ -44,7 +65,7 @@ export function play(pattern, { meter = '4/4', bpm = 70, sound = true, onCount, 
   if (sound) {
     for (let b = 0; b < total; b += bar) starts.forEach((s) => sources.push(blip(start + (b + s) * tickTime, 90, 0.5, 0.12)));
     notes.filter((n) => n.sound).forEach((n) => sources.push(
-      blip(start + n.at * tickTime, 480, 0.4, Math.max(0.09, n.sound * tickTime * 0.85), 'triangle')));
+      noteTone(start + n.at * tickTime, 480, 0.4, Math.max(0.045, n.sound * tickTime), 'triangle')));
   }
   let frame, count = -1, index = -1, stopped = false;
   const tick = () => {
