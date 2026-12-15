@@ -31,9 +31,22 @@ const randomToken = (bytes = 32) => {
   return hex(value);
 };
 const digest = async (value) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
-const passwordHash = async (password, salt) => {
-  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations: PBKDF2_ITERATIONS }, key, 256);
+const passwordHash = async (password, salt, onStage = () => {}) => {
+  onStage('password_key_import');
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits'],
+  );
+  onStage('password_key_derivation');
+  const bits = await crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    hash: 'SHA-256',
+    salt: encoder.encode(salt),
+    iterations: PBKDF2_ITERATIONS,
+  }, key, 256);
   return hex(new Uint8Array(bits));
 };
 const safeEqual = (a, b) => {
@@ -215,8 +228,7 @@ export async function handleAccountApi(request, env) {
       stage = 'id_generation';
       const id = crypto.randomUUID();
       const salt = randomToken(16);
-      stage = 'password_hash';
-      const hash = await passwordHash(password, salt);
+      const hash = await passwordHash(password, salt, (nextStage) => { stage = nextStage; });
       stage = 'database_insert';
       try {
         await env.DB.batch([
