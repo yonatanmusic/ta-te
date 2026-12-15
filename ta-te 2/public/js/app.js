@@ -62,17 +62,15 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 async function boot() {
   let scope = 'guest';
   let user = null;
-  let authResolved = false;
   try {
     const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
     if (response.ok) {
       const payload = await response.json();
       user = payload.user;
       scope = user?.id ? `account:${user.id}` : 'guest';
-      authResolved = true;
     }
   } catch { /* Keep guest mode available while offline. */ }
-  if (authResolved) store.migrateLegacyProfile('guest');
+  store.migrateLegacyProfile('guest');
   store.setProfileScope(scope);
   if (user?.id) {
     try {
