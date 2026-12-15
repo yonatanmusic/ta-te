@@ -27,15 +27,16 @@ async function earnPracticePoints(requested) {
 const practiceRewardLine = (reward) => h('p', { class: 'reward-points' },
   reward.earned ? t('practiceRpEarned', { n: reward.earned }) : reward.capped ? t('practiceRpCap') : t('practiceRpTryAgain'));
 
-const settings = {
-  level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
-  meter: METERS[store.get('meter')] ? store.get('meter') : '4/4',
-  bars: BARS.includes(Number(store.get('bars'))) ? Number(store.get('bars')) : 1,
-  bpm: Number(store.get('bpm')) || 70,
-  words: true,
-};
-
 export function practice(root, mode) {
+  // Read the active profile when entering Practice, after account hydration has
+  // selected the correct guest/account storage scope.
+  const settings = {
+    level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
+    meter: METERS[store.get('meter')] ? store.get('meter') : '4/4',
+    bars: BARS.includes(Number(store.get('bars'))) ? Number(store.get('bars')) : 1,
+    bpm: Number(store.get('bpm')) || 70,
+    words: true,
+  };
   let pattern = generate(settings);
   const look = (extra = {}) => ({ meter: settings.meter, ...extra });
   let running = null;
