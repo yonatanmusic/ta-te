@@ -185,7 +185,7 @@ export function galaxy(root) {
         h('span', { dir: 'ltr' }, s.meters.join('  ')),
         h('span', { class: 'planet-stars', dir: 'ltr', 'aria-label': `${stars(n)} / 3 stars` }, [1, 2, 3].map((v) => h('i', { class: v <= stars(n) ? 'full' : '' }, '★'))),
         owned(n) ? h('em', {}, teaName(n)) : null),
-      n === next && open ? art(SHIP, 'here') : null,
+      n === next && open ? art(SHIP, `here skin-${store.get('cupSkin') || 'default'} accessory-${store.get('cupAccessory') || 'none'}`) : null,
     ];
     const cls = `node${owned(n) ? ' mine' : ''}${open ? '' : ' locked'}${n === next ? ' next' : ''}`;
     const style = `left:${x}%; top:${y}px`;
