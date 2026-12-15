@@ -113,7 +113,7 @@ async function load(){
         el('p',{},a.instructions||''),
         el('p',{className:'education-muted'},'Rhythm: '+a.pattern.map(rhythmCellLabel).join('  |  ')+' · Goal: '+a.target_successes+' successful repetitions'),
         el('p',{className:'education-notice'},'Your progress: '+a.successfulAttempts+'/'+a.target_successes+' successful repetitions'+(a.completedAt?' · Completed':'') )),
-      el('a',{href:'/#assignment/'+a.id,className:'btn primary'},a.completedAt?'Practise again':'Practise assignment'))));
+      el('a',{href:'/#assignment/'+a.id,className:'btn primary'},a.completedAt?'Practise again':'Practise assignment')));
     }
    }catch{}
   }
