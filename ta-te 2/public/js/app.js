@@ -3,7 +3,7 @@ import { h, button, cellBlock, cellName } from './ui.js';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
 import { play } from './audio.js';
-import { practice } from './practice.js';
+import { practice } from './practice.js?v=23';
 import { battle } from './battle.js?v=20';
 import { galaxy } from './galaxy.js?v=20';
 import { accountPage } from './account.js?v=22';
