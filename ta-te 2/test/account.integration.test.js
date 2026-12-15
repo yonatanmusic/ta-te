@@ -314,4 +314,42 @@ describe("Ta-Te account and progression API", () => {
     expect((await response.json()).user).toBeNull();
   });
 
+  it("allows a username change only after password confirmation and keeps the account identity", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ username: "old_" + suffix, password }),
+    });
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const user = (await registered.json()).user;
+
+    const wrongPassword = await api("/api/profile/username", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ username: "new_" + suffix, password: "Wrong-password-1" }),
+    });
+    expect(wrongPassword.status).toBe(401);
+
+    const changed = await api("/api/profile/username", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ username: "new_" + suffix, password }),
+    });
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).username).toBe("new_" + suffix);
+
+    const me = await (await api("/api/auth/me", { headers: { Cookie: cookie } })).json();
+    expect(me.user.id).toBe(user.id);
+    expect(me.user.username).toBe("new_" + suffix);
+    const oldLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "old_" + suffix, password }),
+    });
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await api("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "new_" + suffix, password }),
+    });
+    expect(newLogin.status).toBe(200);
+  });
+
 });
