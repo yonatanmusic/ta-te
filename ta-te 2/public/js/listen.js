@@ -15,11 +15,14 @@ export function detectOnsets(frames) {
   // A single click or bump can be loud, but usually lasts only one or two
   // microphone frames. Require a short run of real input energy as well as
   // a clear rise above the take's background level.
-  const threshold = Math.max(floor * 1.7, peak * 0.32, 0.004);
+  // Do not scale every onset against the loudest consonant in the take. A
+  // sharp /t/ burst can otherwise raise the threshold enough to hide a softer
+  // but sustained /f/ fricative. Use the take's noise floor instead.
+  const threshold = Math.max(floor * 2.2, floor + 0.0025, 0.0035);
   const hop = (frames.at(-1).t - frames[0].t) / (frames.length - 1);
   const back = Math.max(2, Math.round(0.08 / hop));
   const sustainFrames = Math.max(6, Math.round(0.07 / hop));
-  const sustainFloor = Math.max(floor * 1.25, floor + (threshold - floor) * 0.6);
+  const sustainFloor = Math.max(floor * 1.35, floor + 0.0015);
   const requiredActive = Math.ceil(sustainFrames * 0.7);
   const onsets = [];
   // Stage 23 uses 32nd-note onsets as close as ~104 ms apart at its
@@ -38,8 +41,16 @@ export function detectOnsets(frames) {
     for (let j = i; j < end; j++) if (raw[j] > sustainFloor) active++;
     if (active < requiredActive) continue;
 
-    onsets.push(frames[i].t);
-    last = frames[i].t;
+    // Report the first threshold crossing, not the later loudest frame. This
+    // keeps a soft consonant's onset from drifting toward its vowel.
+    let onsetIndex = i;
+    for (let j = Math.max(1, i - back); j <= i; j++) {
+      if (e[j] > threshold && e[j - 1] <= threshold) { onsetIndex = j; break; }
+    }
+    const onsetTime = frames[onsetIndex].t;
+    if (onsetTime - last <= minOnsetGap) continue;
+    onsets.push(onsetTime);
+    last = onsetTime;
   }
   return onsets;
 }
