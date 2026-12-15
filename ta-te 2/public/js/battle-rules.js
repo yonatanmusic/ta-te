@@ -15,10 +15,10 @@ export const STAGES = [
   { meters: ['2/4','4/4'], bpm: {learn:60, mix:74, master:92}, fresh: ['ess','sse'], bars: {learn:1, mix:2, master:3}, figures: 'q ee ess sse ssss', need: 'ess sse ssss' },
   { meters: ['2/4','4/4'], bpm: {learn:62, mix:76, master:94}, fresh: ['re'], bars: {learn:1, mix:2, master:2}, figures: 'q ee re', need: 're' },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['dqe','edq'], bars: {learn:1, mix:2, master:3}, figures: 'q h dqe edq ee', need: 'dqe edq' },
-  { meters: ['2/4','4/4'], bpm: {learn:66, mix:80, master:98}, fresh: ['des','sde'], bars: {learn:1, mix:2, master:3}, figures: 'q ee des sde', need: 'des sde' },
+  { meters: ['2/4','4/4'], bpm: {learn:62, mix:76, master:92}, fresh: ['des','sde'], bars: {learn:1, mix:2, master:3}, figures: 'q ee des sde', need: 'des sde' },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:68, mix:82, master:100}, fresh: ['syn'], bars: {learn:1, mix:2, master:3}, figures: 'q h syn ee', need: 'syn' },
   // Galaxy 3: Flow and swing
-  { meters: ['2/4','4/4'], bpm: {learn:64, mix:78, master:96}, fresh: ['ress','rsss'], bars: {learn:1, mix:2, master:3}, figures: 'q ee ress rsss', need: 'ress rsss' },
+  { meters: ['2/4','4/4'], bpm: {learn:62, mix:76, master:92}, fresh: ['ress','rsss'], bars: {learn:1, mix:2, master:3}, figures: 'q ee ress rsss', need: 'ress rsss' },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:66, mix:80, master:98}, fresh: ['tri'], bars: {learn:1, mix:2, master:3}, figures: 'q ee tri', need: 'tri' },
   { meters: ['2/4','4/4'], bpm: {learn:68, mix:82, master:100}, fresh: ['tiq','tie'], bars: {learn:1, mix:2, master:3}, figures: 'q ee tiq tie', need: 'tiq tie' },
   { meters: ['6/8'], bpm: {learn:60, mix:72, master:88}, fresh: ['cq','ceee','cqe'], bars: {learn:1, mix:2, master:2}, figures: 'cq cqe ch ceee', need: 'cqe ceee' },
@@ -28,16 +28,16 @@ export const STAGES = [
   { meters: ['5/4'], bpm: {learn:70, mix:84, master:100}, fresh: ['q','h','dh'], bars: {learn:1, mix:2, master:3}, figures: 'q h dh ee', need: 'h ee' },
   { meters: ['5/8'], bpm: {learn:72, mix:86, master:102}, fresh: ['cq','ceee'], bars: {learn:1, mix:2, master:3}, figures: 'q cq ceee cqe', need: 'cq ceee' },
   { meters: ['7/8'], bpm: {learn:74, mix:88, master:104}, fresh: ['cqe','ee'], bars: {learn:1, mix:2, master:3}, figures: 'q cqe ceee ee ssss', need: 'cqe ee' },
-  { meters: ['11/8','13/8'], bpm: {learn:76, mix:90, master:106}, fresh: ['ceee','cq'], bars: {learn:2, mix:3, master:4}, figures: 'ceee cq q ee', need: 'ceee ee' },
-  { meters: ['15/8'], bpm: {learn:78, mix:92, master:108}, fresh: ['ssss','n8'], bars: {learn:2, mix:3, master:4}, figures: 'ceee ssss n8', need: 'ssss n8' },
+  { meters: ['11/8','13/8'], bpm: {learn:70, mix:82, master:94}, fresh: ['ceee','cq'], bars: {learn:2, mix:3, master:4}, figures: 'ceee cq q ee', need: 'ceee ee' },
+  { meters: ['15/8'], bpm: {learn:56, mix:64, master:72}, fresh: ['ssss','n8'], bars: {learn:2, mix:3, master:4}, figures: 'ceee ssss n8', need: 'ssss n8' },
   { meters: ['17/16'], bpm: {learn:70, mix:84, master:100}, fresh: ['x3','xd','x2'], bars: {learn:1, mix:2, master:3}, figures: 'q ee x3 xd x2 ssss', need: 'x3 x2' },
   // Galaxy 5: The Academy (dictation-style)
   { meters: ['2/4','3/4','4/4'], bpm: {learn:72, mix:88, master:108}, fresh: ['q','ee','qr','h'], bars: {learn:2, mix:3, master:4}, figures: 'q h ee qr', need: 'qr ee' },
-  { meters: ['2/4','4/4'], bpm: {learn:76, mix:92, master:112}, fresh: ['ssss','re','ess'], bars: {learn:2, mix:3, master:4}, figures: 'ssss re ess', need: 're ssss' },
+  { meters: ['2/4','4/4'], bpm: {learn:72, mix:84, master:92}, fresh: ['ssss','re','ess'], bars: {learn:2, mix:3, master:4}, figures: 'ssss re ess', need: 're ssss' },
   { meters: ['2/4','3/4','4/4'], bpm: {learn:80, mix:96, master:116}, fresh: ['syn','dqe','tri'], bars: {learn:2, mix:3, master:4}, figures: 'syn dqe tri', need: 'syn tri' },
   { meters: ['6/8','9/8'], bpm: {learn:70, mix:84, master:100}, fresh: ['cq','ceee','cdot'], bars: {learn:2, mix:3, master:4}, figures: 'cq ceee cdot', need: 'cdot ceee' },
-  { meters: ['5/8','7/8','11/8'], bpm: {learn:74, mix:90, master:108}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, figures: 'ceee cqe ssss', need: 'ceee ssss' },
-  { meters: ['4/4','6/8','7/8'], bpm: {learn:80, mix:96, master:120}, fresh: ['syn','tri','ssss','ceee'], bars: {learn:3, mix:4, master:4}, figures: 'syn tri ssss ceee', need: 'syn ceee' },
+  { meters: ['5/8','7/8','11/8'], bpm: {learn:70, mix:82, master:92}, fresh: ['ceee','cqe','ssss'], bars: {learn:2, mix:3, master:4}, figures: 'ceee cqe ssss', need: 'ceee ssss' },
+  { meters: ['4/4','6/8','7/8'], bpm: {learn:72, mix:84, master:92}, fresh: ['syn','tri','ssss','ceee'], bars: {learn:3, mix:4, master:4}, figures: 'syn tri ssss ceee', need: 'syn ceee' },
 ];
 
 export const countBars = (pattern, meter) => {

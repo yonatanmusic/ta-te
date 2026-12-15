@@ -125,10 +125,18 @@ export function game(root) {
         roster, button(t('leave'), leave, 'quiet')];
     }
     const link = `${location.origin}/#join/${me.code}`;
-    const qr = window.qrcode(0, 'M');
-    qr.addData(link); qr.make();
     const code = h('div', { class: 'qr' });
-    code.innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+    new Promise((done, fail) => {
+      if (window.qrcode) return done();
+      const s = document.createElement('script');
+      s.src = '/js/vendor/qrcode.js';
+      s.onload = done; s.onerror = fail;
+      document.head.append(s);
+    }).then(() => {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(link); qr.make();
+      code.innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+    }).catch(() => {});
     return [h('div', { class: 'invite' },
       h('div', {}, h('p', {}, t('code')), h('p', { class: 'code', dir: 'ltr' }, me.code), h('p', {}, t('joinAt')),
         h('p', { class: 'link', dir: 'ltr' }, location.host)), code),
