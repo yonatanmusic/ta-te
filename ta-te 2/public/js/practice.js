@@ -147,7 +147,11 @@ export function practice(root, mode, assignment = null) {
       view.mark(noteList(pattern), s.results);
       const seen = [...new Set(s.results.map((r) => r.status))];
       const requestedReward = [0, 2, 5, 8][s.stars] || 0;
-      const reward = requestedReward ? await earnPracticePoints(requestedReward) : { earned: 0, capped: false };
+      let reward = { earned: 0, capped: false };
+      if (requestedReward) {
+        try { reward = await earnPracticePoints(requestedReward); }
+        catch { /* A reward-service hiccup must not discard a scored assignment repetition. */ }
+      }
       let assignmentStatus = null;
       if (assignment) {
         try {
