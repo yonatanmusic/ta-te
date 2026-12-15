@@ -429,7 +429,7 @@ export async function handleAccountApi(request, env) {
       })) });
     }
 
-    const studentMatch = path.match(/^\\/api\\/teacher\\/students\\/([a-f0-9-]{36})$/);
+    const studentMatch = path.match(/^\/api\/teacher\/students\/([a-f0-9-]{36})$/);
     if (studentMatch && request.method === 'GET') {
       const link = await env.DB.prepare('SELECT 1 FROM teacher_student_links WHERE teacher_id = ? AND student_id = ? AND revoked_at IS NULL')
         .bind(player.id, studentMatch[1]).first();
@@ -446,7 +446,7 @@ export async function handleAccountApi(request, env) {
       return json({ student: { id: student.id, username: student.username, displayName: displayNameFromSettings(JSON.stringify(fullProgress.settings), student.username) }, progress });
     }
 
-    const revokeMatch = path.match(/^\\/api\\/teacher\\/links\\/([a-f0-9-]{36})$/);
+    const revokeMatch = path.match(/^\/api\/teacher\/links\/([a-f0-9-]{36})$/);
     if (revokeMatch && request.method === 'DELETE') {
       const result = await env.DB.prepare("UPDATE teacher_student_links SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND teacher_id = ? AND revoked_at IS NULL")
         .bind(revokeMatch[1], player.id).run();
@@ -501,7 +501,7 @@ export async function handleAccountApi(request, env) {
       return json({ request: { id: requestId, status: 'pending' } }, 201);
     }
 
-    const decisionMatch = path.match(/^\\/api\\/student\\/link-requests\\/([a-f0-9-]{36})$/);
+    const decisionMatch = path.match(/^\/api\/student\/link-requests\/([a-f0-9-]{36})$/);
     if (decisionMatch && request.method === 'POST') {
       let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
       if (!['approve', 'decline'].includes(data.decision)) return json({ error: 'decision_invalid' }, 400);
@@ -529,7 +529,7 @@ export async function handleAccountApi(request, env) {
       return json({ ok: true, status: 'approved' });
     }
 
-    const unlinkMatch = path.match(/^\\/api\\/student\\/links\\/([a-f0-9-]{36})$/);
+    const unlinkMatch = path.match(/^\/api\/student\/links\/([a-f0-9-]{36})$/);
     if (unlinkMatch && request.method === 'DELETE') {
       const result = await env.DB.prepare("UPDATE teacher_student_links SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND student_id = ? AND revoked_at IS NULL")
         .bind(unlinkMatch[1], player.id).run();
