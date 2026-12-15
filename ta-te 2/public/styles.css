@@ -435,3 +435,41 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
   .node .guard, .player-cup { animation: none !important; }
   .node .planet { transition: none; }
 }
+
+
+/* Additional ceramic colours; hue changes are layered with the cup's frost state. */
+.player-cup.skin-cup_rose { --skin-hue: 330deg; }
+.player-cup.skin-cup_sky { --skin-hue: 190deg; }
+.player-cup.skin-cup_peach { --skin-hue: 12deg; --skin-sat: .8; }
+.player-cup.skin-cup_plum { --skin-hue: 260deg; }
+.player-cup.skin-cup_berry { --skin-hue: 300deg; }
+.player-cup.skin-cup_sage { --skin-hue: 105deg; --skin-sat: .72; }
+.player-cup.skin-cup_cream { --skin-hue: 28deg; --skin-sat: .38; --skin-bright: 1.2; }
+.player-cup.skin-cup_midnight { --skin-hue: 215deg; --skin-sat: 1.05; --skin-bright: .76; }
+.player-cup svg { filter: hue-rotate(calc(var(--cold-hue, 0deg) + var(--skin-hue, 0deg))) saturate(calc(var(--cold-sat, 1) * var(--skin-sat, 1))) brightness(calc(var(--cold-bright, 1) * var(--skin-bright, 1))); }
+
+/* Accessories sit above the cup artwork without affecting its hitbox or gameplay. */
+.player-cup::before { position: absolute; z-index: 4; top: -15%; left: 50%; transform: translateX(-50%); font-size: 1.8rem; line-height: 1; color: #ffe08a; -webkit-text-stroke: 1px #17152b; text-shadow: 0 2px 3px #17152b88; pointer-events: none; }
+.player-cup.accessory-acc_star::before { content: '✦'; }
+.player-cup.accessory-acc_bow::before { content: '🎀'; font-size: 1.55rem; }
+.player-cup.accessory-acc_leaf::before { content: '❧'; color: #8bd69b; }
+.player-cup.accessory-acc_crown::before { content: '♛'; color: #ffd35c; font-size: 2rem; }
+.player-cup.accessory-acc_glasses::before { content: '◉'; color: #e7f5ff; font-size: 1.65rem; }
+.player-cup.accessory-acc_flower::before { content: '✿'; color: #ff9fc4; }
+.player-cup.accessory-acc_halo::before { content: '☼'; color: #fff1a8; font-size: 2rem; }
+.player-cup.accessory-acc_satellite::before { content: '✧'; color: #b9dcff; }
+
+/* Shop previews use the same colour palette and accessory motifs as the in-game cup. */
+.skin-preview.cup_rose span { filter: hue-rotate(330deg); }
+.skin-preview.cup_sky span { filter: hue-rotate(190deg); }
+.skin-preview.cup_peach span { filter: hue-rotate(12deg) saturate(.8); }
+.skin-preview.cup_plum span { filter: hue-rotate(260deg); }
+.skin-preview.cup_berry span { filter: hue-rotate(300deg); }
+.skin-preview.cup_sage span { filter: hue-rotate(105deg) saturate(.72); }
+.skin-preview.cup_cream span { filter: hue-rotate(28deg) saturate(.38) brightness(1.2); }
+.skin-preview.cup_midnight span { filter: hue-rotate(215deg) brightness(.76); }
+.accessory-preview span { width: 4rem; height: 3.2rem; border: 0; background: transparent; color: var(--ink); font-size: 2.5rem; filter: none; }
+.shop-section-title { margin: 1.4rem 0 .6rem; }
+.shop-item { display: flex; flex-direction: column; }
+.shop-item .shop-price { margin-top: auto; padding-top: .5rem; }
+.reward-points { color: var(--mint); font-weight: 700; }
