@@ -22,12 +22,16 @@ export function detectOnsets(frames) {
   const sustainFloor = Math.max(floor * 1.25, floor + (threshold - floor) * 0.6);
   const requiredActive = Math.ceil(sustainFrames * 0.7);
   const onsets = [];
+  // Stage 23 uses 32nd-note onsets as close as ~104 ms apart at its
+  // fastest tempo. Keep enough separation to reject repeated peaks within
+  // one spoken syllable, without suppressing the next legitimate 32nd note.
+  const minOnsetGap = 0.08;
   let last = -Infinity;
 
   for (let i = 1; i < e.length - 1; i++) {
     if (e[i] <= threshold || e[i] < e[i - 1] || e[i] < e[i + 1]) continue;
     const dip = Math.min(...e.slice(Math.max(0, i - back), i));
-    if (e[i] <= dip * 1.6 || frames[i].t - last <= 0.14) continue;
+    if (e[i] <= dip * 1.6 || frames[i].t - last <= minOnsetGap) continue;
 
     const end = Math.min(raw.length, i + sustainFrames);
     let active = 0;
