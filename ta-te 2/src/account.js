@@ -1,5 +1,7 @@
 const SESSION_DAYS = 30;
-const PBKDF2_ITERATIONS = 210000;
+// Cloudflare Workers Web Crypto rejects PBKDF2 derivations above 100,000 iterations.
+// Keep this at the runtime-supported ceiling so registration and login use the same parameters.
+const PBKDF2_ITERATIONS = 100000;
 const SHOP_ITEMS = [
   { id: 'cup_mint', type: 'color', cost: 80 },
   { id: 'cup_lavender', type: 'color', cost: 120 },
