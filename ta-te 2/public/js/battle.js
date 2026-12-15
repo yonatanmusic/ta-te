@@ -1,4 +1,4 @@
-import { t, store, lang } from './i18n.js?v=20';
+import { t, store, lang } from './i18n.js?v=21';
 import { h, button, strip, cellBlock, cellName } from './ui.js';
 import { noteList } from './rhythm.js';
 import { play, openMic, audio, tapSound } from './audio.js';
