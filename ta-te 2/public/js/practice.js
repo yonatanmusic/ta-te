@@ -1,4 +1,4 @@
-import { t, store } from './i18n.js?v=21';
+import { t, store } from './i18n.js?v=22';
 import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS, LEVELS, BARS } from './rhythm.js';
 import { play, openMic, tapSound, audio } from './audio.js';
 import { detectOnsets, score } from './listen.js';
