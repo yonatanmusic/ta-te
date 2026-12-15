@@ -1,3 +1,5 @@
+import { sendGmail } from './email.js';
+
 const SESSION_DAYS = 30;
 // Cloudflare Workers Web Crypto rejects PBKDF2 derivations above 100,000 iterations.
 // Keep this at the runtime-supported ceiling so registration and login use the same parameters.
@@ -85,6 +87,34 @@ async function currentPlayer(request, env) {
     FROM sessions s JOIN players p ON p.id = s.player_id
     WHERE s.token_hash = ? AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(await digest(token)).first();
   return row || null;
+}
+
+
+async function createEmailChallenge(env, player, purpose, origin) {
+  if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN || !env.GMAIL_FROM) {
+    return { sent: false, reason: 'not_configured' };
+  }
+  if (!player?.email || !validEmail(player.email)) return { sent: false, reason: 'email_missing' };
+  const maxAge = purpose === 'verify' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000;
+  const recent = await env.DB.prepare(`SELECT COUNT(*) AS n FROM email_challenges
+    WHERE player_id=? AND purpose=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')`).bind(player.id,purpose).first();
+  if (Number(recent?.n||0) >= 3) return { sent: false, reason: 'rate_limited' };
+  const token = randomToken(32);
+  const tokenHash = await digest(token);
+  const expires = new Date(Date.now()+maxAge).toISOString();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE email_challenges SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE player_id=? AND purpose=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(player.id,purpose),
+    env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,?,?)').bind(tokenHash,player.id,player.email,purpose,expires),
+  ]);
+  const link = purpose === 'verify'
+    ? origin + '/api/auth/verify-email?token=' + encodeURIComponent(token)
+    : origin + '/?reset=' + encodeURIComponent(token) + '#account';
+  const subject = purpose === 'verify' ? 'Verify your Ta-Te email' : 'Reset your Ta-Te password';
+  const message = purpose === 'verify'
+    ? 'Hello ' + player.username + ',\n\nPlease verify your Ta-Te email address by opening this link:\n' + link + '\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this message.'
+    : 'Hello ' + player.username + ',\n\nA password reset was requested for your Ta-Te account. Choose a new password here:\n' + link + '\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
+  const result = await sendGmail(env,{to:player.email,subject,text:message});
+  return result.sent ? {sent:true} : result;
 }
 
 async function startSession(request, env, playerId) {
@@ -240,6 +270,65 @@ export async function handleAccountApi(request, env) {
   if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile')) return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
 
+
+  if(path==='/api/auth/verify-email'&&request.method==='GET') {
+    const token=url.searchParams.get('token')||'';
+    const tokenHash=await digest(token);
+    const challenge=await env.DB.prepare("SELECT player_id,email FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
+    if(!challenge) return Response.redirect(url.origin+'/?verification=invalid#account',302);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE players SET email_verified=1,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE id=? AND email=?').bind(challenge.player_id,challenge.email),
+      env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id),
+    ]);
+    return Response.redirect(url.origin+'/?verified=1#account',302);
+  }
+
+  if(path==='/api/auth/email/verification'&&request.method==='POST') {
+    const player=await currentPlayer(request,env);
+    if(!player)return json({error:'not_signed_in'},401);
+    if(!player.email)return json({error:'email_missing'},400);
+    if(player.email_verified)return json({ok:true,alreadyVerified:true});
+    try{
+      const result=await createEmailChallenge(env,player,'verify',url.origin);
+      if(result.sent)return json({ok:true,sent:true});
+      if(result.reason==='not_configured')return json({error:'email_service_unavailable'},503);
+      if(result.reason==='rate_limited')return json({error:'email_rate_limited'},429);
+      return json({error:'email_delivery_failed'},503);
+    }catch(error){
+      console.warn('Email verification delivery failed',{errorName:error instanceof Error?error.name:'UnknownError'});
+      return json({error:'email_delivery_failed'},503);
+    }
+  }
+
+  if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
+    if(!env.GMAIL_CLIENT_ID||!env.GMAIL_CLIENT_SECRET||!env.GMAIL_REFRESH_TOKEN||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const email=cleanName(data.email);
+    if(!validEmail(email)||!email)return json({error:'email_invalid'},400);
+    const player=await env.DB.prepare('SELECT id,username,email FROM players WHERE email=? AND email_verified=1').bind(email).first();
+    if(player){
+      try{await createEmailChallenge(env,player,'recovery',url.origin);}
+      catch(error){console.warn('Password recovery delivery failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
+    }
+    return json({ok:true});
+  }
+
+  if(path==='/api/auth/password-reset/complete'&&request.method==='POST') {
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const token=String(data.token||''),password=String(data.password||'');
+    if(!/^[a-f0-9]{64}$/.test(token))return json({error:'recovery_invalid'},400);
+    if(password.length<10||password.length>128)return json({error:'password_invalid'},400);
+    const challenge=await env.DB.prepare("SELECT player_id FROM email_challenges WHERE token_hash=? AND purpose='recovery' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(await digest(token)).first();
+    if(!challenge)return json({error:'recovery_invalid'},400);
+    const salt=randomToken(16),hash=await passwordHash(password,salt);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE players SET password_hash=?,password_salt=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(hash,salt,challenge.player_id),
+      env.DB.prepare('DELETE FROM sessions WHERE player_id=?').bind(challenge.player_id),
+      env.DB.prepare('DELETE FROM email_challenges WHERE player_id=?').bind(challenge.player_id),
+    ]);
+    return json({ok:true});
+  }
+
   if (path === '/api/auth/register' && request.method === 'POST') {
     let data;
     try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
@@ -295,7 +384,13 @@ export async function handleAccountApi(request, env) {
       const cookie = await startSession(request, env, id);
       stage = 'progress_snapshot';
       const progress = await progressSnapshot(env, id);
-      return json({ user: { id, username, email: email || null, emailVerified: false }, progress }, 201, { 'Set-Cookie': cookie });
+      let emailVerificationSent=false;
+      let emailServiceConfigured=Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM);
+      if(email&&emailServiceConfigured){
+        try{emailVerificationSent=(await createEmailChallenge(env,{id,username,email},'verify',url.origin)).sent;}
+        catch(error){console.warn('Registration verification email failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
+      }
+      return json({ user: { id, username, email: email || null, emailVerified: false }, emailVerificationSent, emailServiceConfigured, progress }, 201, { 'Set-Cookie': cookie });
     } catch (error) {
       // Log only the failing stage and exception class; never log credentials or identifiers.
       console.error('Account registration failed', { stage, errorName: error instanceof Error ? error.name : 'UnknownError' });
