@@ -80,6 +80,7 @@ const STRINGS = {
 const PROFILE_KEYS = new Set([
   'rp', 'unlockedStage', 'cupSkin', 'cupAccessory', 'ownedItems', 'achievements',
   'practiceRewardDate', 'practiceRewardPoints',
+  'name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll',
   ...Array.from({ length: 30 }, (_, i) => `won${i + 1}`),
   ...Array.from({ length: 30 }, (_, i) => `tea${i + 1}`),
 ]);
