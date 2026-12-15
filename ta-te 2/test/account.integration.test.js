@@ -394,9 +394,9 @@ describe("Ta-Te account and progression API", () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: json({ username, password }),
     });
-    const teacherResponse = await register("invite_teacher_" + suffix);
-    const studentResponse = await register("invite_student_" + suffix);
-    const secondStudentResponse = await register("invite_other_" + suffix);
+    const teacherResponse = await register("it_t_" + suffix);
+    const studentResponse = await register("it_s_" + suffix);
+    const secondStudentResponse = await register("it_o_" + suffix);
     const teacherCookie = teacherResponse.headers.get("Set-Cookie")?.split(";")[0];
     const studentCookie = studentResponse.headers.get("Set-Cookie")?.split(";")[0];
     const secondCookie = secondStudentResponse.headers.get("Set-Cookie")?.split(";")[0];
