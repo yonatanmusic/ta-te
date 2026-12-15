@@ -136,8 +136,8 @@ export async function handleEducationApi(request,env) {
       if(!/^[a-f0-9-]{36}$/i.test(attemptId)||!Number.isInteger(stars)||stars<0||stars>3)return json({error:'attempt_invalid'},400);
       const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM assignment_attempts WHERE student_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(player.id).first();
       if(Number(recent?.n||0)>=40)return json({error:'attempt_rate_limited'},429);
-      const last=await env.DB.prepare("SELECT created_at FROM assignment_attempts WHERE student_id=? ORDER BY created_at DESC LIMIT 1").bind(player.id).first();
-      if(last?.created_at&&Date.now()-Date.parse(last.created_at)<2000)return json({error:'attempt_too_soon'},429);
+      const duplicate=await env.DB.prepare('SELECT id FROM assignment_attempts WHERE id=?').bind(attemptId).first();
+      if(duplicate)return json({error:'attempt_already_recorded'},409);
       const successful=stars>=2?1:0;
       const inserted=await env.DB.prepare('INSERT OR IGNORE INTO assignment_attempts (id,assignment_id,student_id,stars,successful) VALUES (?,?,?,?,?)').bind(attemptId,assignmentId,player.id,stars,successful).run();
       if(!Number(inserted.meta?.changes||0))return json({error:'attempt_already_recorded'},409);
