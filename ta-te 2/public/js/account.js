@@ -1,4 +1,4 @@
-import { t, lang, store } from './i18n.js?v=21';
+import { t, lang, store } from './i18n.js?v=22';
 import { h, button } from './ui.js';
 import { teaName } from './galaxy.js?v=20';
 
@@ -33,25 +33,31 @@ async function request(path, data) {
 
 function syncLocal(progress) {
   if (!progress) return;
+  for (let stage = 1; stage <= 30; stage++) {
+    store.set(`won${stage}`, 0);
+    store.set(`tea${stage}`, '0');
+  }
   store.set('rp', progress.rhythmPoints);
   store.set('unlockedStage', progress.unlockedStage);
   store.set('cupSkin', progress.settings?.selectedColor || progress.settings?.selectedItem || 'default');
   store.set('cupAccessory', progress.settings?.selectedAccessory || 'none');
   store.set('ownedItems', JSON.stringify(progress.settings?.ownedItems || []));
-  progress.planets.forEach((planet) => store.set(`won${planet.stage}`, Math.max(Number(store.get(`won${planet.stage}`) || 0), planet.stars)));
+  store.set('achievements', JSON.stringify((progress.achievements || []).map((item) => item.id)));
+  progress.planets.forEach((planet) => store.set(`won${planet.stage}`, planet.stars));
   progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
 }
 
-async function importGuestProgress(userId) {
-  const marker = `guestImported:${userId}`;
-  if (store.get(marker) === '1') return;
-  const planets = Array.from({ length: 30 }, (_, i) => ({ stage: i + 1, stars: Number(store.get(`won${i + 1}`) || 0) }))
-    .filter((planet) => planet.stars > 0);
-  if (planets.length) {
-    const imported = await request('/api/progress/import', { planets });
-    syncLocal(imported.progress);
-  }
-  store.set(marker, '1');
+function guestSnapshot() {
+  let ownedItems = [];
+  try { ownedItems = JSON.parse(store.get('ownedItems') || '[]'); } catch { ownedItems = []; }
+  return {
+    planets: Array.from({ length: 30 }, (_, i) => ({ stage: i + 1, stars: Number(store.get(`won${i + 1}`) || 0) }))
+      .filter((planet) => planet.stars > 0),
+    rhythmPoints: Number(store.get('rp') || 0),
+    ownedItems,
+    selectedColor: store.get('cupSkin') || 'default',
+    selectedAccessory: store.get('cupAccessory') || 'none',
+  };
 }
 
 function errorText(error) {
@@ -83,6 +89,7 @@ export function accountPage(root) {
     if (!user) {
       const username = h('input', { name: 'username', required: true, minlength: '3', maxlength: '20', autocomplete: 'username', placeholder: t('username'), value: formValues.username });
       const email = h('input', { name: 'email', type: 'email', maxlength: '254', autocomplete: 'email', placeholder: t('emailOptional'), value: formValues.email });
+      const guestImport = h('label', { class: 'guest-import-option' }, h('input', { type: 'checkbox', name: 'importGuestProgress' }), h('span', {}, t('guestImportLabel')));
       const password = h('input', { name: 'password', type: 'password', required: true, minlength: '10', maxlength: '128', autocomplete: mode === 'register' ? 'new-password' : 'current-password', placeholder: t('password'), value: formValues.password });
       const identifier = h('input', { name: 'identifier', required: true, autocomplete: 'username', placeholder: t('usernameOrVerifiedEmail'), value: formValues.identifier });
       const form = h('form', { class: 'account-form', onsubmit: async (event) => {
@@ -93,22 +100,23 @@ export function accountPage(root) {
         const data = new FormData(form);
         formValues = { username: String(data.get('username') || ''), email: String(data.get('email') || ''), identifier: String(data.get('identifier') || ''), password: String(data.get('password') || '') };
         try {
+          const importingGuest = mode === 'register' && data.get('importGuestProgress') === 'on';
+          const guestScope = store.getProfileScope();
           const payload = mode === 'register'
-            ? await request('/api/auth/register', { username: data.get('username'), email: data.get('email'), password: data.get('password') })
+            ? await request('/api/auth/register', {
+                username: data.get('username'),
+                email: data.get('email'),
+                password: data.get('password'),
+                guestProgress: importingGuest ? guestSnapshot() : undefined,
+              })
             : await request('/api/auth/login', { identifier: data.get('identifier'), password: data.get('password') });
           user = payload.user;
           progress = payload.progress;
+          store.setProfileScope(`account:${user.id}`);
+          if (importingGuest) store.clearProfileScope(guestScope);
+          syncLocal(progress);
           formValues = { username: '', email: '', identifier: '', password: '' };
           message = t('accountSignedIn');
-          // The account and session already exist at this point. A guest-progress
-          // import failure must never make registration look as though it failed.
-          try {
-            await importGuestProgress(user.id);
-            progress = await request('/api/progress');
-            syncLocal(progress);
-          } catch (syncError) {
-            console.warn('Account created, but guest progress could not be imported:', syncError);
-          }
         } catch (error) {
           message = errorText(error);
         } finally {
@@ -122,6 +130,7 @@ export function accountPage(root) {
         mode === 'register' ? h('label', {}, t('emailOptional'), email) : null,
         h('label', {}, t('password'), password),
         h('p', { class: 'account-help' }, mode === 'register' ? t('accountPasswordHelp') : t('accountEmailLoginHelp')),
+        mode === 'register' ? guestImport : null,
         button(busy ? t('pleaseWait') : t(mode === 'register' ? 'createAccount' : 'signIn'), () => {}, 'primary', { type: 'submit', disabled: busy }));
       root.replaceChildren(title, h('section', { class: 'panel account-panel' },
         h('div', { class: 'account-tabs' },
@@ -141,6 +150,7 @@ export function accountPage(root) {
       h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, user.username), h('p', {}, user.email || t('usernameOnlyAccount'))),
         button(t('signOut'), async () => {
           await request('/api/auth/logout', {});
+          store.setProfileScope('guest');
           user = null; progress = null; message = t('accountSignedOut'); render();
         }, 'quiet')),
       h('div', { class: 'account-stats' },
@@ -155,6 +165,7 @@ export function accountPage(root) {
   root.replaceChildren(h('p', {}, t('pleaseWait')));
   request('/api/auth/me').then((payload) => {
     user = payload.user;
+    if (user?.id) store.setProfileScope(`account:${user.id}`);
     progress = payload.progress || null;
     if (progress) syncLocal(progress);
     render();
