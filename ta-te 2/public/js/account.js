@@ -68,6 +68,17 @@ function guestSnapshot() {
   };
 }
 
+function passwordField(label, input) {
+  const toggle = button('👁', () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    toggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.title = visible ? 'Hide password' : 'Show password';
+  }, 'password-toggle', { 'aria-label': 'Show password', 'aria-pressed': 'false', title: 'Show password' });
+  return h('label', {}, label, h('span', { class: 'password-field' }, input, toggle));
+}
+
 function errorText(error) {
   const messages = {
     username_invalid: 'accountUsernameInvalid',
@@ -138,7 +149,7 @@ export function accountPage(root) {
           ? h('label', {}, t('username'), username)
           : h('label', {}, t('usernameOrVerifiedEmail'), identifier),
         mode === 'register' ? h('label', {}, t('emailOptional'), email) : null,
-        h('label', {}, t('password'), password),
+        passwordField(t('password'), password),
         h('p', { class: 'account-help' }, mode === 'register' ? t('accountPasswordHelp') : t('accountEmailLoginHelp')),
         mode === 'register' ? guestImport : null,
         button(busy ? t('pleaseWait') : t(mode === 'register' ? 'createAccount' : 'signIn'), () => {}, 'primary', { type: 'submit', disabled: busy }));
@@ -190,7 +201,7 @@ export function accountPage(root) {
       } catch (error) { message = errorText(error); }
       finally { busy = false; render(); }
     } }, h('label', {}, t('username'), usernameInput),
-      h('label', {}, t('confirmPassword'), passwordInput),
+      passwordField(t('confirmPassword'), passwordInput),
       button(busy ? t('pleaseWait') : t('changeUsername'), () => {}, 'primary', { type: 'submit', disabled: busy }));
 
     root.replaceChildren(title, h('section', { class: 'panel account-panel' },
