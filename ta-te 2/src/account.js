@@ -1,8 +1,26 @@
 const SESSION_DAYS = 30;
 const PBKDF2_ITERATIONS = 210000;
 const SHOP_ITEMS = [
-  { id: 'cup_mint', cost: 80 }, { id: 'cup_lavender', cost: 120 },
-  { id: 'cup_solar', cost: 150 }, { id: 'cup_ocean', cost: 180 },
+  { id: 'cup_mint', type: 'color', cost: 80 },
+  { id: 'cup_lavender', type: 'color', cost: 120 },
+  { id: 'cup_solar', type: 'color', cost: 150 },
+  { id: 'cup_ocean', type: 'color', cost: 180 },
+  { id: 'cup_rose', type: 'color', cost: 110 },
+  { id: 'cup_sky', type: 'color', cost: 110 },
+  { id: 'cup_peach', type: 'color', cost: 110 },
+  { id: 'cup_plum', type: 'color', cost: 140 },
+  { id: 'cup_berry', type: 'color', cost: 140 },
+  { id: 'cup_sage', type: 'color', cost: 140 },
+  { id: 'cup_cream', type: 'color', cost: 160 },
+  { id: 'cup_midnight', type: 'color', cost: 180 },
+  { id: 'acc_star', type: 'accessory', cost: 90 },
+  { id: 'acc_bow', type: 'accessory', cost: 100 },
+  { id: 'acc_leaf', type: 'accessory', cost: 110 },
+  { id: 'acc_crown', type: 'accessory', cost: 220 },
+  { id: 'acc_glasses', type: 'accessory', cost: 150 },
+  { id: 'acc_flower', type: 'accessory', cost: 130 },
+  { id: 'acc_halo', type: 'accessory', cost: 190 },
+  { id: 'acc_satellite', type: 'accessory', cost: 170 },
 ];
 const encoder = new TextEncoder();
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
@@ -226,7 +244,7 @@ export async function handleAccountApi(request, env) {
     const player = await currentPlayer(request, env);
     if (!player) return json({ error: 'not_signed_in' }, 401);
     const progress = await progressSnapshot(env, player.id);
-    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', rhythmPoints: progress.rhythmPoints });
+    return json({ items: SHOP_ITEMS, ownedItems: progress.settings.ownedItems || [], selectedItem: progress.settings.selectedItem || 'default', selectedColor: progress.settings.selectedColor || progress.settings.selectedItem || 'default', selectedAccessory: progress.settings.selectedAccessory || 'none', rhythmPoints: progress.rhythmPoints });
   }
 
   if (path === '/api/shop/buy' && request.method === 'POST') {
@@ -260,6 +278,10 @@ export async function handleAccountApi(request, env) {
     let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
     const owned = Array.isArray(settings.ownedItems) ? settings.ownedItems : [];
     if (selected !== 'default' && !owned.includes(selected)) return json({ error: 'item_not_owned' }, 403);
+    const itemType = SHOP_ITEMS.find((entry) => entry.id === selected)?.type;
+    if (selected === 'default') settings.selectedColor = 'default';
+    else if (itemType === 'color') settings.selectedColor = selected;
+    else if (itemType === 'accessory') settings.selectedAccessory = selected;
     settings.selectedItem = selected;
     const update = await env.DB.prepare('UPDATE player_progress SET settings_json = ?, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\') WHERE player_id = ? AND settings_json = ?')
       .bind(JSON.stringify(settings), player.id, oldSettings).run();
@@ -272,6 +294,28 @@ export async function handleAccountApi(request, env) {
     const player = await currentPlayer(request, env);
     if (!player) return json({ error: 'not_signed_in' }, 401);
     return json(await progressSnapshot(env, player.id));
+  }
+
+  if (path === '/api/progress/practice' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const requested = Number(data.points);
+    if (!Number.isInteger(requested) || requested < 1 || requested > 8) return json({ error: 'practice_reward_invalid' }, 400);
+    const day = new Date().toISOString().slice(0, 10);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await env.DB.prepare('SELECT rhythm_points, settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+      let settings = {}; try { settings = JSON.parse(row?.settings_json || '{}'); } catch { settings = {}; }
+      const used = settings.practiceRewardDate === day ? Number(settings.practiceRewardPoints || 0) : 0;
+      const awarded = Math.max(0, Math.min(requested, 40 - used));
+      if (!awarded) return json({ pointsAwarded: 0, rhythmPoints: Number(row?.rhythm_points || 0), dailyCapReached: true });
+      settings.practiceRewardDate = day;
+      settings.practiceRewardPoints = used + awarded;
+      const update = await env.DB.prepare('UPDATE player_progress SET rhythm_points = rhythm_points + ?, settings_json = ?, updated_at = strftime(\\' %Y-%m-%dT%H:%M:%fZ\\',\\'now\\') WHERE player_id = ? AND settings_json = ?')
+        .bind(awarded, JSON.stringify(settings), player.id, row?.settings_json || '{}').run();
+      if (update.meta?.changes) return json({ pointsAwarded: awarded, rhythmPoints: Number(row?.rhythm_points || 0) + awarded, dailyCapReached: used + awarded >= 40 });
+    }
+    return json({ error: 'practice_reward_conflict' }, 409);
   }
 
   if (path === '/api/progress/complete' && request.method === 'POST') {
