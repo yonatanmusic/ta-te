@@ -105,7 +105,7 @@ export async function handleEducationApi(request,env) {
     const [users,applications,classes]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
-        EXISTS(SELECT 1 FROM teacher_roles tr WHERE tr.player_id=p.id) AS is_teacher
+        (EXISTS(SELECT 1 FROM teacher_roles tr WHERE tr.player_id=p.id) OR EXISTS(SELECT 1 FROM owner_roles o WHERE o.player_id=p.id)) AS is_teacher
         FROM players p LEFT JOIN player_progress pp ON pp.player_id=p.id ORDER BY p.username COLLATE NOCASE`).all(),
       env.DB.prepare(`SELECT a.id,a.player_id,a.message,a.created_at,p.username FROM teacher_applications a
         JOIN players p ON p.id=a.player_id WHERE a.status='pending' ORDER BY a.created_at ASC`).all(),
@@ -120,7 +120,7 @@ export async function handleEducationApi(request,env) {
     if(!await isOwner(env,player.id))return json({error:'owner_access_required'},403);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM teacher_roles WHERE player_id=?').bind(revokeTeacher[1]),
-      env.DB.prepare("UPDATE class_teachers SET status='pending' WHERE teacher_id=?").bind(revokeTeacher[1]),
+      env.DB.prepare('DELETE FROM class_teachers WHERE teacher_id=?').bind(revokeTeacher[1]),
     ]);
     return json({ok:true});
   }
@@ -155,11 +155,11 @@ export async function handleEducationApi(request,env) {
     if(!await isTeacher(env,player.id)) return json({error:'teacher_access_required'},403);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     if(!['accept','decline'].includes(data.decision)) return json({error:'decision_invalid'},400);
-    const invite=await env.DB.prepare("SELECT id,class_id FROM class_teacher_invites WHERE id=? AND invited_teacher_id=? AND status='pending'").bind(teacherInviteDecision[1],player.id).first();
+    const invite=await env.DB.prepare("SELECT id,class_id,invited_by FROM class_teacher_invites WHERE id=? AND invited_teacher_id=? AND status='pending'").bind(teacherInviteDecision[1],player.id).first();
     if(!invite)return json({error:'invitation_not_pending'},404);
     if(data.decision==='accept') {
       await env.DB.batch([
-        env.DB.prepare("INSERT OR IGNORE INTO class_teachers (class_id,teacher_id,status,invited_by) VALUES (?,?,'active',?)").bind(invite.class_id,player.id,player.id),
+        env.DB.prepare("INSERT OR IGNORE INTO class_teachers (class_id,teacher_id,status,invited_by) VALUES (?,?,'active',?)").bind(invite.class_id,player.id,invite.invited_by),
         env.DB.prepare("UPDATE class_teacher_invites SET status='accepted',decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending'").bind(invite.id),
       ]);
     } else {
