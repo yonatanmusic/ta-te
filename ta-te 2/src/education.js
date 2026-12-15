@@ -65,7 +65,7 @@ function validPattern(pattern,meter,bars) {
 }
 export async function handleEducationApi(request,env) {
   const path=new URL(request.url).pathname;
-  if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')) return null;
+  if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')) return null;
   if(request.method!=='GET') {
     const origin=request.headers.get('Origin');
     if(origin&&origin!==new URL(request.url).origin) return json({error:'origin_not_allowed'},403);
@@ -105,6 +105,9 @@ export async function handleEducationApi(request,env) {
     const [users,applications,classes]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
+        (SELECT COALESCE(SUM(x.attempts),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_attempts,
+        (SELECT COALESCE(SUM(x.best_stars),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_stars,
+        (SELECT COUNT(*) FROM assignment_progress ap WHERE ap.student_id=p.id AND ap.completed_at IS NOT NULL) AS assignment_completions,
         (EXISTS(SELECT 1 FROM teacher_roles tr WHERE tr.player_id=p.id) OR EXISTS(SELECT 1 FROM owner_roles o WHERE o.player_id=p.id)) AS is_teacher
         FROM players p LEFT JOIN player_progress pp ON pp.player_id=p.id ORDER BY p.username COLLATE NOCASE`).all(),
       env.DB.prepare(`SELECT a.id,a.player_id,a.message,a.created_at,p.username FROM teacher_applications a
@@ -112,7 +115,43 @@ export async function handleEducationApi(request,env) {
       env.DB.prepare('SELECT COUNT(*) AS n FROM classes').first(),
     ]);
     const rows=users.results||[];
-    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
+    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
+  }
+
+  const assignmentMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})(?:\/(repetitions))?$/);
+  if(assignmentMatch) {
+    const assignmentId=assignmentMatch[1],sub=assignmentMatch[2]||'';
+    const assignment=await env.DB.prepare(`SELECT a.id,a.class_id,a.title,a.instructions,a.meter,a.level,a.bars,a.bpm,a.pattern_json,a.target_successes,a.active,c.name AS class_name
+      FROM class_assignments a JOIN classes c ON c.id=a.class_id WHERE a.id=?`).bind(assignmentId).first();
+    if(!assignment||!assignment.active)return json({error:'assignment_not_found'},404);
+    const membership=await env.DB.prepare("SELECT status FROM class_memberships WHERE class_id=? AND student_id=? AND status='active'").bind(assignment.class_id,player.id).first();
+    if(!membership)return json({error:'class_access_required'},403);
+    if(sub===''&&request.method==='GET') {
+      const progress=await env.DB.prepare('SELECT successful_attempts,completed_at FROM assignment_progress WHERE assignment_id=? AND student_id=?').bind(assignmentId,player.id).first();
+      return json({assignment:{id:assignment.id,classId:assignment.class_id,className:assignment.class_name,title:assignment.title,instructions:assignment.instructions,meter:assignment.meter,level:assignment.level,bars:assignment.bars,bpm:assignment.bpm,pattern:JSON.parse(assignment.pattern_json),targetSuccesses:assignment.target_successes,successfulAttempts:Number(progress?.successful_attempts||0),completedAt:progress?.completed_at||null}});
+    }
+    if(sub==='repetitions'&&request.method==='POST') {
+      let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+      const attemptId=clean(data.attemptId,36),stars=Number(data.stars);
+      if(!/^[a-f0-9-]{36}$/i.test(attemptId)||!Number.isInteger(stars)||stars<0||stars>3)return json({error:'attempt_invalid'},400);
+      const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM assignment_attempts WHERE student_id=? AND created_at>strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").bind(player.id).first();
+      if(Number(recent?.n||0)>=40)return json({error:'attempt_rate_limited'},429);
+      const last=await env.DB.prepare("SELECT created_at FROM assignment_attempts WHERE student_id=? ORDER BY created_at DESC LIMIT 1").bind(player.id).first();
+      if(last?.created_at&&Date.now()-Date.parse(last.created_at)<2000)return json({error:'attempt_too_soon'},429);
+      const successful=stars>=2?1:0;
+      const inserted=await env.DB.prepare('INSERT OR IGNORE INTO assignment_attempts (id,assignment_id,student_id,stars,successful) VALUES (?,?,?,?,?)').bind(attemptId,assignmentId,player.id,stars,successful).run();
+      if(!Number(inserted.meta?.changes||0))return json({error:'attempt_already_recorded'},409);
+      const totals=await env.DB.prepare('SELECT COUNT(*) AS n FROM assignment_attempts WHERE assignment_id=? AND student_id=? AND successful=1').bind(assignmentId,player.id).first();
+      const count=Number(totals?.n||0),completed=count>=Number(assignment.target_successes);
+      await env.DB.prepare(`INSERT INTO assignment_progress (assignment_id,student_id,successful_attempts,completed_at)
+        VALUES (?,?,?,CASE WHEN ? THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END)
+        ON CONFLICT(assignment_id,student_id) DO UPDATE SET
+          successful_attempts=excluded.successful_attempts,
+          completed_at=COALESCE(assignment_progress.completed_at,excluded.completed_at),
+          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(assignmentId,player.id,count,completed?1:0).run();
+      return json({successful:Boolean(successful),stars,successfulAttempts:count,targetSuccesses:Number(assignment.target_successes),completed});
+    }
+    return json({error:'not_found'},404);
   }
 
   const revokeTeacher=path.match(/^\/api\/owner\/teachers\/([a-f0-9-]{36})$/);
@@ -219,13 +258,21 @@ export async function handleEducationApi(request,env) {
         WHERE m.class_id=? AND m.status='active' ORDER BY p.username`).bind(classId).all()).results||[]:[];
       const pending=teacher?(await env.DB.prepare(`SELECT m.id,p.username,m.created_at FROM class_memberships m JOIN players p ON p.id=m.student_id
         WHERE m.class_id=? AND m.status='pending' ORDER BY m.created_at`).bind(classId).all()).results||[]:[];
-      const assignments=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? ORDER BY created_at DESC").bind(classId).all()).results||[];
-      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
+      const assignments=(await env.DB.prepare(`SELECT a.id,a.title,a.instructions,a.meter,a.level,a.bars,a.bpm,a.pattern_json,a.target_successes,a.due_at,a.active,a.created_at,
+        (SELECT COUNT(*) FROM assignment_progress ap WHERE ap.assignment_id=a.id AND ap.completed_at IS NOT NULL) AS completed_students
+        FROM class_assignments a WHERE a.class_id=? ORDER BY a.created_at DESC`).bind(classId).all()).results||[];
+      const assignmentProgress=(await env.DB.prepare(`SELECT ap.assignment_id,ap.student_id,ap.successful_attempts,ap.completed_at,p.username,pp.settings_json
+        FROM assignment_progress ap JOIN players p ON p.id=ap.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
+        JOIN class_memberships m ON m.student_id=ap.student_id AND m.class_id=? AND m.status='active'
+        JOIN class_assignments a ON a.id=ap.assignment_id AND a.class_id=?`).bind(classId,classId).all()).results||[];
+      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Number(settings.level||s.unlocked_stage||1),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)}}),pending,assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})}))});
     }
     if(sub==='assignments'&&request.method==='GET') {
       if(!member||member.status!=='active')return json({error:'class_access_required'},403);
-      const rows=(await env.DB.prepare("SELECT id,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at,active,created_at FROM class_assignments WHERE class_id=? AND active=1 ORDER BY created_at DESC").bind(classId).all()).results||[];
-      return json({assignments:rows.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active)}))});
+      const rows=(await env.DB.prepare(`SELECT a.id,a.title,a.instructions,a.meter,a.level,a.bars,a.bpm,a.pattern_json,a.target_successes,a.due_at,a.active,a.created_at,
+        ap.successful_attempts,ap.completed_at FROM class_assignments a LEFT JOIN assignment_progress ap ON ap.assignment_id=a.id AND ap.student_id=?
+        WHERE a.class_id=? AND a.active=1 ORDER BY a.created_at DESC`).bind(player.id,classId).all()).results||[];
+      return json({assignments:rows.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),successfulAttempts:Number(a.successful_attempts||0),completedAt:a.completed_at||null}))});
     }
     if(!teacher) return json({error:'class_teacher_required'},403);
     if(sub==='requests'&&request.method==='POST') {
