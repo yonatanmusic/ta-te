@@ -90,7 +90,7 @@ export function battle(root, stage) {
     warmthFill.style.width = `${progress.warmth}%`;
     blessingValue.textContent = `${progress.blessing}%`;
     warmthValue.textContent = `${progress.warmth}%`;
-    cupEl.className = `fighter ship player-cup cold-${Math.min(4, Math.floor((100 - progress.warmth) / 25))} skin-${store.get('cupSkin') || 'default'}`;
+    cupEl.className = `fighter ship player-cup cold-${Math.min(4, Math.floor((100 - progress.warmth) / 25))} skin-${store.get('cupSkin') || 'default'} accessory-${store.get('cupAccessory') || 'none'}`;
     cupEl.classList.toggle('frozen', progress.warmth <= 0);
     scene.classList.toggle('cup-frozen', progress.warmth <= 0);
   };
