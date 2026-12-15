@@ -24,7 +24,11 @@ async function api(path,data){
 }
 const errorMessage={
  not_signed_in:'Please sign in first, then open Education again.',
- owner_access_required:'This area is only available to the site owner.',
+ owner_access_required:'This area is only available to an Owner.',
+ already_owner:'That account is already an Owner.',
+ account_not_found:'No account with that username was found.',
+ last_owner_required:'At least one Owner must remain.',
+ owner_not_found:'That account is not an Owner.',
  teacher_access_required:'Teacher permission is required.',
  application_pending:'You already have a pending teacher application.',
  application_cooldown:'Please wait before submitting another teacher application.',
@@ -34,7 +38,8 @@ const errorMessage={
  join_request_rate_limited:'You have reached the daily class-request limit.',
  join_request_cooldown:'Please wait before requesting this class again.',
  class_not_found_or_closed:'That class code is invalid or the class is closed.',
- assignment_invalid:'Please check the rhythm, meter, level, and assignment settings.'
+ assignment_invalid:'Please check the rhythm, meter, level, and assignment settings.',
+ username_invalid:'Enter a valid username (3–20 letters, numbers, _ or -).'
 };
 function fail(error){return errorMessage[error.message]||error.message.replaceAll('_',' ');}
 function statusBox(message){return el('p',{className:'education-notice','aria-live':'polite'},message);}
@@ -57,6 +62,26 @@ async function load(){
   const sections=[header];
   if(me.isOwner){
    const owner=await api('/api/owner/overview');
+   const ownersData=await api('/api/owner/owners');
+   const ownerManagement=card('Owner management',el('p',{className:'education-muted'},'Owners can administer the entire site. Promote only accounts you trust; the final Owner cannot be removed.'));
+   for(const o of ownersData.owners){
+    ownerManagement.append(el('div',{className:'education-row'},
+     el('div',{},el('strong',{},o.displayName+' (@'+o.username+')'),el('p',{className:'education-muted'},o.isCurrent?'Your account':'Owner since '+new Date(o.grantedAt).toLocaleDateString())),
+     action(o.isCurrent?'Leave Owner role':'Remove Owner',async()=>{
+      if(!confirm(o.isCurrent?'Give up your Owner role? Another Owner must remain.':'Remove Owner permissions from this account?'))return;
+      try{await api('/api/owner/owners/'+o.id,{action:'revoke'});load();}catch(err){ownerManagement.append(statusBox(fail(err)));}
+     })));
+   }
+   const promoteUsername=input('ownerUsername','Existing account username');
+   const promoteForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{await api('/api/owner/owners',{username:promoteUsername.value});load();}catch(err){ownerManagement.append(statusBox(fail(err)));}}},field('Promote an existing account',promoteUsername),action('Grant Owner status',()=>{},'submit'));
+   ownerManagement.append(promoteForm);
+   const notification=await api('/api/owner/notifications');
+   const notificationCard=card('Push notifications for teacher requests',
+    el('p',{className:'education-muted'},'Subscribe to this randomly generated ntfy topic. Notifications contain no student names or application details.'),
+    el('code',{},notification.topic),
+    el('a',{href:notification.subscribeUrl,target:'_blank',rel:'noopener noreferrer',className:'education-button'},'Open ntfy topic'),
+    action('Copy topic',async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox('Topic copied. Subscribe to it in the ntfy app.'));}catch{notificationCard.append(statusBox('Copy was unavailable. Select the topic text above.'));}})
+   );
    const apps=card('Teacher applications',el('p',{className:'education-muted'},'Only you can see these applications and their pending count.'));
    if(!owner.applications.length)apps.append(el('p',{},'No pending applications.'));
    for(const a of owner.applications){
@@ -64,11 +89,12 @@ async function load(){
     apps.append(row);
    }
    const users=card('All app users',el('p',{className:'education-muted'},owner.users.length+' accounts · '+owner.classCount+' classes'));
-   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages','Rhythm points','Teacher'].map(x=>el('th',{},x)))));
+   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages','Rhythm points','Teacher','Owner'].map(x=>el('th',{},x)))));
    const tbody=el('tbody');
-   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.rhythmPoints),el('td',{},u.isTeacher?'Yes':'No')));
+   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.rhythmPoints),el('td',{},u.isTeacher?'Yes':'No'),el('td',{},u.isOwner?'Yes':'No')));
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
+   sections.push(el('div',{className:'education-grid'},ownerManagement,notificationCard));
   }
   if(me.isTeacher){
    const create=card('Create a class');

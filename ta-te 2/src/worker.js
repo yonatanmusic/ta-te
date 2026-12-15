@@ -11,9 +11,9 @@ const json = (data, status = 200) => Response.json(data, { status });
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const educationResponse = await handleEducationApi(request, env);
+    const educationResponse = await handleEducationApi(request, env, ctx);
     if (educationResponse) return educationResponse;
     const accountResponse = await handleAccountApi(request, env);
     if (accountResponse) return accountResponse;

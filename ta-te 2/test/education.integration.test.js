@@ -1,7 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
+import { notifyOwners } from "../src/education.js";
 
-const api=(path,options={})=>exports.default.fetch("https://ta-te.test"+path,options);
+const api=(path,options={},ctx)=>exports.default.fetch("https://ta-te.test"+path,options,ctx);
 const json=value=>JSON.stringify(value);
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
@@ -111,4 +112,49 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(shared.coTeachers.map(t=>t.id)).toContain(first.user.id);
   expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
  });
+ it("supports multiple Owners, restricts management to Owners, and protects the final Owner",async()=>{
+  const owner=await register("owner"),second=await register("second"),outsider=await register("outsider");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const forbidden=await api("/api/owner/owners",{headers:{Cookie:outsider.cookie}});
+  expect(forbidden.status).toBe(403);
+  const promoted=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:second.user.username})});
+  expect(promoted.status).toBe(201);
+  const secondOwnerView=await api("/api/owner/overview",{headers:{Cookie:second.cookie}});
+  expect(secondOwnerView.status).toBe(200);
+  const roster=await (await api("/api/owner/owners",{headers:{Cookie:second.cookie}})).json();
+  expect(roster.owners).toHaveLength(2);
+  const revoke=await api("/api/owner/owners/"+owner.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  expect(revoke.status).toBe(200);
+  const lastOwner=await api("/api/owner/owners/"+second.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  expect(lastOwner.status).toBe(409);
+  const nonOwnerPromote=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:outsider.cookie},body:json({username:outsider.user.username})});
+  expect(nonOwnerPromote.status).toBe(403);
+ });
+
+ it("creates per-Owner ntfy topics and sends a generic notification without application details",async()=>{
+  const owner=await register("owner"),applicant=await register("applicant");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const topicResponse=await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
+  expect(topicResponse.status).toBe(200);
+  const topic=(await topicResponse.json()).topic;
+  expect(topic).toMatch(/^ta-te-owner-[a-z2-9]{32}$/);
+  const stable=await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json();
+  expect(stable.topic).toBe(topic);
+  const denied=await api("/api/owner/notifications",{headers:{Cookie:applicant.cookie}});
+  expect(denied.status).toBe(403);
+  const sends=[];
+  await notifyOwners(env,async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});});
+  expect(sends).toHaveLength(1);
+  expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
+  expect(sends[0].options.body).toContain("new teacher application");
+  expect(sends[0].options.body).not.toContain(applicant.user.username);
+  expect(sends[0].options.body).not.toContain("private application message");
+  const pending=[];
+  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async()=>new Response(null,{status:200})});
+  expect(submitted.status).toBe(201);
+  await Promise.all(pending);
+ });
+
 });

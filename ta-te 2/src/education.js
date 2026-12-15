@@ -14,6 +14,25 @@ const token = (bytes=8) => {
   const values=new Uint8Array(bytes); crypto.getRandomValues(values);
   return [...values].map(v=>alphabet[v % alphabet.length]).join('');
 };
+async function ensureOwnerTopic(env, playerId) {
+  let row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
+  if(row?.topic) return row.topic;
+  const topic='ta-te-owner-'+token(32).toLowerCase();
+  await env.DB.prepare('INSERT OR IGNORE INTO owner_notification_preferences (player_id,topic) VALUES (?,?)').bind(playerId,topic).run();
+  row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
+  return row?.topic||topic;
+}
+export async function notifyOwners(env, send=fetch) {
+  const result=await env.DB.prepare('SELECT player_id FROM owner_roles').all();
+  await Promise.allSettled((result.results||[]).map(async ({player_id}) => {
+    const topic=await ensureOwnerTopic(env,player_id);
+    await send('https://ntfy.sh/'+encodeURIComponent(topic),{
+      method:'POST',
+      headers:{Title:'Ta-Te',Priority:'default',Tags:'bell',Click:'https://ta-te.netpage.workers.dev/education'},
+      body:'A new teacher application is waiting for review. Open the Owner dashboard.',
+    });
+  }));
+}
 const cookieToken = (request) => {
   const item=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-ta_te_session='));
   return item ? item.slice('__Host-ta_te_session='.length) : '';
@@ -63,7 +82,7 @@ function validPattern(pattern,meter,bars) {
   const ticks=pattern.reduce((sum,id)=>sum+CELLS[id].len,0);
   return ticks===barTicks(meter)*bars;
 }
-export async function handleEducationApi(request,env) {
+export async function handleEducationApi(request,env,ctx) {
   const path=new URL(request.url).pathname;
   if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')) return null;
   if(request.method!=='GET') {
@@ -80,7 +99,7 @@ export async function handleEducationApi(request,env) {
       studentClasses(env,player.id),
     ]);
     const ownerPending=owner ? await env.DB.prepare("SELECT COUNT(*) AS n FROM teacher_applications WHERE status='pending'").first() : null;
-    return json({isOwner:Boolean(owner),isTeacher:Boolean(teacher),application:application||null,ownerPending:Number(ownerPending?.n||0),studentClasses:classes,teacherClasses:teacher?await teacherClasses(env,player.id):[]});
+    return json({playerId:player.id,isOwner:Boolean(owner),isTeacher:Boolean(teacher),application:application||null,ownerPending:Number(ownerPending?.n||0),studentClasses:classes,teacherClasses:teacher?await teacherClasses(env,player.id):[]});
   }
 
   if(path==='/api/education/teacher-applications'&&request.method==='POST') {
@@ -97,7 +116,55 @@ export async function handleEducationApi(request,env) {
     try {
       await env.DB.prepare('INSERT INTO teacher_applications (id,player_id,message) VALUES (?,?,?)').bind(id,player.id,message).run();
     } catch(e) { if(String(e?.message||'').includes('UNIQUE constraint failed')) return json({error:'application_pending'},409); throw e; }
+    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env,ctx.ntfyFetch||fetch).catch(()=>{}));
     return json({application:{id,status:'pending'}},201);
+  }
+
+  if(path==='/api/owner/owners'&&request.method==='GET') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    const rows=(await env.DB.prepare(`SELECT o.player_id,o.granted_at,p.username,pp.settings_json
+      FROM owner_roles o JOIN players p ON p.id=o.player_id
+      LEFT JOIN player_progress pp ON pp.player_id=p.id
+      ORDER BY o.granted_at ASC,p.username COLLATE NOCASE`).all()).results||[];
+    return json({owners:rows.map(r=>{let settings={};try{settings=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.player_id,username:r.username,displayName:clean(settings.name||r.username,30),grantedAt:r.granted_at,isCurrent:r.player_id===player.id};})});
+  }
+
+  if(path==='/api/owner/owners'&&request.method==='POST') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const username=clean(data.username,20).toLowerCase();
+    if(!/^[a-z0-9_-]{3,20}$/.test(username)) return json({error:'username_invalid'},400);
+    const target=await env.DB.prepare('SELECT id,username FROM players WHERE username=?').bind(username).first();
+    if(!target) return json({error:'account_not_found'},404);
+    if(await isOwner(env,target.id)) return json({error:'already_owner'},409);
+    const topic='ta-te-owner-'+token(32).toLowerCase();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO owner_roles (player_id,granted_by) VALUES (?,?)').bind(target.id,player.id),
+      env.DB.prepare("INSERT INTO owner_role_audit (id,actor_player_id,target_player_id,action) VALUES (?,?,?,'granted')").bind(crypto.randomUUID(),player.id,target.id),
+      env.DB.prepare('INSERT OR IGNORE INTO owner_notification_preferences (player_id,topic) VALUES (?,?)').bind(target.id,topic),
+    ]);
+    return json({ok:true,owner:{id:target.id,username:target.username}},201);
+  }
+
+  const ownerRevocation=path.match(/^\/api\/owner\/owners\/([a-f0-9-]{36})$/);
+  if(ownerRevocation&&request.method==='POST') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    if(data.action!=='revoke') return json({error:'owner_action_invalid'},400);
+    const target=ownerRevocation[1];
+    if(!await isOwner(env,target)) return json({error:'owner_not_found'},404);
+    const result=await env.DB.batch([
+      env.DB.prepare('DELETE FROM owner_roles WHERE player_id=? AND (SELECT COUNT(*) FROM owner_roles)>1').bind(target),
+      env.DB.prepare("INSERT INTO owner_role_audit (id,actor_player_id,target_player_id,action) SELECT ?,?,?,'revoked' WHERE changes()>0").bind(crypto.randomUUID(),player.id,target),
+    ]);
+    if(!Number(result?.[0]?.meta?.changes||0)) return json({error:'last_owner_required'},409);
+    return json({ok:true});
+  }
+
+  if(path==='/api/owner/notifications'&&request.method==='GET') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    const topic=await ensureOwnerTopic(env,player.id);
+    return json({topic,subscribeUrl:'https://ntfy.sh/'+encodeURIComponent(topic)});
   }
 
   if(path==='/api/owner/overview'&&request.method==='GET') {
@@ -105,14 +172,15 @@ export async function handleEducationApi(request,env) {
     const [users,applications,classes]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
-        (EXISTS(SELECT 1 FROM teacher_roles tr WHERE tr.player_id=p.id) OR EXISTS(SELECT 1 FROM owner_roles o WHERE o.player_id=p.id)) AS is_teacher
+        (EXISTS(SELECT 1 FROM teacher_roles tr WHERE tr.player_id=p.id) OR EXISTS(SELECT 1 FROM owner_roles o WHERE o.player_id=p.id)) AS is_teacher,
+        EXISTS(SELECT 1 FROM owner_roles o WHERE o.player_id=p.id) AS is_owner
         FROM players p LEFT JOIN player_progress pp ON pp.player_id=p.id ORDER BY p.username COLLATE NOCASE`).all(),
       env.DB.prepare(`SELECT a.id,a.player_id,a.message,a.created_at,p.username FROM teacher_applications a
         JOIN players p ON p.id=a.player_id WHERE a.status='pending' ORDER BY a.created_at ASC`).all(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM classes').first(),
     ]);
     const rows=users.results||[];
-    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),isTeacher:Boolean(r.is_teacher),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
+    return json({users:rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Number(s.level||r.unlocked_stage||1),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};}),applications:applications.results||[],classCount:Number(classes?.n||0)});
   }
 
   const revokeTeacher=path.match(/^\/api\/owner\/teachers\/([a-f0-9-]{36})$/);
