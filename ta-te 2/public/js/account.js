@@ -91,6 +91,10 @@ function errorText(error) {
     username_taken: 'accountUsernameTaken',
     too_large: 'accountRequestTooLarge',
     origin_not_allowed: 'accountOriginBlocked',
+    email_service_unavailable: 'accountEmailServiceUnavailable',
+    email_rate_limited: 'accountEmailRateLimited',
+    email_delivery_failed: 'accountEmailDeliveryFailed',
+    recovery_invalid: 'accountResetInvalid',
   };
   return t(messages[error.message] || 'accountRequestFailed');
 }
@@ -103,10 +107,40 @@ export function accountPage(root) {
   let educationPending = 0;
   let message = '';
   let formValues = { username: '', email: '', identifier: '', password: '' };
+  const query = new URLSearchParams(location.search);
+  let resetToken = query.get('reset') || '';
+  if(query.get('verified')==='1') message=t('accountEmailVerified');
+  else if(query.get('verification')==='invalid') message=t('accountVerificationInvalid');
 
   const render = () => {
     const title = h('h1', {}, t('account'));
     const status = h('p', { class: 'account-message', 'aria-live': 'polite' }, message);
+
+    if (!user && resetToken) {
+      const newPassword=h('input',{name:'password',type:'password',required:true,minlength:'10',maxlength:'128',autocomplete:'new-password',placeholder:t('password')});
+      const resetForm=h('form',{class:'account-form',onsubmit:async event=>{
+        event.preventDefault();if(busy)return;busy=true;
+        try{
+          await request('/api/auth/password-reset/complete',{token:resetToken,password:new FormData(resetForm).get('password')});
+          resetToken='';const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('reset');history.replaceState({},'',cleanUrl.pathname+cleanUrl.hash);
+          mode='login';message=t('accountResetComplete');
+        }catch(error){message=errorText(error);}
+        finally{busy=false;render();}
+      }},passwordField(t('password'),newPassword),button(busy?t('pleaseWait'):t('accountResetPassword'),()=>{},'primary',{type:'submit',disabled:busy}));
+      root.replaceChildren(title,h('section',{class:'panel account-panel'},h('h2',{},t('accountResetPassword')),resetForm,status));
+      return;
+    }
+    if (!user && mode==='forgot') {
+      const email=h('input',{name:'email',type:'email',required:true,maxlength:'254',autocomplete:'email',placeholder:t('email')});
+      const resetRequestForm=h('form',{class:'account-form',onsubmit:async event=>{
+        event.preventDefault();if(busy)return;busy=true;
+        try{await request('/api/auth/password-reset/request',{email:new FormData(resetRequestForm).get('email')});message=t('accountResetRequestSent');}
+        catch(error){message=errorText(error);}
+        finally{busy=false;render();}
+      }},h('p',{class:'account-help'},t('accountResetRequest')),h('label',{},t('email'),email),button(busy?t('pleaseWait'):t('accountResetPassword'),()=>{},'primary',{type:'submit',disabled:busy}));
+      root.replaceChildren(title,h('section',{class:'panel account-panel'},h('h2',{},t('accountResetPassword')),resetRequestForm,button(t('accountBackToSignIn'),()=>{mode='login';message='';render();},'quiet'),status));
+      return;
+    }
     if (!user) {
       const username = h('input', { name: 'username', required: true, minlength: '3', maxlength: '20', autocomplete: 'username', placeholder: t('username'), value: formValues.username });
       const email = h('input', { name: 'email', type: 'email', maxlength: '254', autocomplete: 'email', placeholder: t('emailOptional'), value: formValues.email });
@@ -137,7 +171,9 @@ export function accountPage(root) {
           if (importingGuest) store.clearProfileScope(guestScope);
           syncLocal(progress);
           formValues = { username: '', email: '', identifier: '', password: '' };
-          message = t('accountSignedIn');
+          message = mode==='register'&&payload.user.email
+            ? (payload.emailVerificationSent?t('accountVerificationSent'):payload.emailServiceConfigured?t('accountVerificationDeliveryFailed'):t('accountVerificationUnavailable'))
+            : t('accountSignedIn');
         } catch (error) {
           message = errorText(error);
         } finally {
@@ -157,11 +193,21 @@ export function accountPage(root) {
         h('div', { class: 'account-tabs' },
           button(t('signIn'), () => { mode = 'login'; message = ''; render(); }, mode === 'login' ? 'chip on' : 'chip'),
           button(t('createAccount'), () => { mode = 'register'; message = ''; render(); }, mode === 'register' ? 'chip on' : 'chip')),
-        form, status,
+        form,
+        mode==='login'?button(t('accountForgotPassword'),()=>{mode='forgot';message='';render();},'quiet'):null,
+        status,
         h('p', { class: 'account-help' }, t('accountEmailLimit'))));
       return;
     }
 
+    const verificationAction = user.email&&!user.emailVerified
+      ? h('div',{class:'account-verification'},h('p',{class:'account-help'},t('accountVerificationUnavailable')),button(busy?t('pleaseWait'):t('accountResendVerification'),async()=>{
+          if(busy)return;busy=true;
+          try{await request('/api/auth/email/verification',{});message=t('accountVerificationSent');}
+          catch(error){message=errorText(error);}
+          finally{busy=false;render();}
+        },'quiet'))
+      : null;
     const teaItems = (progress?.teas || []).map((id) => h('li', {}, teaName(id)));
     const achievements = (progress?.achievements || []).map((item) => {
       const name = ACHIEVEMENTS[item.id];
@@ -212,6 +258,7 @@ export function accountPage(root) {
           store.setProfileScope('guest');
           user = null; progress = null; message = t('accountSignedOut'); render();
         }, 'quiet')),
+      verificationAction,
       h('h3', {}, t('profileDetails')), displayNameForm, usernameForm,
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
