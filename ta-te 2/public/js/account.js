@@ -68,6 +68,17 @@ function guestSnapshot() {
   };
 }
 
+function passwordField(label, input) {
+  const toggle = button('👁', () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    toggle.setAttribute('aria-label', t(visible ? 'hidePassword' : 'showPassword'));
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.title = t(visible ? 'hidePassword' : 'showPassword');
+  }, 'password-toggle', { 'aria-label': t('showPassword'), 'aria-pressed': 'false', title: t('showPassword') });
+  return h('label', {}, label, h('span', { class: 'password-field' }, input, toggle));
+}
+
 function errorText(error) {
   const messages = {
     username_invalid: 'accountUsernameInvalid',
@@ -89,6 +100,7 @@ export function accountPage(root) {
   let user = null;
   let progress = null;
   let busy = false;
+  let educationPending = 0;
   let message = '';
   let formValues = { username: '', email: '', identifier: '', password: '' };
 
@@ -137,7 +149,7 @@ export function accountPage(root) {
           ? h('label', {}, t('username'), username)
           : h('label', {}, t('usernameOrVerifiedEmail'), identifier),
         mode === 'register' ? h('label', {}, t('emailOptional'), email) : null,
-        h('label', {}, t('password'), password),
+        passwordField(t('password'), password),
         h('p', { class: 'account-help' }, mode === 'register' ? t('accountPasswordHelp') : t('accountEmailLoginHelp')),
         mode === 'register' ? guestImport : null,
         button(busy ? t('pleaseWait') : t(mode === 'register' ? 'createAccount' : 'signIn'), () => {}, 'primary', { type: 'submit', disabled: busy }));
@@ -189,11 +201,12 @@ export function accountPage(root) {
       } catch (error) { message = errorText(error); }
       finally { busy = false; render(); }
     } }, h('label', {}, t('username'), usernameInput),
-      h('label', {}, t('confirmPassword'), passwordInput),
+      passwordField(t('confirmPassword'), passwordInput),
       button(busy ? t('pleaseWait') : t('changeUsername'), () => {}, 'primary', { type: 'submit', disabled: busy }));
 
     root.replaceChildren(title, h('section', { class: 'panel account-panel' },
       h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, displayName), h('p', {}, '@' + user.username)),
+        h('a', { href: '/education.html', class: 'account-education-link' }, educationPending ? `Education dashboard · ${educationPending} pending` : 'Education dashboard'),
         button(t('signOut'), async () => {
           await request('/api/auth/logout', {});
           store.setProfileScope('guest');
@@ -210,11 +223,15 @@ export function accountPage(root) {
   };
 
   root.replaceChildren(h('p', {}, t('pleaseWait')));
-  request('/api/auth/me').then((payload) => {
+  request('/api/auth/me').then(async (payload) => {
     user = payload.user;
     if (user?.id) store.setProfileScope(`account:${user.id}`);
     progress = payload.progress || null;
     if (progress) syncLocal(progress);
+    if (user?.id) {
+      try { const education = await request('/api/education/me'); educationPending = Number(education.ownerPending || 0); }
+      catch { educationPending = 0; }
+    }
     render();
   }).catch(() => { message = t('accountOffline'); render(); });
   return () => {};
