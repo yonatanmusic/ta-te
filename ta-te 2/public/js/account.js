@@ -95,6 +95,7 @@ function errorText(error) {
     email_rate_limited: 'accountEmailRateLimited',
     email_delivery_failed: 'accountEmailDeliveryFailed',
     recovery_invalid: 'accountResetInvalid',
+    verification_invalid: 'accountVerificationInvalid',
   };
   return t(messages[error.message] || 'accountRequestFailed');
 }
@@ -109,6 +110,7 @@ export function accountPage(root) {
   let formValues = { username: '', email: '', identifier: '', password: '' };
   const query = new URLSearchParams(location.search);
   let resetToken = query.get('reset') || '';
+  let verifyToken = query.get('verify') || '';
   if(query.get('verified')==='1') message=t('accountEmailVerified');
   else if(query.get('verification')==='invalid') message=t('accountVerificationInvalid');
 
@@ -116,6 +118,20 @@ export function accountPage(root) {
     const title = h('h1', {}, t('account'));
     const status = h('p', { class: 'account-message', 'aria-live': 'polite' }, message);
 
+    if (verifyToken) {
+      const confirmVerification=button(busy?t('pleaseWait'):t('accountVerifyEmail'),async()=>{
+        if(busy)return;busy=true;
+        try{
+          await request('/api/auth/verify-email',{token:verifyToken});
+          verifyToken='';const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('verify');history.replaceState({},'',cleanUrl.pathname+cleanUrl.hash);
+          if(user)user.emailVerified=true;
+          message=t('accountEmailVerified');
+        }catch(error){message=errorText(error);}
+        finally{busy=false;render();}
+      },'primary',{disabled:busy});
+      root.replaceChildren(title,h('section',{class:'panel account-panel'},h('h2',{},t('accountVerifyEmail')),h('p',{class:'account-help'},t('accountVerifyPrompt')),confirmVerification,status));
+      return;
+    }
     if (resetToken) {
       const newPassword=h('input',{name:'password',type:'password',required:true,minlength:'10',maxlength:'128',autocomplete:'new-password',placeholder:t('password')});
       const resetForm=h('form',{class:'account-form',onsubmit:async event=>{
