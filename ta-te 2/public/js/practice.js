@@ -1,9 +1,31 @@
-import { t, store } from './i18n.js?v=19';
+import { t, store } from './i18n.js?v=20';
 import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS, LEVELS, BARS } from './rhythm.js';
 import { play, openMic, tapSound, audio } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { fits, full } from './slots.js';
 import { h, button, strip, choices, cellBlock, cellName, meterSelect } from './ui.js';
+
+const PRACTICE_DAILY_CAP = 40;
+async function earnPracticePoints(requested) {
+  const response = await fetch('/api/progress/practice', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: requested }),
+  });
+  if (response.status !== 401) {
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'practice_reward_failed');
+    store.set('rp', data.rhythmPoints);
+    return { earned: data.pointsAwarded, balance: data.rhythmPoints, capped: data.dailyCapReached };
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const used = store.get('practiceRewardDate') === today ? Number(store.get('practiceRewardPoints') || 0) : 0;
+  const earned = Math.max(0, Math.min(requested, PRACTICE_DAILY_CAP - used));
+  const balance = Number(store.get('rp') || 0) + earned;
+  store.set('practiceRewardDate', today); store.set('practiceRewardPoints', used + earned); store.set('rp', balance);
+  return { earned, balance, capped: used + earned >= PRACTICE_DAILY_CAP };
+}
+const practiceRewardLine = (reward) => h('p', { class: 'reward-points' },
+  reward.earned ? t('practiceRpEarned', { n: reward.earned }) : reward.capped ? t('practiceRpCap') : t('practiceRpTryAgain'));
 
 const settings = {
   level: LEVELS.includes(Number(store.get('level'))) ? Number(store.get('level')) : 1,
@@ -117,13 +139,15 @@ export function practice(root, mode) {
       const s = score(take.expected, heard, useMic && saved !== null ? Number(saved) : null);
       view.mark(noteList(pattern), s.results);
       const seen = [...new Set(s.results.map((r) => r.status))];
+      const requestedReward = [0, 2, 5, 8][s.stars] || 0;
+      const reward = requestedReward ? await earnPracticePoints(requestedReward) : { earned: 0, capped: false };
       result.replaceChildren(
         h('div', { class: 'stars', 'aria-label': `${s.stars} / 3` },
           [1, 2, 3].map((i) => h('span', { class: i <= s.stars ? 'full' : '' }))),
         h('h2', {}, t(`stars${s.stars}`)),
         h('p', { class: 'key' }, seen.map((k) => h('span', { class: `mark ${k}` }, t(k)))),
         s.extra ? h('p', {}, t('extra', { n: s.extra })) : '',
-        playback || '');
+        practiceRewardLine(reward), playback || '');
     }
 
     const wordsToggle = button(t(settings.words ? 'hideWords' : 'showWords'), () => {
@@ -146,7 +170,7 @@ export function practice(root, mode) {
     let done = false;
     const cards = options.map((o) => {
       const view = strip(o, look({ small: true }));
-      const card = h('button', { type: 'button', class: 'option', onclick: () => {
+      const card = h('button', { type: 'button', class: 'option', onclick: async () => {
         if (done) return;
         done = true;
         halt();
@@ -154,6 +178,7 @@ export function practice(root, mode) {
         card.classList.add(ok ? 'is-right' : 'is-wrong');
         cards[options.findIndex((x) => same(x, pattern))].classList.add('is-right');
         status.textContent = t(ok ? 'right' : 'wrong');
+        if (ok) { const reward = await earnPracticePoints(2); after.append(practiceRewardLine(reward)); }
         after.append(button(t('next'), fresh, 'primary'));
       } }, view);
       return card;
@@ -169,7 +194,7 @@ export function practice(root, mode) {
     const status = h('p', { class: 'status', 'aria-live': 'polite' }, t('buildAsk'));
     const holder = h('div');
     const tray = h('div', { class: 'tray', dir: 'ltr' });
-    const check = button(t('check'), () => {
+    const check = button(t('check'), async () => {
       checked = true;
       halt();
       const ok = same(draft, pattern);
@@ -177,6 +202,7 @@ export function practice(root, mode) {
       holder.replaceChildren(strip(draft, look()));
       holder.firstChild.classList.add(ok ? 'is-right' : 'is-wrong');
       if (!ok) holder.append(h('div', { class: 'is-right' }, strip(pattern, look())));
+      if (ok) { const reward = await earnPracticePoints(2); holder.append(practiceRewardLine(reward)); }
       check.disabled = true;
       clear.hidden = true;
       tray.replaceChildren(button(t('next'), fresh, 'primary'));

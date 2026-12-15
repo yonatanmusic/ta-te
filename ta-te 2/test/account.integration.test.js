@@ -59,7 +59,28 @@ describe("Ta-Te account and progression API", () => {
     expect(equipped.status).toBe(200);
     expect((await equipped.json()).selectedItem).toBe('cup_mint');
     const shop = await api('/api/shop', { headers: { Cookie: cookie } });
-    expect((await shop.json()).rhythmPoints).toBe(70);
+    const shopData = await shop.json();
+    expect(shopData.rhythmPoints).toBe(70);
+    expect(shopData.items).toHaveLength(20);
+    expect(shopData.items.filter((item) => item.type === 'color')).toHaveLength(12);
+    expect(shopData.items.filter((item) => item.type === 'accessory')).toHaveLength(8);
+
+    const practiceReward = () => api('/api/progress/practice', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ points: 8 }) });
+    for (let i = 0; i < 5; i++) expect((await practiceReward()).status).toBe(200);
+    const capped = await practiceReward();
+    expect((await capped.json()).pointsAwarded).toBe(0);
+    expect((await api('/api/progress', { headers: { Cookie: cookie } })).status).toBe(200);
+    const afterPractice = await api('/api/progress', { headers: { Cookie: cookie } });
+    expect((await afterPractice.json()).rhythmPoints).toBe(110);
+
+    const accessoryBuy = await api('/api/shop/buy', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'acc_star' }) });
+    expect(accessoryBuy.status).toBe(200);
+    expect((await accessoryBuy.json()).rhythmPoints).toBe(20);
+    const accessoryEquip = await api('/api/shop/equip', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: json({ item: 'acc_star' }) });
+    expect(accessoryEquip.status).toBe(200);
+    const accessoryEquipped = await accessoryEquip.json();
+    expect(accessoryEquipped.selectedAccessory).toBe('acc_star');
+    expect(accessoryEquipped.selectedColor).toBe('cup_mint');
 
     const logout = await api("/api/auth/logout", {
       method: "POST",
@@ -76,7 +97,7 @@ describe("Ta-Te account and progression API", () => {
       body: json({ identifier: username, password }),
     });
     expect(login.status).toBe(200);
-    expect((await login.json()).progress.rhythmPoints).toBe(70);
+    expect((await login.json()).progress.rhythmPoints).toBe(20);
   });
 
   it("rejects weak passwords and invalid usernames", async () => {

@@ -1,11 +1,11 @@
-import { t, store, lang } from './i18n.js?v=19';
+import { t, store, lang } from './i18n.js?v=20';
 import { h, button, strip, cellBlock, cellName } from './ui.js';
 import { noteList } from './rhythm.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
 import { STAGES, countBars, loadRhythm, scoreGuardian, starsFor } from './battle-rules.js';
 import { SHIP, sky, guardianFor } from './battle-art.js?v=19';
-import { stageName, teaName, bossLook, unlocked } from './galaxy.js?v=19';
+import { stageName, teaName, bossLook, unlocked } from './galaxy.js?v=20';
 
 const CAL_BPM = 70;
 const art = (markup, cls) => { const d = h('div', { class: cls }); d.innerHTML = markup; return d; };
@@ -90,7 +90,7 @@ export function battle(root, stage) {
     warmthFill.style.width = `${progress.warmth}%`;
     blessingValue.textContent = `${progress.blessing}%`;
     warmthValue.textContent = `${progress.warmth}%`;
-    cupEl.className = `fighter ship player-cup cold-${Math.min(4, Math.floor((100 - progress.warmth) / 25))} skin-${store.get('cupSkin') || 'default'}`;
+    cupEl.className = `fighter ship player-cup cold-${Math.min(4, Math.floor((100 - progress.warmth) / 25))} skin-${store.get('cupSkin') || 'default'} accessory-${store.get('cupAccessory') || 'none'}`;
     cupEl.classList.toggle('frozen', progress.warmth <= 0);
     scene.classList.toggle('cup-frozen', progress.warmth <= 0);
   };

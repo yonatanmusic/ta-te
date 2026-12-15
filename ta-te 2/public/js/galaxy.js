@@ -1,5 +1,5 @@
 // The home page: a star map of the planets watched over by the Ancient Celestial Coffee Sphinx. (refresh-spirals-v2)
-import { t, lang, store } from './i18n.js?v=19';
+import { t, lang, store } from './i18n.js?v=20';
 import { h } from './ui.js';
 import { STAGES } from './battle-rules.js';
 import { GUARDIANS, SHIP, planetLook } from './battle-art.js?v=19';
@@ -185,7 +185,7 @@ export function galaxy(root) {
         h('span', { dir: 'ltr' }, s.meters.join('  ')),
         h('span', { class: 'planet-stars', dir: 'ltr', 'aria-label': `${stars(n)} / 3 stars` }, [1, 2, 3].map((v) => h('i', { class: v <= stars(n) ? 'full' : '' }, '★'))),
         owned(n) ? h('em', {}, teaName(n)) : null),
-      n === next && open ? art(SHIP, 'here') : null,
+      n === next && open ? art(SHIP, `here skin-${store.get('cupSkin') || 'default'} accessory-${store.get('cupAccessory') || 'none'}`) : null,
     ];
     const cls = `node${owned(n) ? ' mine' : ''}${open ? '' : ' locked'}${n === next ? ' next' : ''}`;
     const style = `left:${x}%; top:${y}px`;

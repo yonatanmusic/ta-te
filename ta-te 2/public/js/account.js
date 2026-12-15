@@ -1,6 +1,6 @@
-import { t, lang, store } from './i18n.js?v=19';
+import { t, lang, store } from './i18n.js?v=20';
 import { h, button } from './ui.js';
-import { teaName } from './galaxy.js?v=19';
+import { teaName } from './galaxy.js?v=20';
 
 const ACHIEVEMENTS = {
   first_harvest: ['First Harvest', 'הקטיף הראשון'],
@@ -35,7 +35,8 @@ function syncLocal(progress) {
   if (!progress) return;
   store.set('rp', progress.rhythmPoints);
   store.set('unlockedStage', progress.unlockedStage);
-  store.set('cupSkin', progress.settings?.selectedItem || 'default');
+  store.set('cupSkin', progress.settings?.selectedColor || progress.settings?.selectedItem || 'default');
+  store.set('cupAccessory', progress.settings?.selectedAccessory || 'none');
   store.set('ownedItems', JSON.stringify(progress.settings?.ownedItems || []));
   progress.planets.forEach((planet) => store.set(`won${planet.stage}`, Math.max(Number(store.get(`won${planet.stage}`) || 0), planet.stars)));
   progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
