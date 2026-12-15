@@ -344,6 +344,8 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .account-form label { display: grid; gap: .25rem; font-weight: 600; }
 .account-form input { min-width: 0; }
 .account-help { color: var(--soft); font-size: .9rem; }
+.guest-import-option { display: flex !important; align-items: flex-start; gap: .55rem; font-weight: 400 !important; font-size: .88rem; line-height: 1.35; }
+.guest-import-option input { width: auto; flex: none; margin-top: .2rem; }
 .account-message { color: var(--soft); font-weight: 600; }
 .account-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .account-heading h2 { margin: 0; }
