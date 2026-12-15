@@ -329,6 +329,29 @@ export async function handleAccountApi(request, env) {
     return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
   }
 
+  if (path === '/api/profile/username' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const username = cleanName(data.username);
+    const password = String(data.password || '');
+    if (!validName(username)) return json({ error: 'username_invalid' }, 400);
+    if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
+    const credentials = await env.DB.prepare('SELECT password_hash, password_salt FROM players WHERE id = ?').bind(player.id).first();
+    const candidate = await passwordHash(password, credentials.password_salt);
+    if (!safeEqual(candidate, credentials.password_hash)) return json({ error: 'credentials_invalid' }, 401);
+    try {
+      const updated = await env.DB.prepare("UPDATE players SET username = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?")
+        .bind(username, player.id).run();
+      if (!updated.meta?.changes) return json({ error: 'profile_update_failed' }, 409);
+    } catch (error) {
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'username_taken' }, 409);
+      throw error;
+    }
+    return json({ username });
+  }
+
+
   if (path === '/api/auth/logout' && request.method === 'POST') {
     const token = cookieToken(request);
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run();

@@ -77,6 +77,7 @@ function errorText(error) {
     credentials_invalid: 'accountCredentialsInvalid',
     rate_limited: 'accountRateLimited',
     registration_unavailable: 'accountRegistrationUnavailable',
+    username_taken: 'accountUsernameTaken',
     too_large: 'accountRequestTooLarge',
     origin_not_allowed: 'accountOriginBlocked',
   };
@@ -154,13 +155,51 @@ export function accountPage(root) {
       const name = ACHIEVEMENTS[item.id];
       return h('li', {}, name ? name[lang === 'he' ? 1 : 0] : item.id.replaceAll('_', ' '));
     });
+    const displayName = String(progress?.settings?.name || '').trim() || user.username;
+    const displayNameInput = h('input', { name: 'displayName', maxlength: '30', value: displayName, autocomplete: 'nickname' });
+    const displayNameForm = h('form', { class: 'account-form', onsubmit: async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      const name = String(new FormData(displayNameForm).get('displayName') || '').trim();
+      if (name.length > 30) { message = t('accountDisplayNameInvalid'); render(); return; }
+      busy = true;
+      try {
+        await request('/api/profile/settings', { settings: { name } });
+        progress.settings = { ...(progress.settings || {}), name };
+        store.set('name', name);
+        message = t('accountDisplayNameSaved');
+      } catch (error) { message = errorText(error); }
+      finally { busy = false; render(); }
+    } }, h('label', {}, t('displayName'), displayNameInput),
+      button(busy ? t('pleaseWait') : t('saveChanges'), () => {}, 'primary', { type: 'submit', disabled: busy }));
+
+    const usernameInput = h('input', { name: 'newUsername', required: true, minlength: '3', maxlength: '20', value: user.username, autocomplete: 'username' });
+    const passwordInput = h('input', { name: 'confirmPassword', type: 'password', required: true, minlength: '10', maxlength: '128', autocomplete: 'current-password' });
+    const usernameForm = h('form', { class: 'account-form', onsubmit: async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      const data = new FormData(usernameForm);
+      busy = true;
+      try {
+        const changed = await request('/api/profile/username', {
+          username: data.get('newUsername'), password: data.get('confirmPassword'),
+        });
+        user.username = changed.username;
+        message = t('accountUsernameSaved');
+      } catch (error) { message = errorText(error); }
+      finally { busy = false; render(); }
+    } }, h('label', {}, t('username'), usernameInput),
+      h('label', {}, t('confirmPassword'), passwordInput),
+      button(busy ? t('pleaseWait') : t('changeUsername'), () => {}, 'primary', { type: 'submit', disabled: busy }));
+
     root.replaceChildren(title, h('section', { class: 'panel account-panel' },
-      h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, user.username), h('p', {}, user.email || t('usernameOnlyAccount'))),
+      h('div', { class: 'account-heading' }, h('div', {}, h('h2', {}, displayName), h('p', {}, '@' + user.username)),
         button(t('signOut'), async () => {
           await request('/api/auth/logout', {});
           store.setProfileScope('guest');
           user = null; progress = null; message = t('accountSignedOut'); render();
         }, 'quiet')),
+      h('h3', {}, t('profileDetails')), displayNameForm, usernameForm,
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
         h('div', {}, h('strong', {}, String((progress?.planets || []).reduce((n, p) => n + p.stars, 0))), h('span', {}, t('starsTotal'))),
