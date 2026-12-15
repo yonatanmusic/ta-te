@@ -61,17 +61,39 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
 async function boot() {
   let scope = 'guest';
+  let user = null;
   let authResolved = false;
   try {
     const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
     if (response.ok) {
       const payload = await response.json();
-      scope = payload.user?.id ? `account:${payload.user.id}` : 'guest';
+      user = payload.user;
+      scope = user?.id ? `account:${user.id}` : 'guest';
       authResolved = true;
     }
   } catch { /* Keep guest mode available while offline. */ }
-  if (authResolved) store.migrateLegacyProfile(scope);
+  if (authResolved) store.migrateLegacyProfile('guest');
   store.setProfileScope(scope);
+  if (user?.id) {
+    try {
+      const response = await fetch('/api/progress', { credentials: 'same-origin' });
+      if (response.ok) {
+        const progress = await response.json();
+        for (let stage = 1; stage <= 30; stage++) {
+          store.set(`won${stage}`, 0);
+          store.set(`tea${stage}`, '0');
+        }
+        store.set('rp', progress.rhythmPoints);
+        store.set('unlockedStage', progress.unlockedStage);
+        store.set('cupSkin', progress.settings?.selectedColor || progress.settings?.selectedItem || 'default');
+        store.set('cupAccessory', progress.settings?.selectedAccessory || 'none');
+        store.set('ownedItems', JSON.stringify(progress.settings?.ownedItems || []));
+        store.set('achievements', JSON.stringify((progress.achievements || []).map((item) => item.id)));
+        progress.planets.forEach((planet) => store.set(`won${planet.stage}`, planet.stars));
+        progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
+      }
+    } catch { /* The signed-in UI can retry its own account request. */ }
+  }
   render();
 }
 boot();
