@@ -153,7 +153,6 @@ export function slots(id) {
   }
   // Eighth, quarter, eighth has its own word: sin-ko-pa.
   if (id === 'syn') ['sin', 'ko', 'tied', 'pa'].forEach((key, i) => { out[i].key = key; });
-  if (id === 'edq') ['te', 'hold', 'hold'].forEach((key, i) => { if (out[i]) out[i].key = key; });
   return out;
 }
 

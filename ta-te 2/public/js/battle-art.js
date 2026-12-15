@@ -130,7 +130,6 @@ export const GUARDIANS = NAMES.map(([name, he], index) => ({
   name, he, art: guardianArt(index), color: PALETTES[index][0], light: PALETTES[index][1], accent: PALETTES[index][2],
   title: name.split(' the ')[1] || name,
 }));
-export const BOSSES = GUARDIANS.map((guardian) => guardian.art);
 export const guardianFor = (stage) => GUARDIANS[(stage - 1) % GUARDIANS.length];
 export const planetLook = (stage) => {
   const g = guardianFor(stage);

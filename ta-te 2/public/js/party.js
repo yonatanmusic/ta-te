@@ -8,7 +8,6 @@ const session = {
   get() { try { return JSON.parse(sessionStorage.getItem('game')); } catch { return null; } },
   set(v) { try { v ? sessionStorage.setItem('game', JSON.stringify(v)) : sessionStorage.removeItem('game'); } catch { /* ignore */ } },
 };
-export const savedGame = () => session.get();
 
 const setup = { teams: 2, level: 1, meter: '4/4', bars: 1, bpm: 70, rounds: 3, types: ['say', 'match', 'build'] };
 const teamName = (i) => t(`team${i}`);

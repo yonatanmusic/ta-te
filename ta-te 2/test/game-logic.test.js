@@ -318,3 +318,16 @@ test('planet stars remain a three-star best result rather than a replay counter'
   assert.equal(starsFor({ turns: 3, accuracySum: 2.4 }), 2);
   assert.equal(starsFor({ turns: 3, accuracySum: 1.8 }), 1);
 });
+
+test('the eighth plus dotted quarter figure reads ta-te-a with no blank syllable', async () => {
+  const { slots, WORDS } = await import('../public/js/rhythm.js');
+  const words = slots('edq').map((s) => (s.key === 'hold' ? '-a' : WORDS.en[s.key]));
+  assert.deepEqual(words, ['ta', 'te', '-a']);
+  assert.ok(slots('edq').every((s) => s.key === 'hold' || WORDS.he[s.key]));
+});
+
+test('sign-up accepts ordinary email addresses and still rejects malformed ones', async () => {
+  const { validEmail } = await import('../src/account.js');
+  for (const ok of ['', 'yoni@gmail.com', 'mark@x.com', 'teacher@school.org.il', 'sara.s@example.co']) assert.equal(validEmail(ok), true, ok);
+  for (const bad of ['plain', 'a@b', '@x.com', 'a b@x.com', 'a@@x.com']) assert.equal(validEmail(bad), false, bad);
+});
