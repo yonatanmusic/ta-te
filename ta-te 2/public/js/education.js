@@ -64,9 +64,17 @@ async function load(){
     apps.append(row);
    }
    const users=card('All app users',el('p',{className:'education-muted'},owner.users.length+' accounts · '+owner.classCount+' classes'));
-   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages completed','Stage attempts','Best stars','Rhythm points','Assignments completed','Teacher'].map(x=>el('th',{},x)))));
+   const table=el('table',{},el('thead',{},el('tr',{},...['Student','Level','Stages completed','Stage attempts','Best stars','Rhythm points','Assignments completed','Teacher','Stage details'].map(x=>el('th',{},x)))));
    const tbody=el('tbody');
-   for(const u of owner.users)tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.totalAttempts),el('td',{},u.totalStars),el('td',{},u.rhythmPoints),el('td',{},u.assignmentCompletions),el('td',{},u.isTeacher?'Yes':'No')));
+   for(const u of owner.users){
+    const stageTable=el('table',{},el('thead',{},el('tr',{},...['Stage','Best stars','Attempts'].map(x=>el('th',{},x)))));
+    const stageBody=el('tbody');
+    for(const stage of (u.stageProgress||[]))stageBody.append(el('tr',{},el('td',{},stage.stage),el('td',{},stage.bestStars+'/3'),el('td',{},stage.attempts)));
+    if(!u.stageProgress?.length)stageBody.append(el('tr',{},el('td',{colSpan:'3'},'No recorded stage attempts yet.')));
+    stageTable.append(stageBody);
+    const details=el('details',{},el('summary',{},'View stage breakdown'),stageTable);
+    tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.totalAttempts),el('td',{},u.totalStars),el('td',{},u.rhythmPoints),el('td',{},u.assignmentCompletions),el('td',{},u.isTeacher?'Yes':'No'),el('td',{},details)));
+   }
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
   }
