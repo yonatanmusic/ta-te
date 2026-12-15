@@ -85,4 +85,28 @@ describe("owner, classes, and rhythm assignments",()=>{
   const pending=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({code:klass.joinCode})});
   expect(pending.status).toBe(409);
  });
+
+ it("supports optional co-teachers only after owner approval and invite acceptance",async()=>{
+  const owner=await register("owner"),first=await register("teacher"),second=await register("teacher");
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  for(const t of [first,second]){
+   const app=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:t.cookie},body:json({message:"Teaching application"})});
+   expect(app.status).toBe(201);
+   const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
+   const pending=overview.applications.find(x=>x.username===t.user.username);
+   const approved=await api("/api/owner/teacher-applications/"+pending.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve"})});
+   expect(approved.status).toBe(200);
+  }
+  const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({name:"Shared teaching"})});
+  const {class:klass}=await created.json();
+  const invite=await api("/api/classes/"+klass.id+"/teachers",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({username:second.user.username})});
+  expect(invite.status).toBe(201);
+  const incoming=await (await api("/api/education/teacher-invitations",{headers:{Cookie:second.cookie}})).json();
+  expect(incoming.invitations).toHaveLength(1);
+  const accepted=await api("/api/education/teacher-invitations/"+incoming.invitations[0].id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({decision:"accept"})});
+  expect(accepted.status).toBe(200);
+  const shared=await (await api("/api/classes/"+klass.id,{headers:{Cookie:second.cookie}})).json();
+  expect(shared.coTeachers.map(t=>t.id)).toContain(first.user.id);
+  expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
+ });
 });
