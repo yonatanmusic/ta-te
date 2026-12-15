@@ -74,8 +74,14 @@ async function load(){
    create.append(form);
    const classes=card('My classes',renderClasses(me.teacherClasses,true));
    sections.push(el('div',{className:'education-grid'},create,classes));
+   const invites=await api('/api/education/teacher-invitations').catch(()=>({invitations:[]}));
+   if(invites.invitations.length){
+    const incoming=card('Co-teacher invitations');
+    for(const invitation of invites.invitations)incoming.append(el('div',{className:'education-row'},el('span',{},invitation.className+' · invited by '+invitation.invitedBy),el('div',{className:'education-actions'},action('Accept',async()=>{await api('/api/education/teacher-invitations/'+invitation.id,{decision:'accept'});load();}),action('Decline',async()=>{await api('/api/education/teacher-invitations/'+invitation.id,{decision:'decline'});load();}))));
+    sections.push(incoming);
+   }
   }
-  if(!me.isTeacher){
+  if(!me.isTeacher&&!me.isOwner){
    const apply=card('Apply to become a teacher');
    if(me.application?.status==='pending')apply.append(statusBox('Your application is awaiting the site owner’s review. You do not need to submit it again.'));
    else if(me.application?.status==='approved')apply.append(statusBox('Your teacher permission is active. Refresh this page.'));
@@ -84,13 +90,14 @@ async function load(){
     const form=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{await api('/api/education/teacher-applications',{message:message.value});load();}catch(err){apply.append(statusBox(fail(err)));}}},field('Message to the site owner (optional)',message),action('Send teacher application',()=>{},'submit'));
     apply.append(form);
    }
-   const join=card('Join a class');
-   const code=input('code','8-character class code');
-   const form=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{const r=await api('/api/classes/join',{code:code.value});join.append(statusBox('Request sent to '+r.request.className+'. The class teacher will review it.'));}catch(err){join.append(statusBox(fail(err)));}}},field('Class code',code),action('Request to join',()=>{},'submit'));
-   join.append(el('p',{className:'education-muted'},'Ask your teacher for the class code. Your request is sent only to the teachers of that class; it does not notify other students.'),form);
-   const my=card('My classes',renderClasses(me.studentClasses,false));
-   sections.push(el('div',{className:'education-grid'},apply,join,my));
+   sections.push(apply);
   }
+  const join=card('Join a class');
+  const code=input('code','8-character class code');
+  const joinForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{const r=await api('/api/classes/join',{code:code.value});join.append(statusBox('Request sent to '+r.request.className+'. The class teacher will review it.'));}catch(err){join.append(statusBox(fail(err)));}}},field('Class code',code),action('Request to join',()=>{},'submit'));
+  join.append(el('p',{className:'education-muted'},'Ask your teacher for the class code. Your request is sent only to the teachers of that class; it does not notify other students.'),joinForm);
+  const my=card('My classes as a student',renderClasses(me.studentClasses,false));
+  sections.push(el('div',{className:'education-grid'},join,my));
   root.replaceChildren(...sections);
  }catch(err){root.replaceChildren(el('h1',{},'Education'),statusBox(fail(err)),el('a',{href:'/'},'Back to Ta-Te'));}
 }
