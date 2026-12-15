@@ -401,9 +401,8 @@ describe("Ta-Te account and progression API", () => {
     const verifyToken = crypto.randomUUID().replaceAll("-", "").padEnd(64, "a");
     await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
       .bind(await hashToken(verifyToken), payload.user.id, email, new Date(Date.now()+86400000).toISOString()).run();
-    const verify = await api("/api/auth/verify-email?token="+verifyToken);
-    expect(verify.status).toBe(302);
-    expect(verify.headers.get("Location")).toContain("verified=1");
+    const verify = await api("/api/auth/verify-email",{method:"POST",headers:{"Content-Type":"application/json"},body:json({token:verifyToken})});
+    expect(verify.status).toBe(200);
     const player = await env.DB.prepare("SELECT email_verified FROM players WHERE id=?").bind(payload.user.id).first();
     expect(player.email_verified).toBe(1);
     const emailLogin = await api("/api/auth/login", {
