@@ -237,7 +237,7 @@ function normalizeGuestProgress(value) {
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop')) return null;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile')) return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
 
   if (path === '/api/auth/register' && request.method === 'POST') {
@@ -390,6 +390,56 @@ export async function handleAccountApi(request, env) {
     const player = await currentPlayer(request, env);
     if (!player) return json({ error: 'not_signed_in' }, 401);
     return json(await progressSnapshot(env, player.id));
+  }
+
+  if (path === '/api/profile/settings' && request.method === 'POST') {
+    const player = await currentPlayer(request, env);
+    if (!player) return json({ error: 'not_signed_in' }, 401);
+    let data; try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    const incoming = data.settings;
+    const allowed = new Set(['name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll']);
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) ||
+        Object.keys(incoming).length === 0 || Object.keys(incoming).some((key) => !allowed.has(key))) {
+      return json({ error: 'profile_settings_invalid' }, 400);
+    }
+    const clean = {};
+    for (const [key, value] of Object.entries(incoming)) {
+      if (key === 'name') {
+        if (typeof value !== 'string' || value.length > 30) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.name = value.trim();
+      } else if (key === 'level') {
+        if (!Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 8) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.level = Number(value);
+      } else if (key === 'meter') {
+        if (!['2/4','3/4','4/4','5/4','5/8','6/8','7/8','9/8','11/8','12/8','13/8','15/8','17/16'].includes(value)) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.meter = value;
+      } else if (key === 'bars') {
+        if (![1, 2, 4].includes(Number(value))) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.bars = Number(value);
+      } else if (key === 'bpm') {
+        if (![55, 70, 90].includes(Number(value))) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.bpm = Number(value);
+      } else if (key === 'lag') {
+        if (!Number.isFinite(Number(value)) || Number(value) < -1 || Number(value) > 1) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.lag = Number(value);
+      } else if (key === 'tutorial') {
+        if (value !== 'done') return json({ error: 'profile_settings_invalid' }, 400);
+        clean.tutorial = value;
+      } else if (key === 'openAll') {
+        if (!['0', '1'].includes(String(value))) return json({ error: 'profile_settings_invalid' }, 400);
+        clean.openAll = String(value);
+      }
+    }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const row = await env.DB.prepare('SELECT settings_json FROM player_progress WHERE player_id = ?').bind(player.id).first();
+      const oldSettings = row?.settings_json || '{}';
+      let settings = {}; try { settings = JSON.parse(oldSettings); } catch { settings = {}; }
+      Object.assign(settings, clean);
+      const update = await env.DB.prepare("UPDATE player_progress SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE player_id = ? AND settings_json = ?")
+        .bind(JSON.stringify(settings), player.id, oldSettings).run();
+      if (update.meta?.changes) return json({ settings: clean });
+    }
+    return json({ error: 'profile_settings_conflict' }, 409);
   }
 
   if (path === '/api/progress/practice' && request.method === 'POST') {

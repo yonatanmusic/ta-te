@@ -45,6 +45,10 @@ function syncLocal(progress) {
   store.set('achievements', JSON.stringify((progress.achievements || []).map((item) => item.id)));
   progress.planets.forEach((planet) => store.set(`won${planet.stage}`, planet.stars));
   progress.teas.forEach((id) => store.set(`tea${id}`, '1'));
+  for (const key of ['name', 'level', 'meter', 'bars', 'bpm', 'lag', 'tutorial', 'openAll']) {
+    if (Object.prototype.hasOwnProperty.call(progress.settings || {}, key)) store.set(key, progress.settings[key]);
+    else if (store.get(key) !== null) store.set(key, store.get(key));
+  }
 }
 
 function guestSnapshot() {
