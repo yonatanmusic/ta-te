@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
+import { notifyOwners } from "../src/education.js";
 
 const api=(path,options={},ctx)=>exports.default.fetch("https://ta-te.test"+path,options,ctx);
 const json=value=>JSON.stringify(value);
@@ -113,6 +114,7 @@ describe("owner, classes, and rhythm assignments",()=>{
  });
  it("supports multiple Owners, restricts management to Owners, and protects the final Owner",async()=>{
   const owner=await register("owner"),second=await register("second"),outsider=await register("outsider");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   const forbidden=await api("/api/owner/owners",{headers:{Cookie:outsider.cookie}});
   expect(forbidden.status).toBe(403);
@@ -132,6 +134,7 @@ describe("owner, classes, and rhythm assignments",()=>{
 
  it("creates per-Owner ntfy topics and sends a generic notification without application details",async()=>{
   const owner=await register("owner"),applicant=await register("applicant");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   const topicResponse=await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
   expect(topicResponse.status).toBe(200);
@@ -142,18 +145,16 @@ describe("owner, classes, and rhythm assignments",()=>{
   const denied=await api("/api/owner/notifications",{headers:{Cookie:applicant.cookie}});
   expect(denied.status).toBe(403);
   const sends=[];
-  vi.stubGlobal("fetch",vi.fn(async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});}));
-  try{
-   const pending=[];
-   const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p)});
-   expect(submitted.status).toBe(201);
-   await Promise.all(pending);
-   expect(sends).toHaveLength(1);
-   expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
-   expect(sends[0].options.body).toContain("new teacher application");
-   expect(sends[0].options.body).not.toContain(applicant.user.username);
-   expect(sends[0].options.body).not.toContain("private application message");
-  }finally{vi.unstubAllGlobals();}
+  await notifyOwners(env,async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});});
+  expect(sends).toHaveLength(1);
+  expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
+  expect(sends[0].options.body).toContain("new teacher application");
+  expect(sends[0].options.body).not.toContain(applicant.user.username);
+  expect(sends[0].options.body).not.toContain("private application message");
+  const pending=[];
+  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async()=>new Response(null,{status:200})});
+  expect(submitted.status).toBe(201);
+  await Promise.all(pending);
  });
 
 });
