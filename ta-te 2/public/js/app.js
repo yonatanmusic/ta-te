@@ -16,11 +16,14 @@ const header = document.getElementById('top');
 let cleanup = null;
 let profileSyncTimer = null;
 let profileSyncPending = {};
+let profileSyncScope = null;
 let profileSyncInFlight = false;
 
 function queueProfileSetting(event) {
   const { key, value, scope } = event.detail || {};
   if (!key || !/^account:[a-z0-9-]+$/i.test(scope || '') || scope !== store.getProfileScope()) return;
+  if (profileSyncScope !== scope) profileSyncPending = {};
+  profileSyncScope = scope;
   profileSyncPending[key] = value;
   clearTimeout(profileSyncTimer);
   profileSyncTimer = setTimeout(flushProfileSettings, 500);
@@ -29,6 +32,7 @@ function queueProfileSetting(event) {
 async function flushProfileSettings() {
   if (profileSyncInFlight || !Object.keys(profileSyncPending).length || !/^account:[a-z0-9-]+$/i.test(store.getProfileScope())) return;
   const scope = store.getProfileScope();
+  if (profileSyncScope !== scope) { profileSyncPending = {}; profileSyncScope = null; return; }
   const settings = profileSyncPending;
   profileSyncPending = {};
   profileSyncInFlight = true;
@@ -39,10 +43,10 @@ async function flushProfileSettings() {
     });
     if (!response.ok) throw new Error('profile_settings_sync_failed');
   } catch {
-    if (scope === store.getProfileScope()) profileSyncPending = { ...settings, ...profileSyncPending };
+    if (scope === store.getProfileScope() && profileSyncScope === scope) profileSyncPending = { ...settings, ...profileSyncPending };
   } finally {
     profileSyncInFlight = false;
-    if (Object.keys(profileSyncPending).length && scope === store.getProfileScope()) {
+    if (Object.keys(profileSyncPending).length && profileSyncScope === store.getProfileScope()) {
       clearTimeout(profileSyncTimer);
       profileSyncTimer = setTimeout(flushProfileSettings, 1500);
     }
@@ -50,6 +54,11 @@ async function flushProfileSettings() {
 }
 
 addEventListener('ta-te:profile-setting', queueProfileSetting);
+addEventListener('ta-te:profile-scope-changed', () => {
+  clearTimeout(profileSyncTimer);
+  profileSyncPending = {};
+  profileSyncScope = null;
+});
 addEventListener('online', flushProfileSettings);
 
 function applyProfileSettings(settings = {}) {
