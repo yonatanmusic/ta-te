@@ -86,15 +86,29 @@ async function clearLoginAttempts(env, request, identifier) {
   await env.DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').bind(key).run();
 }
 
-async function recordLoginAttempt(env, request, identifier) {
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_FAILURES = 10;
+const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
+
+async function loginAttemptKey(request, identifier) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const key = await digest(`${ip}| ${identifier}`);
+  return digest(`${ip}| ${identifier}`);
+}
+
+async function isRateLimited(env, request, identifier) {
+  const key = await loginAttemptKey(request, identifier);
+  const row = await env.DB.prepare('SELECT blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
+  return Boolean(row?.blocked_until && Date.parse(row.blocked_until) > Date.now());
+}
+
+async function recordFailedAttempt(env, request, identifier) {
+  const key = await loginAttemptKey(request, identifier);
   const now = Date.now();
   const row = await env.DB.prepare('SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   if (row?.blocked_until && Date.parse(row.blocked_until) > now) return false;
-  const inWindow = row && now - Date.parse(row.window_started_at) < 15 * 60 * 1000;
+  const inWindow = row && now - Date.parse(row.window_started_at) < RATE_LIMIT_WINDOW_MS;
   const attempts = inWindow ? Number(row.attempts) + 1 : 1;
-  const blocked = attempts >= 8 ? new Date(now + 15 * 60 * 1000).toISOString() : null;
+  const blocked = attempts >= RATE_LIMIT_MAX_FAILURES ? new Date(now + RATE_LIMIT_COOLDOWN_MS).toISOString() : null;
   await env.DB.prepare(`INSERT INTO login_attempts (attempt_key, attempts, window_started_at, blocked_until)
     VALUES (?, ?, ?, ?) ON CONFLICT(attempt_key) DO UPDATE SET attempts=excluded.attempts,
     window_started_at=excluded.window_started_at, blocked_until=excluded.blocked_until`)
@@ -191,24 +205,40 @@ export async function handleAccountApi(request, env) {
     if (!validName(username)) return json({ error: 'username_invalid' }, 400);
     if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
-    if (!await recordLoginAttempt(env, request, 'register:' + username)) return json({ error: 'rate_limited' }, 429);
-    const id = crypto.randomUUID();
-    const salt = randomToken(16);
-    const hash = await passwordHash(password, salt);
+    const registrationKey = 'register:' + username;
+    if (await isRateLimited(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
+    let stage = 'id_generation';
     try {
-      await env.DB.batch([
-        env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
-          .bind(id, username, email || null, hash, salt),
-        env.DB.prepare('INSERT INTO player_progress (player_id) VALUES (?)').bind(id),
-      ]);
+      const id = crypto.randomUUID();
+      const salt = randomToken(16);
+      stage = 'password_hash';
+      const hash = await passwordHash(password, salt);
+      stage = 'database_insert';
+      try {
+        await env.DB.batch([
+          env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
+            .bind(id, username, email || null, hash, salt),
+          env.DB.prepare('INSERT INTO player_progress (player_id) VALUES (?)').bind(id),
+        ]);
+      } catch (error) {
+        if (String(error?.message || '').includes('UNIQUE constraint failed')) {
+          if (!await recordFailedAttempt(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
+          return json({ error: 'account_exists' }, 409);
+        }
+        throw error;
+      }
+      stage = 'clear_rate_limit';
+      await clearLoginAttempts(env, request, registrationKey);
+      stage = 'session_creation';
+      const cookie = await startSession(request, env, id);
+      stage = 'progress_snapshot';
+      const progress = await progressSnapshot(env, id);
+      return json({ user: { id, username, email: email || null, emailVerified: false }, progress }, 201, { 'Set-Cookie': cookie });
     } catch (error) {
-      if (String(error?.message || '').includes('UNIQUE constraint failed')) return json({ error: 'account_exists' }, 409);
-      console.error('Account registration failed:', error instanceof Error ? error.message : 'unknown error');
+      // Log only the failing stage and exception class; never log credentials or identifiers.
+      console.error('Account registration failed', { stage, errorName: error instanceof Error ? error.name : 'UnknownError' });
       return json({ error: 'registration_unavailable' }, 503);
     }
-    await clearLoginAttempts(env, request, 'register:' + username);
-    const cookie = await startSession(request, env, id);
-    return json({ user: { id, username, email: email || null, emailVerified: false }, progress: await progressSnapshot(env, id) }, 201, { 'Set-Cookie': cookie });
   }
 
   if (path === '/api/auth/login' && request.method === 'POST') {
@@ -217,12 +247,15 @@ export async function handleAccountApi(request, env) {
     const identifier = cleanName(data.identifier);
     const password = String(data.password || '');
     if (!identifier || password.length > 128) return json({ error: 'credentials_invalid' }, 400);
-    if (!await recordLoginAttempt(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
+    if (await isRateLimited(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
     const player = await env.DB.prepare('SELECT id, username, email, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email = ? AND email_verified = 1)')
       .bind(identifier, identifier).first();
     const salt = player?.password_salt || 'ta-te-dummy-salt';
     const hash = await passwordHash(password, salt);
-    if (!player || !safeEqual(hash, player.password_hash)) return json({ error: 'credentials_invalid' }, 401);
+    if (!player || !safeEqual(hash, player.password_hash)) {
+      if (!await recordFailedAttempt(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
+      return json({ error: 'credentials_invalid' }, 401);
+    }
     await clearLoginAttempts(env, request, identifier);
     const cookie = await startSession(request, env, player.id);
     return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
