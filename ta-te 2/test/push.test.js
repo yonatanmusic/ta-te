@@ -38,10 +38,10 @@ test('Web Push aes128gcm payload round-trips through ECDH and HKDF', async () =>
   const peer = await crypto.subtle.importKey('raw', serverPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
   const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, receiver.privateKey, 256));
   const prkKey = await extract(auth, shared);
-  const ikm = await expand(prkKey, concat(Buffer.from('WebPush: info\\0'), receiverPublic, serverPublic), 32);
+  const ikm = await expand(prkKey, concat(Buffer.from('WebPush: info\0'), receiverPublic, serverPublic), 32);
   const prk = await extract(salt, ikm);
-  const cek = await expand(prk, Buffer.from('Content-Encoding: aes128gcm\\0'), 16);
-  const nonce = await expand(prk, Buffer.from('Content-Encoding: nonce\\0'), 12);
+  const cek = await expand(prk, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await expand(prk, Buffer.from('Content-Encoding: nonce\0'), 12);
   const aes = await crypto.subtle.importKey('raw', cek, { name: 'AES-GCM' }, false, ['decrypt']);
   const plaintext = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, aes, ciphertext));
   assert.equal(plaintext[plaintext.length - 1], 2);
