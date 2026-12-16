@@ -1,6 +1,6 @@
 const encoder = new TextEncoder();
 const json = (data, status = 200) => Response.json(data, { status });
-const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const fromB64 = (value) => {
   const raw=String(value||'').replace(/-/g,'+').replace(/_/g,'/');
   const padded=raw+'='.repeat((4-raw.length%4)%4);
@@ -41,12 +41,12 @@ async function encryptPayload(subscription,payload){
  const asPublic=new Uint8Array(await crypto.subtle.exportKey('raw',ephemeral.publicKey));
  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:receiver},ephemeral.privateKey,256));
  const prkKey=await hkdfExtract(auth,shared);
- const info=concat(encoder.encode('WebPush: info\\0'),uaPublic,asPublic);
+ const info=concat(encoder.encode('WebPush: info'),new Uint8Array([0]),uaPublic,asPublic);
  const ikm=await hkdfExpand(prkKey,info,32);
  const salt=crypto.getRandomValues(new Uint8Array(16));
  const prk=await hkdfExtract(salt,ikm);
- const cek=await hkdfExpand(prk,encoder.encode('Content-Encoding: aes128gcm\\0'),16);
- const nonce=await hkdfExpand(prk,encoder.encode('Content-Encoding: nonce\\0'),12);
+ const cek=await hkdfExpand(prk,concat(encoder.encode('Content-Encoding: aes128gcm'),new Uint8Array([0])),16);
+ const nonce=await hkdfExpand(prk,concat(encoder.encode('Content-Encoding: nonce'),new Uint8Array([0])),12);
  const plain=concat(encoder.encode(JSON.stringify(payload)),new Uint8Array([2]));
  const aes=await crypto.subtle.importKey('raw',cek,{name:'AES-GCM'},false,['encrypt']);
  const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,tagLength:128},aes,plain));
