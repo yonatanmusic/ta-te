@@ -91,7 +91,7 @@ async function currentPlayer(request, env) {
 
 
 async function createEmailChallenge(env, player, purpose, origin) {
-  if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN || !env.GMAIL_FROM) {
+  if (!env.GMAIL_SMTP_APP_PASSWORD || !env.GMAIL_FROM) {
     return { sent: false, reason: 'not_configured' };
   }
   if (!player?.email || !validEmail(player.email)) return { sent: false, reason: 'email_missing' };
@@ -304,7 +304,7 @@ export async function handleAccountApi(request, env) {
   }
 
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
-    if(!env.GMAIL_CLIENT_ID||!env.GMAIL_CLIENT_SECRET||!env.GMAIL_REFRESH_TOKEN||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
+    if(!env.GMAIL_SMTP_APP_PASSWORD||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
     if(!validEmail(email)||!email)return json({error:'email_invalid'},400);
@@ -388,7 +388,7 @@ export async function handleAccountApi(request, env) {
       stage = 'progress_snapshot';
       const progress = await progressSnapshot(env, id);
       let emailVerificationSent=false;
-      let emailServiceConfigured=Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM);
+      let emailServiceConfigured=Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM);
       if(email&&emailServiceConfigured){
         try{emailVerificationSent=(await createEmailChallenge(env,{id,username,email},'verify',url.origin)).sent;}
         catch(error){console.warn('Registration verification email failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
