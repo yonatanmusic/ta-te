@@ -1,6 +1,6 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail } from './email.js';
-import { uploadStudentRecording, getStudentRecording } from './recordings.js';
+import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 const encoder = new TextEncoder();
@@ -262,6 +262,7 @@ export async function handleEducationApi(request,env,ctx) {
         await env.DB.prepare('INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,?,?,?)')
           .bind(id,assignmentId,assignment.class_id,player.id,storagePath,mimeType,bytes.byteLength,expiresAt).run();
       } catch {
+        try { await deleteStudentRecording(env,storagePath); } catch {}
         return json({error:'recording_metadata_save_failed'},500);
       }
       return json({ok:true,recording:{id,expiresAt}},201);
@@ -274,13 +275,13 @@ export async function handleEducationApi(request,env,ctx) {
   if(classRecordingsMatch&&request.method==='GET') {
     const classId=classRecordingsMatch[1];
     if(!await canTeachClass(env,classId,player.id)&&!await isOwner(env,player.id)) return json({error:'teacher_access_required'},403);
-    const rows=await env.DB.prepare('SELECT r.id,r.mime_type,r.size_bytes,r.created_at,r.expires_at,p.username,a.title AS assignment_title FROM student_recordings r JOIN players p ON p.id=r.student_id JOIN class_assignments a ON a.id=r.assignment_id WHERE r.class_id=? AND r.expires_at>strftime("%Y-%m-%dT%H:%M:%fZ","now") ORDER BY r.created_at DESC LIMIT 100').bind(classId).all();
+    const rows=await env.DB.prepare(`SELECT r.id,r.mime_type,r.size_bytes,r.created_at,r.expires_at,p.username,a.title AS assignment_title FROM student_recordings r JOIN players p ON p.id=r.student_id JOIN class_assignments a ON a.id=r.assignment_id WHERE r.class_id=? AND r.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') ORDER BY r.created_at DESC LIMIT 100`).bind(classId).all();
     return json({recordings:rows.results||[]});
   }
 
   const recordingMatch=path.match(/^\/api\/recordings\/([a-f0-9-]{36})$/);
   if(recordingMatch&&request.method==='GET') {
-    const row=await env.DB.prepare('SELECT id,student_id,class_id,storage_path,mime_type FROM student_recordings WHERE id=? AND expires_at>strftime("%Y-%m-%dT%H:%M:%fZ","now")')
+    const row=await env.DB.prepare(`SELECT id,student_id,class_id,storage_path,mime_type FROM student_recordings WHERE id=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
       .bind(recordingMatch[1]).first();
     if(!row) return json({error:'recording_not_found'},404);
     const permitted=row.student_id===player.id||await canTeachClass(env,row.class_id,player.id)||await isOwner(env,player.id);
