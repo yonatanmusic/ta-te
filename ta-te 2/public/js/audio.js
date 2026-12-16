@@ -125,9 +125,10 @@ export async function openMic(onLevel) {
           await new Promise((done) => { recorder.onstop = done; recorder.stop(); });
         }
         release();
-        const url = chunks.length
-          ? URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType })) : null;
-        return { frames, url };
+        const blob = chunks.length
+          ? new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || 'audio/webm' }) : null;
+        const url = blob ? URL.createObjectURL(blob) : null;
+        return { frames, url, blob };
       },
       cancel() { if (recorder?.state === 'recording') recorder.stop(); release(); },
     };
