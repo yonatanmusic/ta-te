@@ -76,3 +76,8 @@
 .notification-test-wrap .education-button{background:var(--action);border-color:var(--action);color:var(--on-action);font-weight:700}
 .notification-test-wrap .education-button:disabled{opacity:.65;cursor:wait}
 .education-card .notification-topic,.education-card .notification-actions,.education-card .notification-test-wrap{min-width:0;max-width:100%}
+
+.recording-review-row{align-items:center}
+.recording-review-row audio{display:block;width:min(100%,380px);max-width:100%;min-width:0}
+.recording-share{display:grid;gap:4px;margin-top:12px;max-width:100%}
+.recording-share .note{margin:4px 0}
