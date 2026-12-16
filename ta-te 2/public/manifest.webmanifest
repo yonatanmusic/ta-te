@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Ta-Te — Say the Rhythm",
+  "short_name": "Ta-Te",
+  "description": "Rhythm solfège learning and practice",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#10131c",
+  "theme_color": "#10131c",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
