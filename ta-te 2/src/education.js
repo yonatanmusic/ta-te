@@ -239,7 +239,7 @@ export async function handleEducationApi(request,env,ctx) {
 
   const recordingUploadMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})\/recordings$/);
   if(recordingUploadMatch&&request.method==='POST') {
-    if(!env.SUPABASE_URL||!env.SUPABASE_SERVICE_ROLE_KEY) return json({error:'recording_storage_not_configured'},503);
+    if(!env.SUPABASE_URL||!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)) return json({error:'recording_storage_not_configured'},503);
     const assignmentId=recordingUploadMatch[1];
     const assignment=await env.DB.prepare("SELECT a.id,a.class_id FROM class_assignments a JOIN class_memberships m ON m.class_id=a.class_id WHERE a.id=? AND a.active=1 AND m.student_id=? AND m.status='active'")
       .bind(assignmentId,player.id).first();
