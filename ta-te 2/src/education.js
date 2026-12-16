@@ -177,6 +177,22 @@ export async function handleEducationApi(request,env,ctx) {
     return json({topic,subscribeUrl:'https://ntfy.sh/'+encodeURIComponent(topic)});
   }
 
+  if(path==='/api/owner/notifications/test'&&request.method==='POST') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    const topic=await ensureOwnerTopic(env,player.id);
+    try {
+      const response=await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{
+        method:'POST',
+        headers:{Title:'Ta-Te notification test',Priority:'default',Tags:'test_tube',Click:'https://ta-te.netpage.workers.dev/education'},
+        body:'This is a live test notification from Ta-Te. If you can read this on your phone, ntfy delivery is working.',
+      });
+      if(!response.ok) return json({error:'notification_service_rejected',status:response.status},502);
+      return json({ok:true,channel:'ntfy',status:response.status});
+    } catch {
+      return json({error:'notification_delivery_failed'},502);
+    }
+  }
+
   if(path==='/api/owner/email-status'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
     const recipient=await env.DB.prepare('SELECT email,email_verified FROM players WHERE id=?').bind(player.id).first();
