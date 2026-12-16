@@ -1,64 +1,129 @@
 const encoder = new TextEncoder();
 
-function base64Url(bytes) {
+function base64Utf8(value) {
+  const bytes = encoder.encode(String(value ?? ''));
   let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return btoa(binary);
 }
 
-const header = (value) => String(value || '').replace(/[\r\n]+/g, ' ').trim();
+function safeHeader(value) {
+  return String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();
+}
 
-export async function sendGmail(env, { to, subject, text }, fetcher = fetch) {
-  const clientId = env.GMAIL_CLIENT_ID;
-  const clientSecret = env.GMAIL_CLIENT_SECRET;
-  const refreshToken = env.GMAIL_REFRESH_TOKEN;
-  const from = env.GMAIL_FROM;
-  if (!clientId || !clientSecret || !refreshToken || !from) {
-    return { sent: false, reason: 'not_configured' };
+function wrapBase64(value) {
+  return value.match(/.{1,76}/g)?.join('\\r\\n') || '';
+}
+
+class SmtpChannel {
+  constructor(socket) {
+    this.reader = socket.readable.getReader();
+    this.writer = socket.writable.getWriter();
+    this.decoder = new TextDecoder();
+    this.buffer = '';
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || '')) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(from))) {
+
+  async line() {
+    while (true) {
+      const end = this.buffer.indexOf('\\r\\n');
+      if (end >= 0) {
+        const value = this.buffer.slice(0, end);
+        this.buffer = this.buffer.slice(end + 2);
+        return value;
+      }
+      const { value, done } = await this.reader.read();
+      if (done) throw new Error('smtp_connection_closed');
+      this.buffer += this.decoder.decode(value, { stream: true });
+      if (this.buffer.length > 32768) throw new Error('smtp_response_too_large');
+    }
+  }
+
+  async response() {
+    const first = await this.line();
+    const match = first.match(/^(\\d{3})([ -])/);
+    if (!match) throw new Error('smtp_response_invalid');
+    const code = Number(match[1]);
+    const lines = [first];
+    let line = first;
+    while (line.startsWith(String(code) + '-')) {
+      line = await this.line();
+      lines.push(line);
+    }
+    if (!line.startsWith(String(code) + ' ')) throw new Error('smtp_response_invalid');
+    return { code, lines };
+  }
+
+  async write(value) {
+    await this.writer.write(encoder.encode(value));
+  }
+
+  async command(value, expected) {
+    await this.write(value + '\\r\\n');
+    const response = await this.response();
+    if (!expected.includes(response.code)) {
+      if (response.code === 535 || response.code === 534) throw new Error('gmail_smtp_auth_failed');
+      throw new Error('gmail_smtp_rejected');
+    }
+    return response;
+  }
+
+  async close() {
+    try { await this.writer.close(); } catch {}
+    try { await this.reader.cancel(); } catch {}
+  }
+}
+
+export async function sendGmail(env, { to, subject, text }, socketConnector) {
+  const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
+  const password = env.GMAIL_SMTP_APP_PASSWORD || '';
+  const from = env.GMAIL_FROM || username;
+  if (!username || !password || !from) return { sent: false, reason: 'not_configured' };
+  if (![to, from, username].every((value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value || '')))) {
     throw new Error('gmail_address_invalid');
   }
 
-  const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token',
-    }),
-  });
-  if (!tokenResponse.ok) throw new Error('gmail_auth_failed');
-  const tokenPayload = await tokenResponse.json();
-  if (!tokenPayload.access_token) throw new Error('gmail_auth_failed');
+  const connector = socketConnector || (await import('cloudflare:sockets')).connect;
+  let socket;
+  const channelRef = { current: null };
+  try {
+    socket = connector({ hostname: 'smtp.gmail.com', port: 465 }, { secureTransport: 'on' });
+    await socket.opened;
+    const channel = new SmtpChannel(socket);
+    channelRef.current = channel;
+    const greeting = await channel.response();
+    if (greeting.code !== 220) throw new Error('gmail_smtp_unavailable');
 
-  const message = [
-    'From: ' + header(from),
-    'To: ' + header(to),
-    'Subject: ' + header(subject),
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    String(text || '').replace(/\r\n/g, '\n'),
-  ].join('\r\n');
-  const raw = base64Url(encoder.encode(message));
-  const sendResponse = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + tokenPayload.access_token,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ raw }),
-  });
-  if (!sendResponse.ok) {
-    if (sendResponse.status === 429) throw new Error('gmail_rate_limited');
-    throw new Error('gmail_send_failed');
+    await channel.command('EHLO ta-te.netpage.workers.dev', [250]);
+    await channel.command('AUTH LOGIN', [334]);
+    await channel.command(base64Utf8(username), [334]);
+    await channel.command(base64Utf8(password.replace(/\\s/g, '')), [235]);
+    await channel.command('MAIL FROM:<' + from + '>', [250]);
+    await channel.command('RCPT TO:<' + to + '>', [250, 251]);
+    await channel.command('DATA', [354]);
+
+    const encodedSubject = '=?UTF-8?B?' + base64Utf8(safeHeader(subject)) + '?=';
+    const message = [
+      'From: <' + from + '>',
+      'To: <' + to + '>',
+      'Subject: ' + encodedSubject,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      wrapBase64(base64Utf8(text)),
+    ].join('\\r\\n');
+    await channel.write(message + '\\r\\n.\\r\\n');
+    const accepted = await channel.response();
+    if (accepted.code !== 250) throw new Error('gmail_smtp_rejected');
+    await channel.command('QUIT', [221]);
+    return { sent: true, id: null };
+  } catch (error) {
+    if (error?.message === 'gmail_smtp_auth_failed' || error?.message === 'gmail_smtp_rejected') throw error;
+    throw new Error('gmail_smtp_failed');
+  } finally {
+    if (channelRef.current) await channelRef.current.close();
+    try { await socket?.close(); } catch {}
   }
-  const sent = await sendResponse.json().catch(() => ({}));
-  return { sent: true, id: sent.id || null };
 }
