@@ -1,5 +1,6 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail } from './email.js';
+import { uploadStudentRecording, getStudentRecording } from './recordings.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 const encoder = new TextEncoder();
@@ -101,7 +102,7 @@ function validPattern(pattern,meter,bars) {
 }
 export async function handleEducationApi(request,env,ctx) {
   const path=new URL(request.url).pathname;
-  if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')) return null;
+  if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')&&!path.startsWith('/api/recordings')) return null;
   if(request.method!=='GET') {
     const origin=request.headers.get('Origin');
     if(origin&&origin!==new URL(request.url).origin) return json({error:'origin_not_allowed'},403);
@@ -235,6 +236,63 @@ export async function handleEducationApi(request,env,ctx) {
     return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),analytics:{levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day))}});
   }
 
+
+  const recordingUploadMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})\/recordings$/);
+  if(recordingUploadMatch&&request.method==='POST') {
+    if(!env.SUPABASE_URL||!env.SUPABASE_SERVICE_ROLE_KEY) return json({error:'recording_storage_not_configured'},503);
+    const assignmentId=recordingUploadMatch[1];
+    const assignment=await env.DB.prepare("SELECT a.id,a.class_id FROM class_assignments a JOIN class_memberships m ON m.class_id=a.class_id WHERE a.id=? AND a.active=1 AND m.student_id=? AND m.status='active'")
+      .bind(assignmentId,player.id).first();
+    if(!assignment) return json({error:'class_access_required'},403);
+    const mimeType=String(request.headers.get('Content-Type')||'').toLowerCase().trim();
+    const allowedTypes=new Set(['audio/webm','audio/webm;codecs=opus','audio/mp4','audio/ogg','audio/wav','audio/mpeg']);
+    if(!allowedTypes.has(mimeType)) return json({error:'recording_type_not_allowed'},415);
+    const declaredLength=Number(request.headers.get('Content-Length')||0);
+    if(declaredLength>20971520) return json({error:'recording_too_large'},413);
+    let bytes;
+    try { bytes=await request.arrayBuffer(); } catch { return json({error:'recording_upload_invalid'},400); }
+    if(!bytes.byteLength||bytes.byteLength>20971520) return json({error:'recording_size_invalid'},413);
+    const extension=({'audio/webm':'webm','audio/webm;codecs=opus':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3'})[mimeType];
+    const id=crypto.randomUUID();
+    const storagePath=[assignment.class_id,assignmentId,player.id,id+'.'+extension].join('/');
+    const expiresAt=new Date(Date.now()+30*86400000).toISOString();
+    try {
+      await uploadStudentRecording(env,storagePath,bytes,mimeType);
+      try {
+        await env.DB.prepare('INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,?,?,?)')
+          .bind(id,assignmentId,assignment.class_id,player.id,storagePath,mimeType,bytes.byteLength,expiresAt).run();
+      } catch {
+        return json({error:'recording_metadata_save_failed'},500);
+      }
+      return json({ok:true,recording:{id,expiresAt}},201);
+    } catch {
+      return json({error:'recording_storage_upload_failed'},502);
+    }
+  }
+
+  const classRecordingsMatch=path.match(/^\/api\/classes\/([a-f0-9-]{36})\/recordings$/);
+  if(classRecordingsMatch&&request.method==='GET') {
+    const classId=classRecordingsMatch[1];
+    if(!await canTeachClass(env,classId,player.id)&&!await isOwner(env,player.id)) return json({error:'teacher_access_required'},403);
+    const rows=await env.DB.prepare('SELECT r.id,r.mime_type,r.size_bytes,r.created_at,r.expires_at,p.username,a.title AS assignment_title FROM student_recordings r JOIN players p ON p.id=r.student_id JOIN class_assignments a ON a.id=r.assignment_id WHERE r.class_id=? AND r.expires_at>strftime("%Y-%m-%dT%H:%M:%fZ","now") ORDER BY r.created_at DESC LIMIT 100').bind(classId).all();
+    return json({recordings:rows.results||[]});
+  }
+
+  const recordingMatch=path.match(/^\/api\/recordings\/([a-f0-9-]{36})$/);
+  if(recordingMatch&&request.method==='GET') {
+    const row=await env.DB.prepare('SELECT id,student_id,class_id,storage_path,mime_type FROM student_recordings WHERE id=? AND expires_at>strftime("%Y-%m-%dT%H:%M:%fZ","now")')
+      .bind(recordingMatch[1]).first();
+    if(!row) return json({error:'recording_not_found'},404);
+    const permitted=row.student_id===player.id||await canTeachClass(env,row.class_id,player.id)||await isOwner(env,player.id);
+    if(!permitted) return json({error:'recording_access_required'},403);
+    try {
+      const file=await getStudentRecording(env,row.storage_path);
+      const extension=({'audio/webm':'webm','audio/webm;codecs=opus':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3'})[row.mime_type]||'audio';
+      return new Response(file.body,{status:200,headers:{'Content-Type':row.mime_type,'Content-Disposition':'inline; filename="Ta-Te-recording.'+extension+'"','Cache-Control':'private, no-store'}});
+    } catch {
+      return json({error:'recording_unavailable'},502);
+    }
+  }
 
   const assignmentMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})(?:\/(repetitions))?$/);
   if(assignmentMatch) {
