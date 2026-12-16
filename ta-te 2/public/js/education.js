@@ -290,6 +290,16 @@ async function loadClass(id){
    panel.append(el('h3',{},tr('Join requests','בקשות הצטרפות')));
    for(const p of data.pending)panel.append(el('div',{className:'education-row'},el('span',{},p.username),el('div',{className:'education-actions'},action(tr('Approve','אישור'),async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'approve'});loadClass(id);}),action(tr('Decline','דחייה'),async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'decline'});loadClass(id);}))));
   }
+  const recordingData=await api('/api/classes/'+id+'/recordings').catch(()=>({recordings:[]}));
+  const recordingsCard=card(tr('Student recordings','הקלטות תלמידים'));
+  if(!recordingData.recordings.length) recordingsCard.append(el('p',{className:'education-muted'},tr('No recordings have been shared with the class yet.','עדיין לא שותפו הקלטות עם הכיתה.')));
+  for(const recording of recordingData.recordings){
+   recordingsCard.append(el('div',{className:'education-row recording-review-row'},
+    el('div',{},el('strong',{},recording.username),el('p',{className:'education-muted'},recording.assignment_title+' · '+new Date(recording.created_at).toLocaleString()),el('small',{className:'education-muted'},tr('Automatically deleted: ','מחיקה אוטומטית: ')+new Date(recording.expires_at).toLocaleDateString())),
+    el('audio',{controls:'',preload:'none',src:'/api/recordings/'+recording.id})
+   ));
+  }
+  panel.append(recordingsCard);
   panel.append(el('h3',{},tr('Students','תלמידים')));
   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Completed stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב')].map(x=>el('th',{},x)))));
   const tbody=el('tbody');for(const s of data.students)tbody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.level),el('td',{},s.completedStages),el('td',{},s.rhythmPoints)));
