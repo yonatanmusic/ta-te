@@ -44,7 +44,7 @@ export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
-        text:'A new teacher application is waiting for review. Sign in to Ta-Te and open the Owner dashboard to review it.\\n\\nThis notification does not include the applicant’s name or application message.',
+        text:'A new teacher application is waiting for review. Sign in to Ta-Te and open the Owner dashboard to review it.\n\nThis notification does not include the applicant’s name or application message.',
       }));
     }
     await Promise.allSettled(jobs);
