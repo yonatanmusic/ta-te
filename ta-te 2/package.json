@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --check src/account.js && node --check src/education.js && node --check src/email.js && node --check src/recordings.js && node --check src/worker.js && node --check public/js/app.js && node --check public/js/account.js && node --check public/js/education.js && node --check public/js/audio.js && node --check public/js/shop.js && node --check public/js/battle.js && node --check public/js/battle-art.js && node --check public/js/galaxy.js && node --check public/js/i18n.js && node --check public/js/ui.js && node --check public/js/practice.js && node --check public/js/party.js && node --test test/game-logic.test.js test/listen-detection.test.js && vitest run"
+    "test": "node --check src/push.js && node --check src/account.js && node --check src/education.js && node --check src/email.js && node --check src/recordings.js && node --check src/worker.js && node --check public/js/push.js && node --check public/sw.js && node --check public/js/app.js && node --check public/js/account.js && node --check public/js/education.js && node --check public/js/audio.js && node --check public/js/shop.js && node --check public/js/battle.js && node --check public/js/battle-art.js && node --check public/js/galaxy.js && node --check public/js/i18n.js && node --check public/js/ui.js && node --check public/js/practice.js && node --check public/js/party.js && node --test test/game-logic.test.js test/listen-detection.test.js && vitest run"
   },
   "devDependencies": {
     "wrangler": "^4.173.1",
