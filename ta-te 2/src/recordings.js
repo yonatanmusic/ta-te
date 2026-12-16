@@ -1,6 +1,6 @@
 function config(env) {
   const url = String(env.SUPABASE_URL || '').replace(/\/+$/, '');
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '';
   const bucket = env.SUPABASE_BUCKET || 'student-recordings';
   if (!url || !key) throw new Error('recording_storage_not_configured');
   return { url, key, bucket };
@@ -12,7 +12,7 @@ function objectUrl(url, bucket, path) {
 }
 
 function headers(key, extra = {}) {
-  return { apikey: key, Authorization: 'Bearer ' + key, ...extra };
+  return { apikey: key, ...extra };
 }
 
 export async function uploadStudentRecording(env, path, bytes, mimeType, fetcher = fetch) {
