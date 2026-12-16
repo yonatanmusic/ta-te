@@ -181,7 +181,7 @@ export async function handleEducationApi(request,env,ctx) {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
     const topic=await ensureOwnerTopic(env,player.id);
     try {
-      const response=await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{
+      const response=await (ctx?.ntfyFetch||fetch)('https://ntfy.sh/'+encodeURIComponent(topic),{
         method:'POST',
         headers:{Title:'Ta-Te notification test',Priority:'default',Tags:'test_tube',Click:'https://ta-te.netpage.workers.dev/education'},
         body:'This is a live test notification from Ta-Te. If you can read this on your phone, ntfy delivery is working.',
