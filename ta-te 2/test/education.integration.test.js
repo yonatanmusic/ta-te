@@ -213,10 +213,10 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(sends[0].options.body).toContain("new teacher application");
   expect(sends[0].options.body).not.toContain(applicant.user.username);
   expect(sends[0].options.body).not.toContain("private application message");
-  const pending=[],applicationPushes=[];
-  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async(url,options)=>{applicationPushes.push({url:String(url),options});return new Response(null,{status:200});}});
+  const applicationPushes=[];
+  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{NTFY_FETCH:async(url,options)=>{applicationPushes.push({url:String(url),options});return new Response(null,{status:200});}});
   expect(submitted.status).toBe(201);
-  await Promise.all(pending);
+  await new Promise(resolve=>setTimeout(resolve,0));
   expect(applicationPushes).toHaveLength(1);
   expect(applicationPushes[0].url).toBe("https://ntfy.sh/"+topic);
   expect(applicationPushes[0].options.body).toContain("new teacher application");
@@ -230,10 +230,10 @@ describe("owner, classes, and rhythm assignments",()=>{
   const topic=(await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json()).topic;
   const sends=[];
   const sender=async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});};
-  const denied=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:student.cookie}},{ntfyFetch:sender});
+  const denied=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:student.cookie}},{NTFY_FETCH:sender});
   expect(denied.status).toBe(403);
   expect(sends).toHaveLength(0);
-  const sent=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}},{ntfyFetch:sender});
+  const sent=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}},{NTFY_FETCH:sender});
   expect(sent.status).toBe(200);
   expect(await sent.json()).toMatchObject({ok:true,channel:"ntfy",status:200});
   expect(sends).toHaveLength(1);
