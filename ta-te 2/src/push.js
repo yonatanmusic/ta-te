@@ -18,7 +18,7 @@ async function currentPlayer(request,env){
 }
 function originAllowed(request){const origin=request.headers.get('Origin');return !origin||origin===new URL(request.url).origin;}
 async function readBody(request){const n=Number(request.headers.get('Content-Length')||0);if(n>16000)throw new Error('too_large');return request.json();}
-function endpointIsAllowed(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&allowedHost(u.hostname);}catch{return false;}}
+function endpointIsAllowed(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&allowedHost(u.hostname);}catch{return false;}}
 async function hmac(key,data){const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,data));}
 async function hkdfExpand(prk,info,length){let out=new Uint8Array(0),previous=new Uint8Array(0),counter=1;while(out.length<length){previous=await hmac(prk,concat(previous,info,new Uint8Array([counter++])));out=concat(out,previous);}return out.slice(0,length);}
 async function hkdfExtract(salt,ikm){return hmac(salt,ikm);}
@@ -54,7 +54,7 @@ export async function encryptPayload(subscription,payload){
  return concat(salt,rs,new Uint8Array([asPublic.length]),asPublic,encrypted);
 }
 async function sendOne(env,row,payload){
- const url=new URL(row.endpoint);if(!endpointIsAllowed(row.endpoint))throw new Error('push_endpoint_not_allowed');
+ if(!endpointIsAllowed(row.endpoint))throw new Error('push_endpoint_not_allowed');
  const body=await encryptPayload(row,payload);
  const jwt=await vapidToken(row.endpoint,env);
  const response=await fetch(row.endpoint,{method:'POST',redirect:'manual',headers:{
@@ -88,7 +88,8 @@ export async function handlePushApi(request,env){
  if(path==='/api/push/subscribe'&&request.method==='POST'){
   let data;try{data=await readBody(request);}catch{return json({error:'invalid_request'},400);}
   const endpoint=String(data?.endpoint||'');const p256dh=String(data?.keys?.p256dh||'');const auth=String(data?.keys?.auth||'');
-  if(!endpointIsAllowed(endpoint)||fromB64(p256dh).length!==65||fromB64(auth).length!==16)return json({error:'subscription_invalid'},400);
+  let validKeys=false;try{validKeys=fromB64(p256dh).length===65&&fromB64(auth).length===16;}catch{}
+  if(endpoint.length>4096||!endpointIsAllowed(endpoint)||!validKeys)return json({error:'subscription_invalid'},400);
   const endpointHash=[...await digest(endpoint)].map(b=>b.toString(16).padStart(2,'0')).join('');
   await env.DB.prepare("INSERT INTO push_subscriptions (endpoint_hash,player_id,endpoint,p256dh,auth,user_agent) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint_hash) DO UPDATE SET player_id=excluded.player_id,endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
    .bind(endpointHash,player.id,endpoint,p256dh,auth,String(request.headers.get('User-Agent')||'').slice(0,200)).run();
