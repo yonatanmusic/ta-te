@@ -65,3 +65,14 @@
 .education-chart-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:.82rem;color:var(--soft)}
 .education-chart-legend span{display:flex;align-items:center;gap:6px}
 .education-chart-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+
+/* Keep the Owner notification controls inside their card and easy to scan. */
+.notification-topic{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:14px;background:color-mix(in srgb,var(--blue) 7%,var(--card));}
+.notification-topic-label{font-size:.8rem;font-weight:700;color:var(--soft);letter-spacing:.02em}
+.notification-topic-code{display:block;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word;white-space:normal;font-size:.82rem;line-height:1.5;color:var(--ink);user-select:all}
+.notification-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px;margin:12px 0}
+.notification-actions .education-button,.notification-test-wrap .education-button{width:100%;box-sizing:border-box;white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.notification-test-wrap{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+.notification-test-wrap .education-button{background:var(--action);border-color:var(--action);color:var(--on-action);font-weight:700}
+.notification-test-wrap .education-button:disabled{opacity:.65;cursor:wait}
+.education-card .notification-topic,.education-card .notification-actions,.education-card .notification-test-wrap{min-width:0;max-width:100%}
