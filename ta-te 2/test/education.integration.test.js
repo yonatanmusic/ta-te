@@ -213,10 +213,15 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(sends[0].options.body).toContain("new teacher application");
   expect(sends[0].options.body).not.toContain(applicant.user.username);
   expect(sends[0].options.body).not.toContain("private application message");
-  const pending=[];
-  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async()=>new Response(null,{status:200})});
+  const pending=[],applicationPushes=[];
+  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async(url,options)=>{applicationPushes.push({url:String(url),options});return new Response(null,{status:200});}});
   expect(submitted.status).toBe(201);
   await Promise.all(pending);
+  expect(applicationPushes).toHaveLength(1);
+  expect(applicationPushes[0].url).toBe("https://ntfy.sh/"+topic);
+  expect(applicationPushes[0].options.body).toContain("new teacher application");
+  expect(applicationPushes[0].options.body).not.toContain(applicant.user.username);
+  expect(applicationPushes[0].options.body).not.toContain("private application message");
  });
  it("sends a live ntfy test only when explicitly requested by an Owner",async()=>{
   const owner=await register("owner"),student=await register("student");
