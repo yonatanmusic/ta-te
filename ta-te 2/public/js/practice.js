@@ -43,6 +43,7 @@ export function practice(root, mode, assignment = null) {
   let mic = null;
   let run = 0; // bumps whenever a take is abandoned
   let url = null;
+  let recordingBlob = null;
 
   const halt = () => {
     run++;
@@ -50,6 +51,7 @@ export function practice(root, mode, assignment = null) {
     mic?.cancel(); mic = null;
     if (url) URL.revokeObjectURL(url);
     url = null;
+    recordingBlob = null;
   };
 
   const fresh = () => { halt(); pattern = assignment?.pattern ? [...assignment.pattern] : generate(settings, pattern); draw(); };
@@ -134,12 +136,14 @@ export function practice(root, mode, assignment = null) {
         mic = null;
         if (mine !== run) return;
         url = recording.url;
+        recordingBlob = recording.blob;
         heard = detectOnsets(recording.frames.filter((f) => f.t > take.start - 0.25 && f.t < take.end + 0.35));
       }
       if (!useMic && !tapping) return;
       const playback = url && button(t('yourVoice'), () => new Audio(url).play(), 'quiet');
       if (!heard.length) {
-        result.replaceChildren(h('p', {}, tapping ? t('stars0') : t('heardNothing')), playback || '');
+        const share = makeRecordingShareAction();
+        result.replaceChildren(h('p', {}, tapping ? t('stars0') : t('heardNothing')), playback || '', share || '');
         return;
       }
       const saved = store.get('lag');
@@ -175,7 +179,44 @@ export function practice(root, mode, assignment = null) {
         h('h2', {}, t(`stars${s.stars}`)),
         h('p', { class: 'key' }, seen.map((k) => h('span', { class: `mark ${k}` }, t(k)))),
         s.extra ? h('p', {}, t('extra', { n: s.extra })) : '',
-        practiceRewardLine(reward), assignmentStatus || '', playback || '');
+        practiceRewardLine(reward), assignmentStatus || '', playback || '', makeRecordingShareAction() || '');
+    }
+
+    function makeRecordingShareAction() {
+      if (!assignment || !recordingBlob) return null;
+      const label = lang === 'he' ? 'שיתוף ההקלטה עם המורה' : 'Share recording with my teacher';
+      const sharing = lang === 'he' ? 'מעלה הקלטה…' : 'Uploading recording…';
+      const done = lang === 'he' ? 'ההקלטה שותפה עם המורה' : 'Recording shared with your teacher';
+      const failed = lang === 'he' ? 'לא ניתן לשתף את ההקלטה. נסו שוב מאוחר יותר.' : 'The recording could not be shared. Please try again later.';
+      const consent = lang === 'he'
+        ? 'ההקלטה תישמר באופן פרטי ותימחק אוטומטית לאחר 30 יום. יש לשתף רק אם קיבלתם אישור מהורה או אפוטרופוס, כאשר נדרש, והוסבר לכם כיצד המורה ישתמש בה.'
+        : 'This recording will be stored privately and automatically deleted after 30 days. Share it only if a parent or guardian has agreed where required, and you understand how your teacher will use it.';
+      const control = button(label, async () => {
+        if (!confirm(consent)) return;
+        control.disabled = true;
+        control.textContent = sharing;
+        try {
+          const response = await fetch('/api/assignments/' + encodeURIComponent(assignment.id) + '/recordings', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': recordingBlob.type || 'audio/webm' },
+            body: recordingBlob,
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload.error || 'recording_upload_failed');
+          control.textContent = done;
+          const note = h('p', { class: 'note', role: 'status' }, lang === 'he' ? 'ההקלטה תהיה זמינה למורי הכיתה למשך 30 יום.' : 'Your class teachers can review it for 30 days.');
+          result.append(note);
+        } catch {
+          control.disabled = false;
+          control.textContent = label;
+          result.append(h('p', { class: 'note', role: 'status' }, failed));
+        }
+      }, 'quiet');
+      return h('div', { class: 'recording-share' },
+        h('p', { class: 'note' }, lang === 'he' ? 'אפשר לשתף את ההקלטה עם מורי הכיתה. היא פרטית ותימחק לאחר 30 יום.' : 'You can optionally share this recording with your class teachers. It stays private and is deleted after 30 days.'),
+        control
+      );
     }
 
     const wordsToggle = button(t(settings.words ? 'hideWords' : 'showWords'), () => {
