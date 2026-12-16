@@ -5,12 +5,16 @@ import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
 import { handleAccountApi } from './account.js';
 import { handleEducationApi } from './education.js';
+import { purgeExpiredRecordings } from './recordings.js';
 
 const MAX_PLAYERS = 60;
 const json = (data, status = 200) => Response.json(data, { status });
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(purgeExpiredRecordings(env));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const educationResponse = await handleEducationApi(request, env, ctx);
