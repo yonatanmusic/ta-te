@@ -507,6 +507,8 @@ export async function handleEducationApi(request,env,ctx) {
       const id=crypto.randomUUID();
       await env.DB.prepare('INSERT INTO class_assignments (id,class_id,created_by,title,instructions,meter,level,bars,bpm,pattern_json,target_successes,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .bind(id,classId,player.id,title,instructions,meter,level,bars,bpm,JSON.stringify(data.pattern),target,data.dueAt?clean(data.dueAt,32):null).run();
+      const students=await env.DB.prepare("SELECT student_id FROM class_memberships WHERE class_id=? AND status='active'").bind(classId).all();
+      if(ctx?.waitUntil) ctx.waitUntil(sendPushToPlayers(env,(students.results||[]).map(x=>x.student_id),{title:'Ta-Te: new assignment',body:title,url:'/#assignment/'+id,tag:'assignment-'+id}).catch(()=>{}));
       return json({assignment:{id,title,instructions,meter,level,bars,bpm,pattern:data.pattern,targetSuccesses:target}},201);
     }
     return json({error:'not_found'},404);
