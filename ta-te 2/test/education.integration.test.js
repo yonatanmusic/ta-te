@@ -218,5 +218,23 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(submitted.status).toBe(201);
   await Promise.all(pending);
  });
+ it("sends a live ntfy test only when explicitly requested by an Owner",async()=>{
+  const owner=await register("owner"),student=await register("student");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const topic=(await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json()).topic;
+  const sends=[];
+  const sender=async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});};
+  const denied=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:student.cookie}},{ntfyFetch:sender});
+  expect(denied.status).toBe(403);
+  expect(sends).toHaveLength(0);
+  const sent=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}},{ntfyFetch:sender});
+  expect(sent.status).toBe(200);
+  expect(await sent.json()).toMatchObject({ok:true,channel:"ntfy",status:200});
+  expect(sends).toHaveLength(1);
+  expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
+  expect(sends[0].options.body).toContain("live test notification");
+ });
+
 
 });
