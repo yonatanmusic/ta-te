@@ -1,8 +1,9 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
-import { notifyOwners } from "../src/education.js";
+import { handleEducationApi, notifyOwners } from "../src/education.js";
 
 const api=(path,options={},ctx)=>exports.default.fetch(new Request("https://ta-te.test"+path,options),env,ctx);
+const educationApi=(path,options={},ctx)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx);
 const json=value=>JSON.stringify(value);
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
@@ -20,9 +21,9 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(ownerView.isOwner).toBe(true);
   expect(ownerView.isTeacher).toBe(true);
 
-  const application=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"I would like to teach rhythm."})});
+  const application=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"I would like to teach rhythm."})});
   expect(application.status).toBe(201);
-  const duplicate=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"Duplicate"})});
+  const duplicate=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"Duplicate"})});
   expect(duplicate.status).toBe(409);
   const studentMe=await (await api("/api/education/me",{headers:{Cookie:student.cookie}})).json();
   expect(studentMe.ownerPending).toBe(0);
@@ -129,7 +130,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const owner=await register("owner"),first=await register("teacher"),second=await register("teacher");
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   for(const t of [first,second]){
-   const app=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:t.cookie},body:json({message:"Teaching application"})});
+   const app=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:t.cookie},body:json({message:"Teaching application"})});
    expect(app.status).toBe(201);
    const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
    const pending=overview.applications.find(x=>x.username===t.user.username);
@@ -198,13 +199,13 @@ describe("owner, classes, and rhythm assignments",()=>{
   const owner=await register("owner"),applicant=await register("applicant");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
-  const topicResponse=await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
+  const topicResponse=await educationApi("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
   expect(topicResponse.status).toBe(200);
   const topic=(await topicResponse.json()).topic;
   expect(topic).toMatch(/^ta-te-owner-[a-z2-9]{32}$/);
-  const stable=await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json();
+  const stable=await (await educationApi("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json();
   expect(stable.topic).toBe(topic);
-  const denied=await api("/api/owner/notifications",{headers:{Cookie:applicant.cookie}});
+  const denied=await educationApi("/api/owner/notifications",{headers:{Cookie:applicant.cookie}});
   expect(denied.status).toBe(403);
   const sends=[];
   await notifyOwners(env,async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});});
@@ -214,7 +215,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(sends[0].options.body).not.toContain(applicant.user.username);
   expect(sends[0].options.body).not.toContain("private application message");
   const pending=[],applicationPushes=[];
-  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async(url,options)=>{applicationPushes.push({url:String(url),options});return new Response(null,{status:200});}});
+  const submitted=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async(url,options)=>{applicationPushes.push({url:String(url),options});return new Response(null,{status:200});}});
   expect(submitted.status).toBe(201);
   await Promise.all(pending);
   expect(applicationPushes).toHaveLength(1);
@@ -227,13 +228,13 @@ describe("owner, classes, and rhythm assignments",()=>{
   const owner=await register("owner"),student=await register("student");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
-  const topic=(await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json()).topic;
+  const topic=(await (await educationApi("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json()).topic;
   const sends=[];
   const sender=async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});};
-  const denied=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:student.cookie}},{ntfyFetch:sender});
+  const denied=await educationApi("/api/owner/notifications/test",{method:"POST",headers:{Cookie:student.cookie}},{ntfyFetch:sender});
   expect(denied.status).toBe(403);
   expect(sends).toHaveLength(0);
-  const sent=await api("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}},{ntfyFetch:sender});
+  const sent=await educationApi("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}},{ntfyFetch:sender});
   expect(sent.status).toBe(200);
   expect(await sent.json()).toMatchObject({ok:true,channel:"ntfy",status:200});
   expect(sends).toHaveLength(1);
