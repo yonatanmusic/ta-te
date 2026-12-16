@@ -40,7 +40,7 @@ export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
   await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
     const jobs=[sendOwnerNtfy(env,player_id,send)];
-    if(email && email_verified && env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM) {
+    if(email && email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
@@ -198,7 +198,7 @@ export async function handleEducationApi(request,env,ctx) {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
     const recipient=await env.DB.prepare('SELECT email,email_verified FROM players WHERE id=?').bind(player.id).first();
     return json({
-      configured:Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM),
+      configured:Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM),
       sender:env.GMAIL_FROM||null,
       recipient:recipient?.email||null,
       recipientVerified:Boolean(recipient?.email_verified),
