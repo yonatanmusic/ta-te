@@ -159,10 +159,9 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(status.recipient).toBe(ownerEmail);
   expect(status.recipientVerified).toBe(true);
   const mailEnv=Object.assign(Object.create(env),{
-   GMAIL_CLIENT_ID:"test-client",
-   GMAIL_CLIENT_SECRET:"test-secret",
-   GMAIL_REFRESH_TOKEN:"test-refresh",
-   GMAIL_FROM:"ta-te@example.com",
+   GMAIL_SMTP_USER:"tate.netpage@gmail.com",
+   GMAIL_SMTP_APP_PASSWORD:"test-app-password",
+   GMAIL_FROM:"tate.netpage@gmail.com",
   });
   const pushes=[],emails=[];
   await notifyOwners(mailEnv,async(url,options)=>{pushes.push({url:String(url),options});return new Response(null,{status:200});},
