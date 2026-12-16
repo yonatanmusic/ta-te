@@ -169,7 +169,15 @@ async function load(){
     el('p',{className:'education-muted'},tr('Subscribe to this randomly generated ntfy topic. Notifications contain no student names or application details.','אפשר להירשם לנושא ntfy שנוצר באקראי. ההתראות אינן כוללות שמות תלמידים או פרטי בקשות.')),
     el('code',{},notification.topic),
     el('a',{href:notification.subscribeUrl,target:'_blank',rel:'noopener noreferrer',className:'education-button'},tr('Open ntfy topic','פתיחת נושא ntfy')),
-    action(tr('Copy topic','העתקת הנושא'),async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox(tr('Topic copied. Subscribe to it in the ntfy app.','הנושא הועתק. הירשמו אליו באפליקציית ntfy.')));}catch{notificationCard.append(statusBox('Copy was unavailable. Select the topic text above.'));}})
+    action(tr('Copy topic','העתקת הנושא'),async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox(tr('Topic copied. Subscribe to it in the ntfy app.','הנושא הועתק. הירשמו אליו באפליקציית ntfy.')));}catch{notificationCard.append(statusBox('Copy was unavailable. Select the topic text above.'));}}),
+    action(tr('Send test notification to my phone','שליחת התראת בדיקה לטלפון שלי'),async()=>{
+     try {
+      await api('/api/owner/notifications/test',{});
+      notificationCard.append(statusBox(tr('Ta-Te sent a live test to your ntfy topic. Check your phone notifications.','תא־תה שלחה התראת בדיקה אמיתית לנושא ntfy שלך. בדקו את ההתראות בטלפון.')));
+     } catch(err) {
+      notificationCard.append(statusBox(tr('The live test could not be sent: ','לא ניתן לשלוח את בדיקת ההתראה: ')+fail(err)));
+     }
+    })
    );
    const emailStatus=await api('/api/owner/email-status');
    const emailCard=card(tr('Google email notifications','התראות בדוא״ל של Google'));
