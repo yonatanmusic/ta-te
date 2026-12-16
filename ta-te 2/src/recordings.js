@@ -48,7 +48,7 @@ export async function deleteStudentRecording(env, path, fetcher = fetch) {
 }
 
 export async function purgeExpiredRecordings(env, fetcher = fetch) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return { deleted: 0, skipped: true };
+  if (!env.SUPABASE_URL || !(env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY)) return { deleted: 0, skipped: true };
   const now = new Date().toISOString();
   const rows = await env.DB.prepare(
     'SELECT id, storage_path FROM student_recordings WHERE expires_at <= ? ORDER BY expires_at LIMIT 100'
