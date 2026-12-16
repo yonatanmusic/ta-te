@@ -10,11 +10,11 @@ function base64Utf8(value) {
 }
 
 function safeHeader(value) {
-  return String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();
+  return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
 }
 
 function wrapBase64(value) {
-  return value.match(/.{1,76}/g)?.join('\\r\\n') || '';
+  return value.match(/.{1,76}/g)?.join('\r\n') || '';
 }
 
 class SmtpChannel {
@@ -27,7 +27,7 @@ class SmtpChannel {
 
   async line() {
     while (true) {
-      const end = this.buffer.indexOf('\\r\\n');
+      const end = this.buffer.indexOf('\r\n');
       if (end >= 0) {
         const value = this.buffer.slice(0, end);
         this.buffer = this.buffer.slice(end + 2);
@@ -42,7 +42,7 @@ class SmtpChannel {
 
   async response() {
     const first = await this.line();
-    const match = first.match(/^(\\d{3})([ -])/);
+    const match = first.match(/^(\d{3})([ -])/);
     if (!match) throw new Error('smtp_response_invalid');
     const code = Number(match[1]);
     const lines = [first];
@@ -60,7 +60,7 @@ class SmtpChannel {
   }
 
   async command(value, expected) {
-    await this.write(value + '\\r\\n');
+    await this.write(value + '\r\n');
     const response = await this.response();
     if (!expected.includes(response.code)) {
       if (response.code === 535 || response.code === 534) throw new Error('gmail_smtp_auth_failed');
@@ -80,7 +80,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector) {
   const password = env.GMAIL_SMTP_APP_PASSWORD || '';
   const from = env.GMAIL_FROM || username;
   if (!username || !password || !from) return { sent: false, reason: 'not_configured' };
-  if (![to, from, username].every((value) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(value || '')))) {
+  if (![to, from, username].every((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '')))) {
     throw new Error('gmail_address_invalid');
   }
 
@@ -98,7 +98,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector) {
     await channel.command('EHLO ta-te.netpage.workers.dev', [250]);
     await channel.command('AUTH LOGIN', [334]);
     await channel.command(base64Utf8(username), [334]);
-    await channel.command(base64Utf8(password.replace(/\\s/g, '')), [235]);
+    await channel.command(base64Utf8(password.replace(/\s/g, '')), [235]);
     await channel.command('MAIL FROM:<' + from + '>', [250]);
     await channel.command('RCPT TO:<' + to + '>', [250, 251]);
     await channel.command('DATA', [354]);
@@ -113,8 +113,8 @@ export async function sendGmail(env, { to, subject, text }, socketConnector) {
       'Content-Transfer-Encoding: base64',
       '',
       wrapBase64(base64Utf8(text)),
-    ].join('\\r\\n');
-    await channel.write(message + '\\r\\n.\\r\\n');
+    ].join('\r\n');
+    await channel.write(message + '\r\n.\r\n');
     const accepted = await channel.response();
     if (accepted.code !== 250) throw new Error('gmail_smtp_rejected');
     await channel.command('QUIT', [221]);
