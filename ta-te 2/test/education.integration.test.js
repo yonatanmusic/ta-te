@@ -257,7 +257,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const assignmentId=(await assignment.json()).assignment.id;
   const storageEnv=Object.assign(Object.create(env),{
    SUPABASE_URL:"https://storage.example",
-   SUPABASE_SERVICE_ROLE_KEY:"test-only-secret",
+   SUPABASE_SECRET_KEY:"test-only-secret",
    SUPABASE_BUCKET:"student-recordings"
   });
   const calls=[];
@@ -272,7 +272,8 @@ describe("owner, classes, and rhythm assignments",()=>{
    expect(uploaded.status).toBe(201);
    const recordingId=(await uploaded.json()).recording.id;
    expect(calls[0].url).toContain("https://storage.example/storage/v1/object/student-recordings/");
-   expect(calls[0].options.headers.Authorization).toBe("Bearer test-only-secret");
+   expect(calls[0].options.headers.apikey).toBe("test-only-secret");
+   expect(calls[0].options.headers.Authorization).toBeUndefined();
 
    const teacherList=await handleEducationApi(new Request("https://ta-te.test/api/classes/"+klass.id+"/recordings",{headers:{Cookie:teacher.cookie}}),storageEnv);
    expect(teacherList.status).toBe(200);
