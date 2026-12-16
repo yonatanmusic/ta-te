@@ -4,18 +4,17 @@ import { sendGmail } from '../src/email.js';
 function fakeSmtp() {
   const commands = [];
   const responses = [
-    '220 smtp.gmail.com ESMTP ready\\r\\n',
-    '250-smtp.gmail.com\\r\\n250 AUTH LOGIN\\r\\n',
-    '334 VXNlcm5hbWU6\\r\\n',
-    '334 UGFzc3dvcmQ6\\r\\n',
-    '235 2.7.0 Accepted\\r\\n',
-    '250 2.1.0 OK\\r\\n',
-    '250 2.1.5 OK\\r\\n',
-    '354 Go ahead\\r\\n',
-    '250 2.0.0 queued\\r\\n',
-    '221 2.0.0 closing\\r\\n',
+    '220 smtp.gmail.com ESMTP ready\r\n',
+    '250-smtp.gmail.com\r\n250 AUTH LOGIN\r\n',
+    '334 VXNlcm5hbWU6\r\n',
+    '334 UGFzc3dvcmQ6\r\n',
+    '235 2.7.0 Accepted\r\n',
+    '250 2.1.0 OK\r\n',
+    '250 2.1.5 OK\r\n',
+    '354 Go ahead\r\n',
+    '250 2.0.0 queued\r\n',
+    '221 2.0.0 closing\r\n',
   ];
-  let pending = new Uint8Array();
   let responseIndex = 0;
   const socket = {
     opened: Promise.resolve(),
@@ -60,13 +59,14 @@ describe('Gmail SMTP email sender', () => {
     expect(transcript).toContain('RCPT TO:<learner@example.com>');
     expect(transcript).toContain('Subject: =?UTF-8?B?');
     expect(transcript).toContain(btoa('Open this verification link.'));
-    expect(transcript).toContain('\\r\\n.\\r\\n');
+    expect(transcript).toContain('\r\n.\r\n');
   });
 
   it('does not expose SMTP credentials or provider responses on authentication errors', async () => {
-    const smtp=fakeSmtp();
     let reads=0;
-    const socket={...smtp.socket,readable:new ReadableStream({pull(controller){const items=['220 ready\\r\\n','250 hello\\r\\n','334 username\\r\\n','334 password\\r\\n','535 5.7.8 bad credentials\\r\\n'];if(reads<items.length)controller.enqueue(new TextEncoder().encode(items[reads++]));else controller.close();}})};
+    const items=['220 ready\r\n','250 hello\r\n','334 username\r\n','334 password\r\n','535 5.7.8 bad credentials\r\n'];
+    const smtp=fakeSmtp();
+    const socket={...smtp.socket,readable:new ReadableStream({pull(controller){if(reads<items.length)controller.enqueue(new TextEncoder().encode(items[reads++]));else controller.close();}})};
     await expect(sendGmail({
       GMAIL_SMTP_USER:'tate.netpage@gmail.com',
       GMAIL_SMTP_APP_PASSWORD:'not-a-real-secret',
