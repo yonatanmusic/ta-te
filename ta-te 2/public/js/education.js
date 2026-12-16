@@ -175,7 +175,7 @@ async function load(){
     ),
     el('p',{className:'education-muted'},tr('After subscribing, use the test below. A successful server response means ntfy accepted the message; it cannot confirm that your phone displayed it.','לאחר ההרשמה, השתמשו בבדיקה למטה. תגובת שרת מוצלחת פירושה ש-ntfy קיבל את ההודעה, אך אינה מאשרת שהטלפון הציג אותה.')),
     el('div',{className:'notification-test-wrap'},
-     action(tr('Send test notification','שליחת התראת בדיקה'),async()=>{
+     action(tr('Send test notification','שליחת התראת בדיקה'),async(event)=>{
       const button=event.currentTarget;
       button.disabled=true;
       button.textContent=tr('Sending…','שולח…');
