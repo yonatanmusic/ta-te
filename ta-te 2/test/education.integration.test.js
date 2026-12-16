@@ -238,7 +238,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(await sent.json()).toMatchObject({ok:true,channel:"ntfy",status:200});
   expect(sends).toHaveLength(1);
   expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
-  expect(sends[0].options.body).toContain("live test notification");
+  expect(sends[0].options.body).toContain("same ntfy delivery channel");
  });
 
 
