@@ -22,7 +22,7 @@ function endpointIsAllowed(value){try{const u=new URL(value);return u.protocol==
 async function hmac(key,data){const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,data));}
 async function hkdfExpand(prk,info,length){let out=new Uint8Array(0),previous=new Uint8Array(0),counter=1;while(out.length<length){previous=await hmac(prk,concat(previous,info,new Uint8Array([counter++])));out=concat(out,previous);}return out.slice(0,length);}
 async function hkdfExtract(salt,ikm){return hmac(salt,ikm);}
-async function vapidToken(endpoint,env){
+export async function vapidToken(endpoint,env){
  const publicKey=fromB64(env.VAPID_PUBLIC_KEY),privateKey=fromB64(env.VAPID_PRIVATE_KEY);
  if(publicKey.length!==65||privateKey.length!==32)throw new Error('vapid_keys_invalid');
  const x=toB64(publicKey.slice(1,33)),y=toB64(publicKey.slice(33,65)),d=toB64(privateKey);
@@ -33,7 +33,7 @@ async function vapidToken(endpoint,env){
  const signature=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,encoder.encode(unsigned)));
  return unsigned+'.'+toB64(signature);
 }
-async function encryptPayload(subscription,payload){
+export async function encryptPayload(subscription,payload){
  const uaPublic=fromB64(subscription.p256dh),auth=fromB64(subscription.auth);
  if(uaPublic.length!==65||auth.length!==16)throw new Error('subscription_keys_invalid');
  const receiver=await crypto.subtle.importKey('raw',uaPublic,{name:'ECDH',namedCurve:'P-256'},false,[]);
