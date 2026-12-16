@@ -6,6 +6,7 @@ import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
 import { handleAccountApi } from './account.js';
 import { handleEducationApi } from './education.js';
 import { purgeExpiredRecordings } from './recordings.js';
+import { handlePushApi } from './push.js';
 
 const MAX_PLAYERS = 60;
 const json = (data, status = 200) => Response.json(data, { status });
@@ -17,6 +18,8 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const pushResponse = await handlePushApi(request, env);
+    if (pushResponse) return pushResponse;
     const educationResponse = await handleEducationApi(request, env, ctx);
     if (educationResponse) return educationResponse;
     const accountResponse = await handleAccountApi(request, env);
