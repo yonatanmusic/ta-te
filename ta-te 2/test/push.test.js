@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { webcrypto } from 'node:crypto';
-
-globalThis.crypto = webcrypto;
 const { encryptPayload, vapidToken } = await import('../src/push.js');
 
 const b64url = (bytes) => Buffer.from(bytes).toString('base64url');
