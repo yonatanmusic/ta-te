@@ -133,7 +133,7 @@ export async function handleEducationApi(request,env,ctx) {
     try {
       await env.DB.prepare('INSERT INTO teacher_applications (id,player_id,message) VALUES (?,?,?)').bind(id,player.id,message).run();
     } catch(e) { if(String(e?.message||'').includes('UNIQUE constraint failed')) return json({error:'application_pending'},409); throw e; }
-    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env,env.NTFY_FETCH||fetch).catch(()=>{}));
+    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env,ctx?.ntfyFetch||fetch).catch(()=>{}));
     return json({application:{id,status:'pending'}},201);
   }
 
@@ -187,7 +187,7 @@ export async function handleEducationApi(request,env,ctx) {
   if(path==='/api/owner/notifications/test'&&request.method==='POST') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
     try {
-      const result=await sendOwnerNtfy(env,player.id,env.NTFY_FETCH||fetch,{test:true});
+      const result=await sendOwnerNtfy(env,player.id,ctx?.ntfyFetch||fetch,{test:true});
       return json({ok:true,channel:'ntfy',status:result.status});
     } catch(error) {
       return json({error:error.message==='notification_service_rejected'?'notification_service_rejected':'notification_delivery_failed'},502);
