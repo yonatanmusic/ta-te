@@ -2,6 +2,15 @@
   "name": "ta-te",
   "main": "src/worker.js",
   "compatibility_date": "2026-09-01",
+  "vars": {
+    "GMAIL_FROM": "tate.netpage@gmail.com",
+    "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
+    "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
+    "SUPABASE_BUCKET": "student-recordings"
+  },
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  },
   "observability": {
     "enabled": true,
     "logs": {
