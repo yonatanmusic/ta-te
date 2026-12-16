@@ -1,6 +1,7 @@
 import { t, lang, store } from './i18n.js?v=22';
 import { h, button } from './ui.js';
 import { teaName } from './galaxy.js?v=20';
+import { pushSettingsPanel } from './push.js';
 
 const ACHIEVEMENTS = {
   first_harvest: ['First Harvest', 'הקטיף הראשון'],
@@ -275,6 +276,7 @@ export function accountPage(root) {
           user = null; progress = null; message = t('accountSignedOut'); render();
         }, 'quiet')),
       verificationAction,
+      pushSettingsPanel(),
       h('h3', {}, t('profileDetails')), displayNameForm, usernameForm,
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
