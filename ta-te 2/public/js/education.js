@@ -165,29 +165,41 @@ async function load(){
    const promoteForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{await api('/api/owner/owners',{username:promoteUsername.value});load();}catch(err){ownerManagement.append(statusBox(fail(err)));}}},field(tr('Promote an existing account','הענקת הרשאת בעלים לחשבון קיים'),promoteUsername),action(tr('Grant Owner status','הענקת הרשאת בעלים'),()=>{},'submit'));
    ownerManagement.append(promoteForm);
    const notification=await api('/api/owner/notifications');
-   const notificationCard=card(tr('Push notifications for teacher requests','התראות על בקשות למורה'),
-    el('p',{className:'education-muted'},tr('Subscribe to this randomly generated ntfy topic. Notifications contain no student names or application details.','אפשר להירשם לנושא ntfy שנוצר באקראי. ההתראות אינן כוללות שמות תלמידים או פרטי בקשות.')),
-    el('code',{},notification.topic),
-    el('a',{href:notification.subscribeUrl,target:'_blank',rel:'noopener noreferrer',className:'education-button'},tr('Open ntfy topic','פתיחת נושא ntfy')),
-    action(tr('Copy topic','העתקת הנושא'),async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox(tr('Topic copied. Subscribe to it in the ntfy app.','הנושא הועתק. הירשמו אליו באפליקציית ntfy.')));}catch{notificationCard.append(statusBox('Copy was unavailable. Select the topic text above.'));}}),
-    action(tr('Send test notification to my phone','שליחת התראת בדיקה לטלפון שלי'),async()=>{
-     try {
-      await api('/api/owner/notifications/test',{});
-      notificationCard.append(statusBox(tr('Ta-Te sent a live test to your ntfy topic. Check your phone notifications.','תא־תה שלחה התראת בדיקה אמיתית לנושא ntfy שלך. בדקו את ההתראות בטלפון.')));
-     } catch(err) {
-      notificationCard.append(statusBox(tr('The live test could not be sent: ','לא ניתן לשלוח את בדיקת ההתראה: ')+fail(err)));
-     }
-    })
+   const notificationCard=card(tr('Push notifications for teacher requests','התראות על בקשות למורה'));
+   notificationCard.append(
+    el('p',{className:'education-muted'},tr('Subscribe to this private topic in the ntfy app on your phone. Teacher-request alerts contain no student names or application details.','הירשמו לנושא הפרטי הזה באפליקציית ntfy בטלפון. ההתראות אינן כוללות שמות תלמידים או פרטי בקשות.')),
+    el('div',{className:'notification-topic'},el('span',{className:'notification-topic-label'},tr('Your private ntfy topic','נושא ntfy הפרטי שלך')),el('code',{className:'notification-topic-code'},notification.topic)),
+    el('div',{className:'notification-actions'},
+     action(tr('Open topic','פתיחת הנושא'),()=>window.open(notification.subscribeUrl,'_blank','noopener,noreferrer')),
+     action(tr('Copy topic','העתקת הנושא'),async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox(tr('Topic copied. Open ntfy on your phone and subscribe to it.','הנושא הועתק. פתחו את ntfy בטלפון והירשמו אליו.')));}catch{notificationCard.append(statusBox(tr('Copy was unavailable. Select the topic text above.','לא ניתן להעתיק. סמנו את הנושא שמופיע למעלה.')));}})
+    ),
+    el('p',{className:'education-muted'},tr('After subscribing, use the test below. A successful server response means ntfy accepted the message; it cannot confirm that your phone displayed it.','לאחר ההרשמה, השתמשו בבדיקה למטה. תגובת שרת מוצלחת פירושה ש-ntfy קיבל את ההודעה, אך אינה מאשרת שהטלפון הציג אותה.')),
+    el('div',{className:'notification-test-wrap'},
+     action(tr('Send test notification','שליחת התראת בדיקה'),async()=>{
+      const button=event.currentTarget;
+      button.disabled=true;
+      button.textContent=tr('Sending…','שולח…');
+      try {
+       const result=await api('/api/owner/notifications/test',{});
+       notificationCard.append(statusBox(tr('ntfy accepted the test (HTTP '+result.status+'). Check that your phone is subscribed to this exact topic and that notifications are enabled.','ntfy קיבל את הבדיקה (HTTP '+result.status+'). ודאו שהטלפון רשום לנושא הזה בדיוק ושההתראות מופעלות.')));
+      } catch(err) {
+       notificationCard.append(statusBox(tr('The test failed: ','הבדיקה נכשלה: ')+fail(err)));
+      } finally {
+       button.disabled=false;
+       button.textContent=tr('Send test notification','שליחת התראת בדיקה');
+      }
+     })
+    )
    );
    const emailStatus=await api('/api/owner/email-status');
-   const emailCard=card(tr('Google email notifications','התראות בדוא״ל של Google'));
+   const emailCard=card(tr('Gmail email notifications','התראות בדוא״ל של Google'));
    emailCard.append(el('p',{className:'education-muted'},emailStatus.configured
-    ?tr('Gmail API is configured. New teacher-application alerts are sent to Owners with verified email addresses.','שירות Gmail מוגדר. התראות על בקשות מורה נשלחות לבעלים שכתובת הדוא״ל שלהם אומתה.')
-    :tr('Gmail API is not configured yet. Account verification, password recovery, and Owner email alerts will remain inactive until the Cloudflare Worker secrets are added.','שירות Gmail עדיין לא הוגדר. אימות חשבונות, שחזור סיסמה והתראות לבעלים בדוא״ל לא יפעלו עד להוספת הסודות ב-Cloudflare.')));
+    ?tr('Gmail SMTP is configured. New teacher-application alerts are sent to Owners with verified email addresses.','שירות Gmail מוגדר. התראות על בקשות מורה נשלחות לבעלים שכתובת הדוא״ל שלהם אומתה.')
+    :tr('Gmail SMTP is not configured yet. Account verification, password recovery, and Owner email alerts will remain inactive until the Cloudflare Worker secrets are added.','שירות Gmail עדיין לא הוגדר. אימות חשבונות, שחזור סיסמה והתראות לבעלים בדוא״ל לא יפעלו עד להוספת הסודות ב-Cloudflare.')));
    if(emailStatus.sender)emailCard.append(el('p',{},tr('Sending account: ','חשבון שולח: ')+emailStatus.sender));
    if(emailStatus.recipient)emailCard.append(el('p',{},tr('Your notification address: ','כתובת ההתראות שלך: ')+emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('verified','מאומתת'):tr('not verified','לא אומתה'))));
    else emailCard.append(el('p',{className:'education-muted'},tr('Add an email address to your account and verify it to receive Owner alerts.','הוסיפו כתובת דוא״ל לחשבון ואמתו אותה כדי לקבל התראות לבעלים.')));
-   emailCard.append(el('p',{className:'education-muted'},tr('Cloudflare secrets required: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_FROM. Never put these values in the website or GitHub.','נדרשים סודות Cloudflare: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_FROM. אין להכניס את הערכים לאתר או ל-GitHub.')));
+   emailCard.append(el('p',{className:'education-muted'},tr('Cloudflare secrets required: GMAIL_FROM and GMAIL_SMTP_APP_PASSWORD (plus optional GMAIL_SMTP_USER). Never put these values in the website or GitHub.','נדרשים סודות Cloudflare: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_FROM. אין להכניס את הערכים לאתר או ל-GitHub.')));
    const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'),el('p',{className:'education-muted'},tr('Only you can see these applications and their pending count.','רק בעלים יכולים לראות את הבקשות ואת מספר הבקשות הממתינות.')));
    if(!owner.applications.length)apps.append(el('p',{},tr('No pending applications.','אין בקשות ממתינות.')));
    for(const a of owner.applications){
