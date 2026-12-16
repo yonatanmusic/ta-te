@@ -1,6 +1,7 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail } from './email.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
+import { sendPushToPlayers } from './push.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 const encoder = new TextEncoder();
@@ -40,7 +41,7 @@ export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
   const result=await env.DB.prepare(`SELECT o.player_id,p.email,p.email_verified
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
   await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
-    const jobs=[sendOwnerNtfy(env,player_id,send)];
+    const jobs=[sendOwnerNtfy(env,player_id,send),sendPushToPlayers(env,[player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
     if(email && email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
       jobs.push(emailSender(env,{
         to:email,
@@ -265,6 +266,8 @@ export async function handleEducationApi(request,env,ctx) {
         try { await deleteStudentRecording(env,storagePath); } catch {}
         return json({error:'recording_metadata_save_failed'},500);
       }
+      const teachers=await env.DB.prepare("SELECT teacher_id FROM class_teachers WHERE class_id=? AND status='active'").bind(assignment.class_id).all();
+      if(ctx?.waitUntil) ctx.waitUntil(sendPushToPlayers(env,(teachers.results||[]).map(x=>x.teacher_id),{title:'Ta-Te: new student recording',body:'A student submitted a recording for an assignment.',url:'/education.html',tag:'recording-'+id}).catch(()=>{}));
       return json({ok:true,recording:{id,expiresAt}},201);
     } catch {
       return json({error:'recording_storage_upload_failed'},502);
