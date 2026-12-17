@@ -92,3 +92,30 @@
 
 .account-legal-link{margin-top:18px}
 .account-legal-link a{color:var(--blue)}
+
+
+/* Clear keyboard focus without changing the visual hierarchy. */
+.education-root :focus-visible,
+#top :focus-visible {
+  outline: 3px solid var(--blue, #78a9ff);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.education-root .education-chart-track[role="progressbar"] {
+  position: relative;
+}
+
+.education-root .education-chart-track[role="progressbar"]:focus-visible {
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .education-root *,
+  #top * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
