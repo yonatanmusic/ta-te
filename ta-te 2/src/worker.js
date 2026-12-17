@@ -11,6 +11,7 @@ import { handlePushApi } from './push.js';
 const MAX_PLAYERS = 60;
 const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
+  'Strict-Transport-Security': 'max-age=31536000',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
