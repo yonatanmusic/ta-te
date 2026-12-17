@@ -1,7 +1,7 @@
 import { CELLS, slots, WORDS } from './rhythm.js';
 import { t, lang, setLang, store } from './i18n.js?v=23';
 import { logo } from './logo.js';
-import { pushSettingsPanel } from './push.js?v=1';
+import { pushSettingsPanel } from './push.js?v=2';
 const top=document.querySelector('#top');
 const theme=()=>document.documentElement.dataset.theme;
 function setTheme(next){document.documentElement.dataset.theme=next;store.set('theme',next);}
