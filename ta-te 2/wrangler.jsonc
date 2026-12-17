@@ -7,7 +7,7 @@
     "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
     "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
     "SUPABASE_BUCKET": "student-recordings",
-    "VAPID_PUBLIC_KEY": "BEwJiYvBwSJoYS6hTT0lzYpF-ekSQ5WMIpY6G4tsIuqtkGXmdkhCnSQLscIyhTuYutBx0VLiA_zr0wR0EXaVq_Q",
+    "VAPID_PUBLIC_KEY": "", // Set a dedicated Production key when its matching private key is installed.,
     "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
   },
   "triggers": {
