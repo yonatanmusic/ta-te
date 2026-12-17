@@ -608,28 +608,24 @@ describe("registration rate limiting", () => {
 describe("scheduled account data cleanup", () => {
   it("removes expired sessions and email challenges but retains current records", async () => {
     const username = "cleanup_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-    const created = await api("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.90", "X-Test-Client": "cleanup-test-client" },
-      body: json({ username, password: "Rhythm-Tea-2026!" }),
-    });
-    expect(created.status).toBe(201);
-    const player = (await created.json()).user;
+    const playerId = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO players (id, username, email, email_verified, password_hash, password_salt) VALUES (?, ?, NULL, 0, ?, ?)")
+      .bind(playerId, username, "test-password-hash", "test-password-salt").run();
     const expired = new Date(Date.now() - 60_000).toISOString();
     const future = new Date(Date.now() + 60 * 60_000).toISOString();
     const expiredSession = "a".repeat(64);
     const activeSession = "b".repeat(64);
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(expiredSession, player.user.id, expired),
-      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(activeSession, player.user.id, future),
-      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("c".repeat(64), player.user.id, "old@example.com", expired),
-      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("d".repeat(64), player.user.id, "current@example.com", future),
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(expiredSession, playerId, expired),
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(activeSession, playerId, future),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("c".repeat(64), playerId, "old@example.com", expired),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("d".repeat(64), playerId, "current@example.com", future),
     ]);
     const removed = await purgeExpiredAccountData(env);
     expect(removed.sessions).toBeGreaterThanOrEqual(1);
     expect(removed.emailChallenges).toBeGreaterThanOrEqual(1);
-    const sessions = await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(player.user.id).all();
-    const challenges = await env.DB.prepare("SELECT token_hash FROM email_challenges WHERE player_id=?").bind(player.user.id).all();
+    const sessions = await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(playerId).all();
+    const challenges = await env.DB.prepare("SELECT token_hash FROM email_challenges WHERE player_id=?").bind(playerId).all();
     expect(sessions.results.map(x => x.token_hash)).toContain(activeSession);
     expect(sessions.results.map(x => x.token_hash)).not.toContain(expiredSession);
     expect(challenges.results.map(x => x.token_hash)).toContain("d".repeat(64));
