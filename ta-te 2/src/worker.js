@@ -68,11 +68,19 @@ export default {
     ]).then((results) => {
       for (let index = 0; index < results.length; index++) {
         const result = results[index];
+        const task = index === 0 ? 'recordings' : 'account_data';
         if (result.status === 'rejected') {
           console.warn('Scheduled cleanup failed', {
-            task: index === 0 ? 'recordings' : 'account_data',
+            task,
             errorName: result.reason instanceof Error ? result.reason.name : 'UnknownError',
           });
+        } else if (task === 'recordings' && result.value?.failed > 0) {
+          console.warn('Scheduled recording cleanup partially failed', {
+            failed: Number(result.value.failed),
+            deleted: Number(result.value.deleted || 0),
+          });
+        } else if (task === 'recordings' && result.value?.skipped) {
+          console.warn('Scheduled recording cleanup skipped because storage is not configured');
         }
       }
     }));
