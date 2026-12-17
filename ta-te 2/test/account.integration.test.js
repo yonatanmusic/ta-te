@@ -34,6 +34,12 @@ describe("Ta-Te account and progression API", () => {
     await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
       .bind(tokenHash, player.id, email, expiresAt).run();
 
+    const missingOrigin = await api("/api/owner/email-vault-migration", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", action: "prepare" }),
+    });
+    expect(missingOrigin.status).toBe(403);
+
     const callMigration = (payload) => api("/api/owner/email-vault-migration", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie, Origin: "https://ta-te.test" },
