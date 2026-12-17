@@ -111,8 +111,13 @@ export async function openMic(onLevel) {
     const chunks = [];
     let recorder;
     if (window.MediaRecorder) {
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => chunks.push(e.data);
+      const preferredType = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const options = { audioBitsPerSecond: 32000 };
+      if (preferredType) options.mimeType = preferredType;
+      try { recorder = new MediaRecorder(stream, options); }
+      catch { recorder = new MediaRecorder(stream); }
+      recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
       recorder.start();
     }
     const release = () => {
