@@ -709,3 +709,19 @@ export async function handleAccountApi(request, env) {
 
   return json({ error: 'not_found' }, 404);
 }
+
+
+export async function purgeExpiredAccountData(env) {
+  const now = new Date().toISOString();
+  const oldAttempts = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM email_challenges WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM login_attempts WHERE window_started_at <= ? AND (blocked_until IS NULL OR blocked_until <= ?)').bind(oldAttempts, now),
+  ]);
+  return {
+    sessions: results[0]?.meta?.changes || 0,
+    emailChallenges: results[1]?.meta?.changes || 0,
+    loginAttempts: results[2]?.meta?.changes || 0,
+  };
+}
