@@ -117,6 +117,7 @@ async function createEmailChallenge(env, player, purpose, origin) {
   if (!isGmailConfigured(env)) {
     return { sent: false, reason: 'not_configured' };
   }
+  if (!env.EMAIL_VAULT_KEY) return { sent: false, reason: 'email_security_unavailable' };
   if (!player?.email || !validEmail(player.email)) return { sent: false, reason: 'email_missing' };
   const maxAge = purpose === 'verify' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000;
   const recent = await env.DB.prepare(`SELECT COUNT(*) AS n FROM email_challenges
@@ -300,6 +301,7 @@ export async function handleAccountApi(request, env) {
 
 
   if(path==='/api/auth/verify-email'&&request.method==='POST') {
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const token=String(data.token||'');
     if(!/^[a-f0-9]{64}$/.test(token))return json({error:'verification_invalid'},400);
@@ -326,6 +328,7 @@ export async function handleAccountApi(request, env) {
       const result=await createEmailChallenge(env,player,'verify',url.origin);
       if(result.sent)return json({ok:true,sent:true});
       if(result.reason==='not_configured')return json({error:'email_service_unavailable'},503);
+      if(result.reason==='email_security_unavailable')return json({error:'email_security_unavailable'},503);
       if(result.reason==='rate_limited')return json({error:'email_rate_limited'},429);
       return json({error:'email_delivery_failed'},503);
     }catch(error){
@@ -369,6 +372,7 @@ export async function handleAccountApi(request, env) {
 
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
     if(!isGmailConfigured(env)) return json({error:'email_service_unavailable'},503);
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     if (env.PASSWORD_RESET_LIMITER?.limit) {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const limited = await env.PASSWORD_RESET_LIMITER.limit({ key: 'password-reset:' + ip });
@@ -485,6 +489,7 @@ export async function handleAccountApi(request, env) {
     const identifier = cleanName(data.identifier);
     const password = String(data.password || '');
     if (!identifier || password.length > 128) return json({ error: 'credentials_invalid' }, 400);
+    if (identifier.includes('@') && validEmail(identifier) && !env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
     if (await isRateLimited(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
     const identifierEmailHash = identifier.includes('@') && validEmail(identifier) ? await emailLookupHash(env,identifier) : null;
     const player = await env.DB.prepare('SELECT id, username, email, email_ciphertext, email_lookup_hash, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email_verified = 1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)))')
