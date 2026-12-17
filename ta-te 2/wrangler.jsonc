@@ -9,7 +9,9 @@
     "SUPABASE_BUCKET": "student-recordings"
   },
   "triggers": {
-    "crons": ["0 3 * * *"]
+    "crons": [
+      "0 3 * * *"
+    ]
   },
   "observability": {
     "enabled": true,
@@ -55,7 +57,9 @@
       "GMAIL_FROM": "tate.netpage@gmail.com",
       "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
       "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
-      "SUPABASE_BUCKET": "student-recordings"
+      "SUPABASE_BUCKET": "student-recordings",
+      "VAPID_PUBLIC_KEY": "BEwJiYvBwSJoYS6hTT0lzYpF-ekSQ5WMIpY6G4tsIuqtkGXmdkhCnSQLscIyhTuYutBx0VLiA_zr0wR0EXaVq_Q",
+      "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
     },
     "durable_objects": {
       "bindings": [
