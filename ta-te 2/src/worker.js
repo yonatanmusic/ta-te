@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
-import { handleAccountApi, purgeExpiredAccountData } from './account.js';
+import { handleAccountApi, purgeExpiredAccountData, allowRateLimitedAction } from './account.js';
 import { handleEducationApi } from './education.js';
 import { purgeExpiredRecordings } from './recordings.js';
 import { handlePushApi } from './push.js';
@@ -58,12 +58,6 @@ async function readBoundedJson(request, maxBytes = 4096) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-async function allowLimitedRequest(binding, request, scope) {
-  if (!binding?.limit) return true;
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const result = await binding.limit({ key: scope + ':' + ip });
-  return Boolean(result?.success);
-}
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default {
@@ -100,7 +94,7 @@ export default {
       if (settings.types !== undefined && (!Array.isArray(settings.types) || settings.types.length > 3 || settings.types.some((type) => !allowedTypes.has(type)))) {
         return json({ error: 'room_settings_invalid' }, 400);
       }
-      if (!await allowLimitedRequest(env.ROOM_CREATE_LIMITER, request, 'room-create')) {
+      if (!await allowRateLimitedAction(env, request, 'ROOM_CREATE_LIMITER', 'room-create', 'room-create')) {
         return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
       }
       for (let i = 0; i < 20; i++) {
