@@ -191,6 +191,16 @@ async function recordFailedAttempt(env, request, identifier) {
   return !blocked;
 }
 
+async function allowRateLimitedAction(env, request, bindingName, scope, fallbackIdentifier) {
+  const limiter = env[bindingName];
+  if (limiter?.limit) {
+    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const result = await limiter.limit({ key: scope + ':' + ip });
+    return Boolean(result?.success);
+  }
+  return recordFailedAttempt(env, request, fallbackIdentifier);
+}
+
 async function awardAchievements(env, playerId) {
   const [planetCount, teaCount, starCount, perfectCount] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS n FROM planet_progress WHERE player_id = ? AND best_stars > 0').bind(playerId).first(),
@@ -373,10 +383,8 @@ export async function handleAccountApi(request, env) {
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
     if(!isGmailConfigured(env)) return json({error:'email_service_unavailable'},503);
     if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
-    if (env.PASSWORD_RESET_LIMITER?.limit) {
-      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-      const limited = await env.PASSWORD_RESET_LIMITER.limit({ key: 'password-reset:' + ip });
-      if (!limited.success) return json({ error: 'request_rate_limited' }, 429, { 'Retry-After': '60' });
+    if (!await allowRateLimitedAction(env, request, 'PASSWORD_RESET_LIMITER', 'password-reset', 'password-reset')) {
+      return json({ error: 'request_rate_limited' }, 429, { 'Retry-After': '60' });
     }
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
@@ -418,10 +426,12 @@ export async function handleAccountApi(request, env) {
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
     const guestProgress = data.guestProgress == null ? null : normalizeGuestProgress(data.guestProgress);
     if (data.guestProgress != null && !guestProgress) return json({ error: 'guest_progress_invalid' }, 400);
-    const registrationKey = 'register:' + username;
+    const registrationKey = 'registration';
     let stage = 'rate_limit_check';
     try {
-      if (await isRateLimited(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
+      if (!await allowRateLimitedAction(env, request, 'REGISTRATION_LIMITER', 'registration', registrationKey)) {
+        return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+      }
       stage = 'id_generation';
       const id = crypto.randomUUID();
       const salt = randomToken(16);
@@ -450,7 +460,6 @@ export async function handleAccountApi(request, env) {
         await env.DB.batch(statements);
       } catch (error) {
         if (String(error?.message || '').includes('UNIQUE constraint failed')) {
-          if (!await recordFailedAttempt(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
           return json({ error: 'account_exists' }, 409);
         }
         throw error;
@@ -463,8 +472,6 @@ export async function handleAccountApi(request, env) {
           console.warn('Guest-import achievement bookkeeping failed', { errorName: error instanceof Error ? error.name : 'UnknownError' });
         }
       }
-      stage = 'clear_rate_limit';
-      await clearLoginAttempts(env, request, registrationKey);
       stage = 'session_creation';
       const cookie = await startSession(request, env, id);
       stage = 'progress_snapshot';
