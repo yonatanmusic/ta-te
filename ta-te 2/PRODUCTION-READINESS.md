@@ -7,7 +7,7 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 **Production migration remains on hold until the export is downloaded and a restore rehearsal is completed.** The user has explicitly authorized the work and eventual migration, but that authorization does not make an unverified backup safe. Preview data must never be copied into Production.
 
-The feature branch has passed CI at commit `4070401d737f5a1eed90fc7c28b494d6987aabf9`. Subsequent hardening changes are being tested in later commits.
+The feature branch passed CI and Cloudflare Preview deployment at commit `97a57554d9ecb7af2eeb6b80dde9b198c64f5a04`: 8 test files and 49 tests passed, and the branch Preview was updated successfully. The Preview configuration now uses the isolated D1 database and isolated private recordings bucket.
 
 ## Production D1 baseline
 
@@ -53,7 +53,7 @@ Production currently lacks:
 
 The three existing player email values remain plaintext. Migration `0010` adds encrypted fields and rebuilds `email_challenges`; the application must then encrypt and verify all legacy values in small batches. Keep plaintext until the full cryptographic verification passes. The application finalization step must report zero plaintext rows after clearing.
 
-Preview is a separate D1 database and currently has 1 player, 2 sessions, and 1 progress record. Those records are disposable and must not be copied to Production.
+Preview is a separate D1 database and currently has 1 player, 2 sessions, and 1 progress record. Those records are disposable and must not be copied to Production. Preview recordings now use a separate private Supabase bucket, `student-recordings-preview`, with the same 20 MB limit and accepted audio types as Production. Both buckets were verified empty at the time of this audit.
 
 ## Production backup status
 
@@ -115,7 +115,7 @@ Additional fixes now being tested:
 2. Recheck Production counts and record stable account/progress identifiers immediately before migration.
 3. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
 4. Verify the Gmail OAuth refresh token's actual granted scope and complete a real delivery test. CI mocks do not prove live OAuth behavior or inbox placement.
-5. Verify the exact `tatemusic.dpdns.org` domain in Google's Search Console and confirm whether Google accepts it as an authorized domain for OAuth. Do not assume that access to a subdomain proves ownership of its top private domain.
+5. Verify `tatemusic.dpdns.org` in Google's Search Console and add it as the OAuth authorized domain. The current Public Suffix List explicitly lists `dpdns.org` as a public suffix, so `tatemusic.dpdns.org` is itself the top private domain; Google ownership verification and OAuth brand review are still required.
 6. Confirm the legal operator/database-controller identity and appropriate contact disclosures before publishing the final policies. The public project label `Ta-Te Developer` is not a substitute for a legal identity if applicable law requires one. A parent/guardian or appropriate adult should help determine the responsible operator and required disclosures.
 7. Review and apply migrations `0008`, `0009`, and `0010` to Production in order only after the backup rehearsal passes. Do not copy Preview rows.
 8. Run the email-vault prepare batches, verify every row, and only then finalize. Never manually clear plaintext or rotate the Production key after ciphertext exists without a planned re-encryption.
