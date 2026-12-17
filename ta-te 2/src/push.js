@@ -17,7 +17,25 @@ async function currentPlayer(request,env){
  return env.DB.prepare("SELECT p.id,p.username FROM sessions s JOIN players p ON p.id=s.player_id WHERE s.token_hash=? AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(hash).first();
 }
 function originAllowed(request){const origin=request.headers.get('Origin');return !origin||origin===new URL(request.url).origin;}
-async function readBody(request){const n=Number(request.headers.get('Content-Length')||0);if(n>16000)throw new Error('too_large');return request.json();}
+export async function readBody(request,maxBytes=16000){
+ const declared=request.headers.get('Content-Length');
+ if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>maxBytes))throw new Error('too_large');
+ const reader=request.body?.getReader();
+ if(!reader)throw new Error('invalid_body');
+ const chunks=[];let total=0;
+ try{
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   total+=value.byteLength;
+   if(total>maxBytes){await reader.cancel();throw new Error('too_large');}
+   chunks.push(value);
+  }
+ }finally{reader.releaseLock();}
+ if(!total)throw new Error('invalid_body');
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ return JSON.parse(new TextDecoder().decode(bytes));
+}
 function endpointIsAllowed(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&allowedHost(u.hostname);}catch{return false;}}
 async function hmac(key,data){const k=await crypto.subtle.importKey('raw',key,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,data));}
 async function hkdfExpand(prk,info,length){let out=new Uint8Array(0),previous=new Uint8Array(0),counter=1;while(out.length<length){previous=await hmac(prk,concat(previous,info,new Uint8Array([counter++])));out=concat(out,previous);}return out.slice(0,length);}
