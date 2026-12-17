@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
-import { decryptEmail, migrateLegacyEmailBatch } from "../src/email-vault.js";
+import { decryptEmail } from "../src/email-vault.js";
 import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
@@ -16,7 +16,7 @@ const api = (path, options = {}) => {
 };
 
 describe("Ta-Te account and progression API", () => {
-  it("migrates legacy player and challenge emails without losing their associated records", async () => {
+  it("stages, verifies, and only then finalizes legacy email encryption for owners", async () => {
     const username = "legacy_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const registered = await api("/api/auth/register", {
       method: "POST",
@@ -24,6 +24,7 @@ describe("Ta-Te account and progression API", () => {
       body: json({ username, password: "Rhythm-Tea-2026!" }),
     });
     expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
     const player = (await registered.json()).user;
     const email = username + "@example.com";
     const tokenHash = "legacy_" + crypto.randomUUID().replaceAll("-", "");
@@ -33,10 +34,33 @@ describe("Ta-Te account and progression API", () => {
     await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
       .bind(tokenHash, player.id, email, expiresAt).run();
 
-    const result = await migrateLegacyEmailBatch(env, 50);
-    expect(result.complete).toBe(true);
-    expect(result.playersRemaining).toBe(0);
-    expect(result.challengesRemaining).toBe(0);
+    const callMigration = (payload) => api("/api/owner/email-vault-migration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: "https://ta-te.test" },
+      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", ...payload }),
+    });
+
+    expect((await callMigration({ action: "prepare" })).status).toBe(403);
+    await env.DB.prepare("INSERT INTO owner_roles (player_id) VALUES (?)").bind(player.id).run();
+
+    const prepared = await callMigration({ action: "prepare", limit: 50 });
+    expect(prepared.status).toBe(200);
+    expect((await prepared.json()).complete).toBe(true);
+    const beforeFinalize = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
+    expect(beforeFinalize.email).toBe(email);
+    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\\./);
+    expect(beforeFinalize.email_lookup_hash).toBeTruthy();
+    expect(beforeFinalize.email_key_version).toBe(1);
+
+    const verified = await callMigration({ action: "verify" });
+    expect(verified.status).toBe(200);
+    expect((await verified.json()).valid).toBe(true);
+
+    const blockedFinalize = await callMigration({ action: "finalize" });
+    expect(blockedFinalize.status).toBe(400);
+    const finalized = await callMigration({ action: "finalize", finalizeConfirm: "CLEAR-PLAINTEXT-EMAILS" });
+    expect(finalized.status).toBe(200);
+    expect((await finalized.json()).plaintextRetained).toBe(false);
 
     const storedPlayer = await env.DB.prepare("SELECT id,username,email,email_verified,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
     expect(storedPlayer.username).toBe(username);
@@ -55,7 +79,6 @@ describe("Ta-Te account and progression API", () => {
     expect(storedChallenge.email_key_version).toBe(1);
     expect(await decryptEmail(env, storedChallenge.email_ciphertext, "email_challenges:" + tokenHash)).toBe(email);
   });
-
 
   it("requires current-password reauthentication before changing an email address", async () => {
     const username = "reauth_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
