@@ -202,6 +202,7 @@ export function accountPage(root) {
           ? h('label', {}, t('username'), username)
           : h('label', {}, t('usernameOrVerifiedEmail'), identifier),
         mode === 'register' ? h('label', {}, t('emailOptional'), email) : null,
+        mode === 'register' ? h('p',{class:'account-help'},t('accountCheckSpam')) : null,
         passwordField(t('password'), password),
         h('p', { class: 'account-help' }, mode === 'register' ? t('accountPasswordHelp') : t('accountEmailLoginHelp')),
         mode === 'register' ? guestImport : null,
@@ -218,12 +219,18 @@ export function accountPage(root) {
     }
 
     const verificationAction = user.email&&!user.emailVerified
-      ? h('div',{class:'account-verification'},h('p',{class:'account-help'},t('accountVerificationPending')),button(busy?t('pleaseWait'):t('accountResendVerification'),async()=>{
-          if(busy)return;busy=true;
-          try{await request('/api/auth/email/verification',{});message=t('accountVerificationSent');}
-          catch(error){message=errorText(error);}
-          finally{busy=false;render();}
-        },'quiet'))
+      ? h('div',{class:'account-verification'},
+          h('p',{class:'account-help'},t('accountVerificationPending')),
+          h('p',{class:'account-help'},t('accountCheckSpam')),
+          h('div',{class:'account-verification-actions'},
+            button(busy?t('pleaseWait'):t('accountResendVerification'),async()=>{
+              if(busy)return;busy=true;
+              try{await request('/api/auth/email/verification',{});message=t('accountVerificationSent');}
+              catch(error){message=errorText(error);}
+              finally{busy=false;render();}
+            },'primary'),
+            h('a',{href:'https://mail.google.com/',target:'_blank',rel:'noopener noreferrer',class:'btn quiet'},t('openGmail')))
+        )
       : null;
     const emailInput = h('input', { name: 'email', type: 'email', required: true, maxlength: '254', autocomplete: 'email', value: user.email || '' });
     const emailPasswordInput = h('input', { name: 'currentPassword', type: 'password', required: true, maxlength: '128', autocomplete: 'current-password' });
@@ -304,7 +311,7 @@ export function accountPage(root) {
         }, 'quiet')),
       verificationAction,
       pushSettingsPanel(),
-      h('h3', {}, t('profileDetails')), displayNameForm, usernameForm, h('h3', {}, t('accountEmailSection')), emailForm, passwordResetButton,
+      h('h3', {}, t('profileDetails')), displayNameForm, usernameForm, h('h3', {}, t('accountEmailSection')), emailForm, verificationAction, passwordResetButton,
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
         h('div', {}, h('strong', {}, String((progress?.planets || []).reduce((n, p) => n + p.stars, 0))), h('span', {}, t('starsTotal'))),
