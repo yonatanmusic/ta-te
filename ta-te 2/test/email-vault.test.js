@@ -19,7 +19,9 @@ describe("email vault cryptography", () => {
     await expect(decryptEmail(env, ciphertext, "players:two")).rejects.toThrow();
     const parts = ciphertext.split(".");
     const bytes = parts[2].split("");
-    bytes[bytes.length - 1] = bytes[bytes.length - 1] === "A" ? "B" : "A";
+    // Change a significant base64url character; the final character can contain
+    // unused padding bits, so changing it may decode to the original bytes.
+    bytes[0] = bytes[0] === "A" ? "B" : "A";
     await expect(decryptEmail(env, parts[0] + "." + parts[1] + "." + bytes.join(""), "players:one")).rejects.toThrow();
   });
 });
