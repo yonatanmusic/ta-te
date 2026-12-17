@@ -38,7 +38,7 @@ The Production email columns are still plaintext. Migration `0010_email_vault.sq
 | Player accounts | 2 |
 | Accounts with an email address | 2 |
 | Verified email addresses | 0 |
-| Active session records | 2 |
+| Session records | 2 |
 | Owner roles | 1 |
 | Teacher roles | 0 |
 | Classes / memberships / assignments | 0 |
