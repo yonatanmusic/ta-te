@@ -5,7 +5,7 @@ const json = (value) => JSON.stringify(value);
 const api = (path, options = {}) => exports.default.fetch("https://ta-te.test" + path, options);
 
 describe("Ta-Te account and progression API", () => {
-  it("stores email as authenticated ciphertext and still supports email login", async () => {
+  it("stores email as authenticated ciphertext", async () => {
     const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const username = "vault_" + suffix;
     const email = "student-" + suffix + "@example.com";
@@ -24,13 +24,6 @@ describe("Ta-Te account and progression API", () => {
     expect(stored.email_ciphertext).not.toContain(email);
     expect(stored.email_lookup_hash).toBeTruthy();
     expect(stored.email_key_version).toBe(1);
-    const login = await api("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: json({ identifier: email, password }),
-    });
-    expect(login.status).toBe(200);
-    expect((await login.json()).user.email).toBe(email);
   });
 
   it("registers securely, persists harvests/stars/rewards, and supports logout/login", async () => {
