@@ -75,11 +75,16 @@ class SmtpChannel {
   }
 }
 
+export function isGmailConfigured(env) {
+  const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
+  return Boolean(username && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM);
+}
+
 export async function sendGmail(env, { to, subject, text }, socketConnector) {
   const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
   const password = env.GMAIL_SMTP_APP_PASSWORD || '';
   const from = env.GMAIL_FROM || username;
-  if (!username || !password || !from) return { sent: false, reason: 'not_configured' };
+  if (!isGmailConfigured(env)) return { sent: false, reason: 'not_configured' };
   if (![to, from, username].every((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '')))) {
     throw new Error('gmail_address_invalid');
   }
