@@ -164,7 +164,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
  });
  it("sends an Owner email test only to that Owner's own verified address",async()=>{
-  const owner=await register("emailowner"),outsider=await register("emailoutsider");
+  const owner=await register("eowner"),outsider=await register("eoutsider");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   const ownerEmail=owner.user.username+"@example.com";
   await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(ownerEmail,owner.user.id).run();
