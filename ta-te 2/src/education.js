@@ -1,5 +1,5 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
-import { sendGmail } from './email.js';
+import { sendGmail, isGmailConfigured } from './email.js';
 import { playerEmail, migrateLegacyEmailBatch } from './email-vault.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 import { sendPushToPlayers } from './push.js';
@@ -190,7 +190,7 @@ export async function handleEducationApi(request,env,ctx) {
     const recipientRow=await env.DB.prepare('SELECT id,email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?').bind(player.id).first();
     const recipient=await playerEmail(env,recipientRow);
     return json({
-      configured:Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM),
+      configured:isGmailConfigured(env),
       emailVaultConfigured:Boolean(env.EMAIL_VAULT_KEY),
       sender:env.GMAIL_FROM||null,
       recipient:recipient||null,
