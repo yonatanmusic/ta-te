@@ -8,7 +8,8 @@ let testRegistrationIp = 1;
 const api = (path, options = {}) => {
   if (path === "/api/auth/register" && !new Headers(options.headers || {}).has("CF-Connecting-IP")) {
     const headers = new Headers(options.headers || {});
-    headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp++);
+    headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp);
+    headers.set("X-Test-Client", "account-registration-" + testRegistrationIp++);
     options = { ...options, headers };
   }
   return exports.default.fetch("https://ta-te.test" + path, options);
@@ -586,7 +587,7 @@ describe("registration rate limiting", () => {
     for (let i = 0; i < 11; i++) {
       const response = await api("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip, "X-Test-Client": "registration-limit-test" },
         body: json({
           username: "limited_" + i + "_" + crypto.randomUUID().replaceAll("-", "").slice(0, 5),
           password: "Rhythm-Tea-2026!",
