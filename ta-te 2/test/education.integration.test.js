@@ -175,6 +175,9 @@ describe("owner, classes, and rhythm assignments",()=>{
    GMAIL_SMTP_APP_PASSWORD:"test-app-password",
    GMAIL_FROM:"tate.netpage@gmail.com",
   });
+  const mailStatusResponse=await handleEducationApi(new Request("https://ta-te.test/api/owner/email-status",{headers:{Cookie:owner.cookie}}),mailEnv);
+  expect(mailStatusResponse.status).toBe(200);
+  expect((await mailStatusResponse.json()).configured).toBe(true);
   const pushes=[],emails=[];
   await notifyOwners(mailEnv,async(url,options)=>{pushes.push({url:String(url),options});return new Response(null,{status:200});},
    async(_env,message)=>{emails.push(message);return {sent:true};});
