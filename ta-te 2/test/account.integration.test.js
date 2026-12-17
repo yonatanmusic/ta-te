@@ -4,7 +4,15 @@ import { decryptEmail, migrateLegacyEmailBatch } from "../src/email-vault.js";
 import { handleAccountApi } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
-const api = (path, options = {}) => exports.default.fetch("https://ta-te.test" + path, options);
+let testRegistrationIp = 1;
+const api = (path, options = {}) => {
+  if (path === "/api/auth/register" && !new Headers(options.headers || {}).has("CF-Connecting-IP")) {
+    const headers = new Headers(options.headers || {});
+    headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp++);
+    options = { ...options, headers };
+  }
+  return exports.default.fetch("https://ta-te.test" + path, options);
+};
 
 describe("Ta-Te account and progression API", () => {
   it("migrates legacy player and challenge emails without losing their associated records", async () => {
@@ -567,5 +575,30 @@ describe("email vault configuration safeguards", () => {
     }), noVaultEnv);
     expect(response.status).toBe(503);
     expect((await response.json()).error).toBe("email_security_unavailable");
+  });
+});
+
+
+describe("registration rate limiting", () => {
+  it("limits account creation by source IP even when usernames change", async () => {
+    const ip = "198.51.100.77";
+    let blocked = null;
+    for (let i = 0; i < 11; i++) {
+      const response = await api("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+        body: json({
+          username: "limited_" + i + "_" + crypto.randomUUID().replaceAll("-", "").slice(0, 5),
+          password: "Rhythm-Tea-2026!",
+        }),
+      });
+      if (response.status === 429) {
+        blocked = response;
+        break;
+      }
+      expect(response.status).toBe(201);
+    }
+    expect(blocked).not.toBeNull();
+    expect(blocked.headers.get("Retry-After")).toBe("60");
   });
 });
