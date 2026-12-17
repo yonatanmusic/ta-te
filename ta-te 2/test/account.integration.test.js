@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
 import { decryptEmail, migrateLegacyEmailBatch } from "../src/email-vault.js";
-import { handleAccountApi } from "../src/account.js";
+import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
 let testRegistrationIp = 1;
@@ -601,5 +601,31 @@ describe("registration rate limiting", () => {
     }
     expect(blocked).not.toBeNull();
     expect(blocked.headers.get("Retry-After")).toBe("60");
+  });
+});
+
+
+describe("scheduled account data cleanup", () => {
+  it("removes expired sessions and email challenges but retains current records", async () => {
+    const player = await register("cleanup");
+    const expired = new Date(Date.now() - 60_000).toISOString();
+    const future = new Date(Date.now() + 60 * 60_000).toISOString();
+    const expiredSession = "a".repeat(64);
+    const activeSession = "b".repeat(64);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(expiredSession, player.user.id, expired),
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(activeSession, player.user.id, future),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("c".repeat(64), player.user.id, "old@example.com", expired),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("d".repeat(64), player.user.id, "current@example.com", future),
+    ]);
+    const removed = await purgeExpiredAccountData(env);
+    expect(removed.sessions).toBeGreaterThanOrEqual(1);
+    expect(removed.emailChallenges).toBeGreaterThanOrEqual(1);
+    const sessions = await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(player.user.id).all();
+    const challenges = await env.DB.prepare("SELECT token_hash FROM email_challenges WHERE player_id=?").bind(player.user.id).all();
+    expect(sessions.results.map(x => x.token_hash)).toContain(activeSession);
+    expect(sessions.results.map(x => x.token_hash)).not.toContain(expiredSession);
+    expect(challenges.results.map(x => x.token_hash)).toContain("d".repeat(64));
+    expect(challenges.results.map(x => x.token_hash)).not.toContain("c".repeat(64));
   });
 });
