@@ -12,8 +12,8 @@ describe("Ta-Te response security headers", () => {
     expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
   });
 
-  it("does not emit HSTS for non-HTTPS development requests", async () => {
+  it("includes HSTS so browsers enforce HTTPS for the deployed site", async () => {
     const response = await exports.default.fetch(new Request("http://ta-te.test/api/not-found"));
-    expect(response.headers.get("Strict-Transport-Security")).toBeNull();
+    expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
   });
 });
