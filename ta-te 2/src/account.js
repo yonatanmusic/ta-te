@@ -1,4 +1,4 @@
-import { sendGmail } from './email.js';
+import { sendGmail, isGmailConfigured } from './email.js';
 import { decryptEmail, emailLookupHash, encryptEmail, playerEmail } from './email-vault.js';
 
 const SESSION_DAYS = 30;
@@ -114,7 +114,7 @@ async function currentPlayer(request, env) {
 
 
 async function createEmailChallenge(env, player, purpose, origin) {
-  if (!env.GMAIL_SMTP_APP_PASSWORD || !env.GMAIL_FROM) {
+  if (!isGmailConfigured(env)) {
     return { sent: false, reason: 'not_configured' };
   }
   if (!player?.email || !validEmail(player.email)) return { sent: false, reason: 'email_missing' };
