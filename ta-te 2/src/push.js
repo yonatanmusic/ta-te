@@ -109,8 +109,9 @@ export async function handlePushApi(request,env){
   let validKeys=false;try{validKeys=fromB64(p256dh).length===65&&fromB64(auth).length===16;}catch{}
   if(endpoint.length>4096||!endpointIsAllowed(endpoint)||!validKeys)return json({error:'subscription_invalid'},400);
   const endpointHash=[...await digest(endpoint)].map(b=>b.toString(16).padStart(2,'0')).join('');
-  await env.DB.prepare("INSERT INTO push_subscriptions (endpoint_hash,player_id,endpoint,p256dh,auth,user_agent) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint_hash) DO UPDATE SET player_id=excluded.player_id,endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-   .bind(endpointHash,player.id,endpoint,p256dh,auth,String(request.headers.get('User-Agent')||'').slice(0,200)).run();
+  const saved=await env.DB.prepare("INSERT INTO push_subscriptions (endpoint_hash,player_id,endpoint,p256dh,auth,user_agent) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint_hash=? AND player_id=?) OR (SELECT COUNT(*) FROM push_subscriptions WHERE player_id=?) < 10 ON CONFLICT(endpoint_hash) DO UPDATE SET player_id=excluded.player_id,endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+   .bind(endpointHash,player.id,endpoint,p256dh,auth,String(request.headers.get('User-Agent')||'').slice(0,200),endpointHash,player.id,player.id).run();
+  if(!saved.meta?.changes)return json({error:'subscription_limit_reached'},429);
   return json({ok:true});
  }
  if(path==='/api/push/unsubscribe'&&request.method==='POST'){
