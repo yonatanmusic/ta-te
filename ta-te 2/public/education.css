@@ -89,3 +89,6 @@
 .account-verification-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .account-verification-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 16px;border-radius:999px;text-decoration:none}
 @media(max-width:560px){.account-verification-actions{display:grid;grid-template-columns:1fr 1fr}}
+
+.account-legal-link{margin-top:18px}
+.account-legal-link a{color:var(--blue)}
