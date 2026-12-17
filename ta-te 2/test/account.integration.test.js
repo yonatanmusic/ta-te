@@ -47,6 +47,34 @@ describe("Ta-Te account and progression API", () => {
   });
 
 
+  it("requires current-password reauthentication before changing an email address", async () => {
+    const username = "reauth_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password }),
+    });
+    expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const player = (await registered.json()).user;
+    const update = (candidate) => api("/api/auth/email/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ email: username + "@example.com", password: candidate }),
+    });
+
+    expect((await update("")).status).toBe(401);
+    expect((await update("Incorrect-Password-2026!")).status).toBe(401);
+    const accepted = await update(password);
+    expect(accepted.status).toBe(200);
+    const stored = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?").bind(player.id).first();
+    expect(stored.email).toBeNull();
+    expect(stored.email_ciphertext).toMatch(/^v1\\./);
+    expect(stored.email_lookup_hash).toBeTruthy();
+    expect(stored.email_verified).toBe(0);
+  });
+
   it("stores email as authenticated ciphertext", async () => {
     const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const username = "vault_" + suffix;
