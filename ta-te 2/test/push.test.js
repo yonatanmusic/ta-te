@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { encryptPayload, vapidToken } = await import('../src/push.js');
+const { encryptPayload, vapidToken, readBody } = await import('../src/push.js');
 
 const b64url = (bytes) => Buffer.from(bytes).toString('base64url');
 const concat = (...parts) => Buffer.concat(parts.map((part) => Buffer.from(part)));
@@ -59,4 +59,27 @@ test('VAPID token has a verifiable ES256 signature and correct audience', async 
   assert.equal(decoded.aud, 'https://fcm.googleapis.com');
   assert.equal(decoded.sub, 'mailto:test@example.com');
   assert.ok(decoded.exp > Math.floor(Date.now() / 1000));
+});
+
+
+test('push API request bodies are parsed within the configured byte limit', async () => {
+  const request = new Request('https://ta-te.test/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/test' }),
+  });
+  assert.deepEqual(await readBody(request), { endpoint: 'https://fcm.googleapis.com/fcm/send/test' });
+});
+
+test('push API rejects oversized streamed bodies even without Content-Length', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(16001)); },
+    cancel() { cancelled = true; },
+  });
+  const request = new Request('https://ta-te.test/api/push/subscribe', {
+    method: 'POST', body: stream, duplex: 'half',
+  });
+  await assert.rejects(readBody(request), /too_large/);
+  assert.equal(cancelled, true);
 });
