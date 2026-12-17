@@ -102,12 +102,24 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(teacherProgress.assignments[0].progress[0].completedAt).toBeTruthy();
   expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
   expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
+  expect(teacherProgress.analytics.activeStudents30d).toBe(1);
+  expect(teacherProgress.analytics.recordedLearningEvents).toBe(6);
+  expect(teacherProgress.analytics.successfulAssignmentAttempts).toBe(4);
+  expect(teacherProgress.assignments[0].attempts).toBe(5);
+  expect(teacherProgress.assignments[0].successfulAttempts).toBe(4);
+  expect(teacherProgress.assignments[0].participatingStudents).toBe(1);
   const ownerAnalytics=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
   const studentAnalytics=ownerAnalytics.users.find(user=>user.id===student.user.id);
   expect(studentAnalytics.assignmentCompletions).toBe(1);
   expect(ownerAnalytics.analytics.levelDistribution).toHaveLength(8);
   expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
   expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
+  expect(ownerAnalytics.analytics.assignmentSummary.attempts).toBe(5);
+  expect(ownerAnalytics.analytics.assignmentSummary.successful).toBe(4);
+  expect(ownerAnalytics.analytics.assignmentSummary.participatingStudents).toBe(1);
+  expect(ownerAnalytics.analytics.recordingSummary.recordings).toBe(0);
+  expect(ownerAnalytics.analytics.emailVerification.total).toBeGreaterThanOrEqual(4);
+  expect(Array.isArray(ownerAnalytics.analytics.accountCreationTimeline)).toBe(true);
 
   const invalidPattern=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Bad pattern",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee"],targetSuccesses:3})});
   expect(invalidPattern.status).toBe(400);
