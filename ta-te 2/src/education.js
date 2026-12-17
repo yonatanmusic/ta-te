@@ -115,7 +115,7 @@ export async function handleEducationApi(request,env,ctx) {
     try {
       await env.DB.prepare('INSERT INTO teacher_applications (id,player_id,message) VALUES (?,?,?)').bind(id,player.id,message).run();
     } catch(e) { if(String(e?.message||'').includes('UNIQUE constraint failed')) return json({error:'application_pending'},409); throw e; }
-    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env,ctx?.ntfyFetch||fetch).catch(()=>{}));
+    if(ctx?.waitUntil) ctx.waitUntil(notifyOwners(env).catch(()=>{}));
     return json({application:{id,status:'pending'}},201);
   }
 
