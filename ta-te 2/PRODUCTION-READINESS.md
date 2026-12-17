@@ -7,7 +7,7 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 **Production migration remains on hold until a full Cloudflare D1 data-restore rehearsal is completed.** The user has explicitly authorized the work and eventual migration, but that authorization does not make an incomplete recovery test safe. Preview data must never be copied into Production.
 
-The latest application-code commit is `c2008a38ca5416836836b765048218bfc1b47eeb`; the branch's latest commit `8de413014fa9829b577154c7a373df8b680464bc` updates this readiness document. Cloudflare Preview successfully built and deployed the application-code commit: 8 test files and 51 tests passed. Preview uses its separate D1 database and private recordings bucket.
+The latest application-code commit is `c2008a38ca5416836836b765048218bfc1b47eeb`. Subsequent branch commits update the readiness document and the bilingual legal-page contact wording. Cloudflare Preview successfully built and deployed the application-code commit: 8 test files and 51 tests passed. Preview uses its separate D1 database and private recordings bucket.
 
 ## Production D1 baseline
 
@@ -95,7 +95,7 @@ The currently deployed Production Worker does not yet contain the feature-branch
 
 Production currently has the Gmail OAuth secret names configured, but secret values are not readable through the Cloudflare management API. The actual granted scope and OAuth consent-screen publishing state therefore remain unverified.
 
-The Worker uses the Gmail API sender and should use only `https://www.googleapis.com/auth/gmail.send`. Google classifies `gmail.send` as a sensitive scope. An external OAuth consent screen left in Testing issues refresh tokens that expire after 7 days for Gmail scopes; Google also recommends separate OAuth projects for testing and production. Before relying on Production email delivery, verify the production project, scope, domain ownership, branding, and sensitive-scope verification in Google Cloud Console. The Owner-only test-email action can then test the live Production OAuth path without exposing credentials.
+The Worker uses the Gmail API sender and should use only `https://www.googleapis.com/auth/gmail.send`. The Worker does not implement a browser-based Google OAuth authorization/callback route; it consumes a pre-provisioned refresh token from the `GMAIL_REFRESH_TOKEN` secret. OAuth consent and refresh-token provisioning therefore happen outside Ta-Te, and the token's actual granted scope must be checked in the Google account/project that issued it. Google classifies `gmail.send` as a sensitive scope. An external OAuth consent screen left in Testing issues refresh tokens that expire after 7 days for Gmail scopes; Google also recommends separate OAuth projects for testing and production. Before relying on Production email delivery, verify the production project, scope, domain ownership, branding, and sensitive-scope verification in Google Cloud Console. The Owner-only test-email action can then test the live Production OAuth path without exposing credentials.
 
 ## Feature-branch hardening
 
