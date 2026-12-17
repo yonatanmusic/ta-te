@@ -17,31 +17,11 @@ const token = (bytes=8) => {
   const values=new Uint8Array(bytes); crypto.getRandomValues(values);
   return [...values].map(v=>alphabet[v % alphabet.length]).join('');
 };
-async function ensureOwnerTopic(env, playerId) {
-  let row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
-  if(row?.topic) return row.topic;
-  const topic='ta-te-owner-'+token(32).toLowerCase();
-  await env.DB.prepare('INSERT OR IGNORE INTO owner_notification_preferences (player_id,topic) VALUES (?,?)').bind(playerId,topic).run();
-  row=await env.DB.prepare('SELECT topic FROM owner_notification_preferences WHERE player_id=?').bind(playerId).first();
-  return row?.topic||topic;
-}
-async function sendOwnerNtfy(env, playerId, send=fetch, {test=false}={}) {
-  const topic=await ensureOwnerTopic(env,playerId);
-  const response=await send('https://ntfy.sh/'+encodeURIComponent(topic),{
-    method:'POST',
-    headers:{Title:test?'Ta-Te notification test':'Ta-Te',Priority:'default',Tags:test?'test_tube':'bell',Click:'https://ta-te.netpage.workers.dev/education'},
-    body:test
-      ?'Test: Ta-Te is using the same ntfy delivery channel used for new teacher-application alerts. If you receive this, Owner notifications can reach this topic.'
-      :'A new teacher application is waiting for review. Open the Owner dashboard.',
-  });
-  if(!response?.ok) throw new Error('notification_service_rejected');
-  return {topic,status:response.status};
-}
-export async function notifyOwners(env, send=fetch, emailSender=sendGmail) {
+export async function notifyOwners(env, _send=fetch, emailSender=sendGmail) {
   const result=await env.DB.prepare(`SELECT o.player_id,p.email,p.email_verified
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
   await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
-    const jobs=[sendOwnerNtfy(env,player_id,send),sendPushToPlayers(env,[player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
+    const jobs=[sendPushToPlayers(env,[player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
     if(email && email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
       jobs.push(emailSender(env,{
         to:email,
@@ -178,22 +158,6 @@ export async function handleEducationApi(request,env,ctx) {
     ]);
     if(!Number(result?.[0]?.meta?.changes||0)) return json({error:'last_owner_required'},409);
     return json({ok:true});
-  }
-
-  if(path==='/api/owner/notifications'&&request.method==='GET') {
-    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    const topic=await ensureOwnerTopic(env,player.id);
-    return json({topic,subscribeUrl:'https://ntfy.sh/'+encodeURIComponent(topic)});
-  }
-
-  if(path==='/api/owner/notifications/test'&&request.method==='POST') {
-    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    try {
-      const result=await sendOwnerNtfy(env,player.id,ctx?.ntfyFetch||fetch,{test:true});
-      return json({ok:true,channel:'ntfy',status:result.status});
-    } catch(error) {
-      return json({error:error.message==='notification_service_rejected'?'notification_service_rejected':'notification_delivery_failed'},502);
-    }
   }
 
   if(path==='/api/owner/email-status'&&request.method==='GET') {
