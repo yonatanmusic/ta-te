@@ -229,6 +229,16 @@ async function load(){
     ?tr('Encrypted email storage is configured.','אחסון כתובות דוא״ל מוצפן מוגדר.')
     :tr('Email encryption is not configured in this environment.','הצפנת דוא״ל אינה מוגדרת בסביבה זו.')));
    if(emailStatus.recipient)emailCard.append(el('p',{className:'education-muted'},emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('Verified','מאומתת'):tr('Not verified','לא אומתה'))));
+   if(emailStatus.configured&&emailStatus.emailVaultConfigured&&emailStatus.recipientVerified){
+    emailCard.append(action(tr('Send a test email','שליחת הודעת בדיקה'),async()=>{
+     try{
+      await api('/api/owner/email-test',{});
+      emailCard.append(statusBox(tr('Test email sent. Check your inbox and spam folder.','נשלחה הודעת בדיקה. בדקו את תיבת הדואר ואת תיקיית הספאם.')));
+     }catch(error){
+      emailCard.append(statusBox(fail(error)));
+     }
+    }));
+   }
    const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'));
    if(!owner.applications.length)apps.append(el('p',{},tr('No pending applications.','אין בקשות ממתינות.')));
    for(const a of owner.applications){
