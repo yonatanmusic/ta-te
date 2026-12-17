@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { handleEducationApi, notifyOwners } from "../src/education.js";
 
 const api=(path,options={},ctx)=>exports.default.fetch(new Request("https://ta-te.test"+path,options),env,ctx);
-const educationApi=(path,options={},ctx)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx);
+const educationApi=(path,options={},ctx,emailSender)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx,emailSender);
 const json=value=>JSON.stringify(value);
 let registrationIp=1;
 const register=async prefix=>{
@@ -162,6 +162,35 @@ describe("owner, classes, and rhythm assignments",()=>{
   const shared=await (await api("/api/classes/"+klass.id,{headers:{Cookie:second.cookie}})).json();
   expect(shared.coTeachers.map(t=>t.id)).toContain(first.user.id);
   expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
+ });
+ it("sends an Owner email test only to that Owner's own verified address",async()=>{
+  const owner=await register("emailowner"),outsider=await register("emailoutsider");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  const ownerEmail=owner.user.username+"@example.com";
+  await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(ownerEmail,owner.user.id).run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const mailEnv=Object.assign(Object.create(env),{
+   EMAIL_VAULT_KEY:"test-email-vault-key",
+   GMAIL_SMTP_USER:"tate.netpage@gmail.com",
+   GMAIL_SMTP_APP_PASSWORD:"test-app-password",
+   GMAIL_FROM:"tate.netpage@gmail.com",
+  });
+  const emails=[];
+  const sender=async(_env,message)=>{emails.push(message);return {sent:true};};
+  const request=(cookie,ip)=>new Request("https://ta-te.test/api/owner/email-test",{
+   method:"POST",
+   headers:{Cookie:cookie,Origin:"https://ta-te.test","Content-Type":"application/json","CF-Connecting-IP":ip},
+   body:"{}",
+  });
+  const sent=await handleEducationApi(request(owner.cookie,"203.0.113.70"),mailEnv,undefined,sender);
+  expect(sent.status).toBe(200);
+  expect(await sent.json()).toEqual({ok:true});
+  expect(emails).toHaveLength(1);
+  expect(emails[0].to).toBe(ownerEmail);
+  expect(emails[0].subject).toBe("Ta-Te email delivery test");
+  const denied=await handleEducationApi(request(outsider.cookie,"203.0.113.71"),mailEnv,undefined,sender);
+  expect(denied.status).toBe(403);
+  expect(emails).toHaveLength(1);
  });
  it("sends generic Gmail alerts only to verified Owner addresses",async()=>{
   const owner=await register("owner"),applicant=await register("applicant");
