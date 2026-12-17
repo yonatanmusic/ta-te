@@ -92,7 +92,8 @@ Never pair the Preview public key with a different private key.
 - Email-dependent routes return a clear service-unavailable response if the email-vault key is absent rather than failing during key derivation.
 - Push request bodies are bounded while streaming, including requests without a `Content-Length` header.
 - The daily scheduled task also removes expired sessions and email challenges, plus stale login-attempt rows, without touching active records.
-- Account registration is rate-limited by source client, with a D1 fallback if the Cloudflare limiter binding is unavailable.
+- Account registration, password recovery, and room creation are rate-limited by source client, with D1 fallbacks if Cloudflare limiter bindings are unavailable.
+- Push subscriptions are capped at ten devices per account using a conditional insert, and the settings UI explains the limit in English and Hebrew.
 - Baseline security response headers include HSTS, nosniff, clickjacking protection, a strict referrer policy, and a permissions policy that still permits microphone use for practice recordings.
 - Analytics coverage includes account activity, registrations, practice activity, assignments, classes, recordings, and teacher views.
 - Education charts and progress bars have accessible labels/roles; tables use scoped column headers; keyboard focus and reduced-motion preferences are supported.
