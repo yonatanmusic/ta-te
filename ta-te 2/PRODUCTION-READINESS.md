@@ -5,7 +5,7 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 ## Release status
 
-**Production migration remains on hold until a full Cloudflare D1 data-restore rehearsal is completed.** The user has explicitly authorized the work and eventual migration, but that authorization does not make an incomplete recovery test safe. Preview data must never be copied into Production.
+**The Production backup and migration rehearsal gates have now passed.** The supplied backup was verified against live Production data, and an anonymized full-data copy was successfully executed in disposable Cloudflare D1. Production itself has not yet been migrated. Preview data must never be copied into Production.
 
 The latest application-code commit is `c2008a38ca5416836836b765048218bfc1b47eeb`. Subsequent branch commits update the readiness document and the bilingual legal-page contact wording. Cloudflare Preview successfully built and deployed the application-code commit: 8 test files and 51 tests passed. Preview uses its separate D1 database and private recordings bucket.
 
@@ -57,9 +57,17 @@ Preview is a separate D1 database and currently has 1 player, 2 sessions, and 1 
 
 ## Production backup status
 
-The user supplied the completed Production D1 SQL export. It was restored successfully into an isolated local SQLite database: all SQL executed, 23 tables were created, the integrity check returned `ok`, and the foreign-key check returned no violations. The expected three player accounts, three sessions, and three progress records were present in that local restore.
+The user supplied the completed Production D1 SQL export. It restored successfully into isolated local SQLite: all SQL executed, the integrity check returned `ok`, and the foreign-key check returned no violations.
 
-A separate disposable Cloudflare D1 rehearsal accepted the backup's 23-table schema. A synthetic invalid session reference was rejected by D1's foreign-key enforcement. **The full account/session/progress rows have not yet been imported into Cloudflare D1**, so this is not a full Cloudflare restore rehearsal. Keep Production migration on hold until that final data-restore check is completed. The backup contains confidential tester emails and authentication/session hashes; do not publish or commit it.
+A full anonymized copy of the SQL statement set was then executed in disposable Cloudflare D1. All 63 statements succeeded; all 22 application tables and their row counts matched the source backup; all seven populated tables had matching SHA-256 digests against live Production; and an intentionally invalid session reference was rejected by D1. The temporary rehearsal databases were deleted afterward. The backup contains confidential tester emails and authentication/session hashes; do not publish or commit it.
+
+The live Production data matched the supplied backup exactly at the time of the comparison: all 22 application-table counts matched, and row hashes matched for `players`, `sessions`, `player_progress`, `login_attempts`, `owner_roles`, `owner_notification_preferences`, and `d1_migrations`.
+
+## Migration rehearsal
+
+The feature-branch migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied successfully in order to a disposable D1 database built from the existing base migrations. The new recording and push tables, their indexes, and the encrypted-email columns were verified.
+
+A separate synthetic-data test verified that migration 0010 preserves existing player and email-challenge rows and their legacy plaintext values. This is intentional: schema migration does **not** encrypt or clear the old values. After Production deployment, the application-level prepare / verify / finalize sequence must encrypt every email, verify the ciphertext and lookup hashes, and only then clear plaintext. Do not consider email migration complete until post-finalization verification reports zero plaintext player and challenge emails.
 
 ## Production Worker configuration
 
@@ -120,8 +128,7 @@ Additional fixes now being tested:
 
 ## Remaining release gates
 
-1. Complete a full Cloudflare D1 data-restore rehearsal from the supplied export in a disposable database. The local SQLite restore and Cloudflare schema-only checks passed, but the full rows have not yet been restored into D1.
-2. Recheck Production counts and record stable account/progress identifiers immediately before migration.
+1. Recheck Production counts and record stable account/progress identifiers immediately before migration; the supplied backup currently matches the live rows exactly.
 3. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
 4. Verify the Gmail OAuth refresh token's actual granted scope and complete a real delivery test using the Owner-only test-email action after Production deployment. CI and Preview SMTP tests do not prove that the Production OAuth refresh token is valid or that messages reach the inbox.
 5. Verify `tatemusic.dpdns.org` in Google's Search Console and add it as the OAuth authorized domain. Google requires ownership verification for the domains used by the app homepage, privacy policy, terms, and OAuth redirect/origin settings. The current Public Suffix List explicitly lists `dpdns.org` as a public suffix, so `tatemusic.dpdns.org` is itself the top private domain; Google ownership verification and OAuth brand review are still required.
