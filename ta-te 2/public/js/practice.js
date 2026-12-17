@@ -1,6 +1,6 @@
-import { t, store, lang } from './i18n.js?v=22';
+import { t, store, lang } from './i18n.js?v=23';
 import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS, LEVELS, BARS } from './rhythm.js';
-import { play, openMic, tapSound, audio } from './audio.js?v=24';
+import { play, openMic, tapSound, audio } from './audio.js?v=25';
 import { detectOnsets, score } from './listen.js';
 import { fits, full } from './slots.js';
 import { h, button, strip, choices, cellBlock, cellName, meterSelect } from './ui.js';
