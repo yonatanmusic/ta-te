@@ -205,7 +205,7 @@ export async function handleEducationApi(request,env,ctx) {
       try { emailVaultMigration=await migrateLegacyEmailBatch(env,50); }
       catch(error) { console.warn('Email vault migration batch failed',{errorName:error instanceof Error?error.name:'UnknownError'}); }
     }
-    const [users,applications,classes,stageRows,stageEvents,assignmentEvents,userActivity,activeUserTimeline]=await Promise.all([
+    const [users,applications,classes,stageRows,stageEvents,assignmentEvents,userActivity,activeUserTimeline,accountCreationTimeline,assignmentSummary,recordingSummary,membershipSummary,emailVerification]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
         (SELECT COALESCE(SUM(x.attempts),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_attempts,
@@ -234,6 +234,20 @@ export async function handleEducationApi(request,env,ctx) {
         SELECT strftime('%Y-%m-%d',created_at) AS day,student_id AS player_id FROM assignment_attempts
           WHERE created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days')
       ) GROUP BY day ORDER BY day`).all(),
+      env.DB.prepare(`SELECT strftime('%Y-%m-%d',created_at) AS day,COUNT(*) AS n FROM players
+        WHERE created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).all(),
+      env.DB.prepare(`SELECT COUNT(*) AS attempts,COALESCE(SUM(successful),0) AS successful,
+        COUNT(DISTINCT student_id) AS participating_students,COUNT(DISTINCT assignment_id) AS assignments
+        FROM assignment_attempts`).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS recordings,COALESCE(SUM(size_bytes),0) AS total_bytes,
+        SUM(CASE WHEN expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','+7 days') THEN 1 ELSE 0 END) AS expiring_soon
+        FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`).first(),
+      env.DB.prepare(`SELECT SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active_memberships,
+        SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending_memberships,
+        (SELECT COUNT(DISTINCT teacher_id) FROM class_teachers WHERE status='active') AS active_teachers
+        FROM class_memberships`).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN email_verified=1 THEN 1 ELSE 0 END) AS verified
+        FROM players`).first(),
     ]);
     const rows=users.results||[],stageMap=new Map(),activityMap=new Map((userActivity.results||[]).map(x=>[x.player_id,{count:Number(x.activity_count)||0,lastActivity:x.last_activity||null}])),activeByDay=new Map((activeUserTimeline.results||[]).map(x=>[x.day,Number(x.active_users)||0]));
     for(const stage of stageRows.results||[]){if(!stageMap.has(stage.player_id))stageMap.set(stage.player_id,[]);stageMap.get(stage.player_id).push({stage:Number(stage.stage_id),bestStars:Number(stage.best_stars),attempts:Number(stage.attempts),firstBlessedAt:stage.first_blessed_at||null,updatedAt:stage.updated_at||null});}
@@ -242,7 +256,16 @@ export async function handleEducationApi(request,env,ctx) {
     for(const row of assignmentEvents.results||[]){const item=trend.get(row.day)||{day:row.day,stageCompletions:0,successfulAssignmentRepetitions:0};item.successfulAssignmentRepetitions=Number(row.n);trend.set(row.day,item);}
     const mappedUsers=rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Math.min(8,Math.max(1,Number(s.level||1))),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),activityCount:activityMap.get(r.id)?.count||0,lastActivity:activityMap.get(r.id)?.lastActivity||r.updated_at||null,stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};});
     const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedUsers.filter(u=>u.level===i+1).length}));
-    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),emailVaultMigration,analytics:{levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day)),activeUserTimeline:[...activeByDay.entries()].map(([day,activeUsers])=>({day,activeUsers})).sort((a,b)=>a.day.localeCompare(b.day)),activeUsers30d:mappedUsers.filter(u=>u.activityCount>0&&u.lastActivity&&Date.parse(u.lastActivity)>=Date.now()-30*86400000).length}});
+    const createdByDay=(accountCreationTimeline.results||[]).map(x=>({day:x.day,accounts:Number(x.n)||0}));
+    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),emailVaultMigration,analytics:{
+      levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day)),
+      activeUserTimeline:[...activeByDay.entries()].map(([day,activeUsers])=>({day,activeUsers})).sort((a,b)=>a.day.localeCompare(b.day)),
+      accountCreationTimeline:createdByDay,activeUsers30d:mappedUsers.filter(u=>u.activityCount>0&&u.lastActivity&&Date.parse(u.lastActivity)>=Date.now()-30*86400000).length,
+      assignmentSummary:{attempts:Number(assignmentSummary?.attempts||0),successful:Number(assignmentSummary?.successful||0),participatingStudents:Number(assignmentSummary?.participating_students||0),assignments:Number(assignmentSummary?.assignments||0)},
+      recordingSummary:{recordings:Number(recordingSummary?.recordings||0),totalBytes:Number(recordingSummary?.total_bytes||0),expiringSoon:Number(recordingSummary?.expiring_soon||0)},
+      membershipSummary:{activeMemberships:Number(membershipSummary?.active_memberships||0),pendingMemberships:Number(membershipSummary?.pending_memberships||0),activeTeachers:Number(membershipSummary?.active_teachers||0)},
+      emailVerification:{total:Number(emailVerification?.total||0),verified:Number(emailVerification?.verified||0)}
+    }});
   }
 
 
@@ -454,20 +477,36 @@ export async function handleEducationApi(request,env,ctx) {
         JOIN players p ON p.id=m.student_id LEFT JOIN player_progress pp ON pp.player_id=p.id
         LEFT JOIN assignment_progress ap ON ap.assignment_id=a.id AND ap.student_id=m.student_id
         WHERE a.class_id=?`).bind(classId).all()).results||[];
-      const [classStageEvents,classAssignmentEvents]=teacher?await Promise.all([
+      const [classStageEvents,classAssignmentEvents,classStudentActivity,classAssignmentStats]=teacher?await Promise.all([
         env.DB.prepare(`SELECT strftime('%Y-%m-%d',e.created_at) AS day,COUNT(*) AS n FROM stage_progress_events e
           JOIN class_memberships m ON m.student_id=e.player_id AND m.class_id=? AND m.status='active'
           WHERE e.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).bind(classId).all(),
         env.DB.prepare(`SELECT strftime('%Y-%m-%d',a.created_at) AS day,COUNT(*) AS n FROM assignment_attempts a
           JOIN class_assignments x ON x.id=a.assignment_id
           WHERE x.class_id=? AND a.successful=1 AND a.created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-29 days') GROUP BY day ORDER BY day`).bind(classId).all(),
-      ]):[{results:[]},{results:[]}];
+        env.DB.prepare(`SELECT student_id,COUNT(*) AS activity_count,SUM(successful) AS successful_attempts,MAX(created_at) AS last_activity FROM (
+          SELECT e.player_id AS student_id,e.created_at,0 AS successful FROM stage_progress_events e
+            JOIN class_memberships m ON m.student_id=e.player_id AND m.class_id=? AND m.status='active'
+          UNION ALL
+          SELECT a.student_id,a.created_at,a.successful FROM assignment_attempts a
+            JOIN class_assignments x ON x.id=a.assignment_id
+            JOIN class_memberships m ON m.student_id=a.student_id AND m.class_id=x.class_id AND m.status='active'
+          WHERE x.class_id=?
+        ) GROUP BY student_id`).bind(classId,classId).all(),
+        env.DB.prepare(`SELECT a.id AS assignment_id,COUNT(x.id) AS attempts,COALESCE(SUM(x.successful),0) AS successful,
+          COUNT(DISTINCT x.student_id) AS participating_students
+          FROM class_assignments a LEFT JOIN assignment_attempts x ON x.assignment_id=a.id
+          WHERE a.class_id=? GROUP BY a.id`).bind(classId).all(),
+      ]):[{results:[]},{results:[]},{results:[]},{results:[]}];
       const classTrend=new Map();
       for(const row of classStageEvents.results||[])classTrend.set(row.day,{day:row.day,stageCompletions:Number(row.n),successfulAssignmentRepetitions:0});
       for(const row of classAssignmentEvents.results||[]){const item=classTrend.get(row.day)||{day:row.day,stageCompletions:0,successfulAssignmentRepetitions:0};item.successfulAssignmentRepetitions=Number(row.n);classTrend.set(row.day,item);}
-      const mappedStudents=students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Math.min(8,Math.max(1,Number(settings.level||1))),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0)};});
+      const activityByStudent=new Map((classStudentActivity.results||[]).map(x=>[x.student_id,{activityCount:Number(x.activity_count)||0,successfulAttempts:Number(x.successful_attempts)||0,lastActivity:x.last_activity||null}]));
+      const assignmentStatsById=new Map((classAssignmentStats.results||[]).map(x=>[x.assignment_id,{attempts:Number(x.attempts)||0,successfulAttempts:Number(x.successful)||0,participatingStudents:Number(x.participating_students)||0}]));
+      const mappedStudents=students.map(s=>{let settings={};try{settings=JSON.parse(s.settings_json||'{}')}catch{};const activity=activityByStudent.get(s.id)||{};return {id:s.id,username:s.username,displayName:clean(settings.name||s.username,30),level:Math.min(8,Math.max(1,Number(settings.level||1))),unlockedStage:Number(s.unlocked_stage||1),rhythmPoints:Number(s.rhythm_points||0),completedStages:Number(s.completed||0),activityCount:activity.activityCount||0,successfulAttempts:activity.successfulAttempts||0,lastActivity:activity.lastActivity||null};});
       const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedStudents.filter(u=>u.level===i+1).length}));
-      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:mappedStudents,pending,analytics:{levelDistribution,progressTimeline:[...classTrend.values()].sort((a,b)=>a.day.localeCompare(b.day))},assignments:assignments.map(a=>({...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})}))});
+      const classActivity=mappedStudents.reduce((a,s)=>({activeStudents30d:a.activeStudents30d+(s.lastActivity&&Date.parse(s.lastActivity)>=Date.now()-30*86400000?1:0),recordedLearningEvents:a.recordedLearningEvents+s.activityCount,successfulAssignmentAttempts:a.successfulAssignmentAttempts+s.successfulAttempts}),{activeStudents30d:0,recordedLearningEvents:0,successfulAssignmentAttempts:0});
+      return json({class:{id:klass.id,name:klass.name,description:klass.description,isOpen:Boolean(klass.is_open),createdBy:klass.created_by},coTeachers,students:mappedStudents,pending,analytics:{levelDistribution,progressTimeline:[...classTrend.values()].sort((a,b)=>a.day.localeCompare(b.day)),...classActivity},assignments:assignments.map(a=>{const stats=assignmentStatsById.get(a.id)||{};return {...a,pattern:JSON.parse(a.pattern_json),active:Boolean(a.active),completedStudents:Number(a.completed_students||0),attempts:stats.attempts||0,successfulAttempts:stats.successfulAttempts||0,participatingStudents:stats.participatingStudents||0,progress:assignmentProgress.filter(p=>p.assignment_id===a.id).map(p=>{let settings={};try{settings=JSON.parse(p.settings_json||'{}')}catch{};return {username:p.username,displayName:clean(settings.name||p.username,30),successfulAttempts:Number(p.successful_attempts||0),completedAt:p.completed_at||null};})};})});
     }
     if(sub==='assignments'&&request.method==='GET') {
       if(!member||member.status!=='active')return json({error:'class_access_required'},403);
