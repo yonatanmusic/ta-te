@@ -303,6 +303,24 @@ export async function handleAccountApi(request, env) {
     }
   }
 
+  if(path==='/api/auth/email/update'&&request.method==='POST') {
+    const player=await currentPlayer(request,env);
+    if(!player)return json({error:'not_signed_in'},401);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const email=cleanName(data.email);
+    if(!email||!validEmail(email))return json({error:'email_invalid'},400);
+    if(email===player.email)return json({error:'email_unchanged'},400);
+    const existing=await env.DB.prepare('SELECT id FROM players WHERE email=? AND id<>?').bind(email,player.id).first();
+    if(existing)return json({error:'account_exists'},409);
+    const updated=await env.DB.prepare("UPDATE players SET email=?,email_verified=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(email,player.id).run();
+    if(!updated.meta?.changes)return json({error:'email_update_failed'},409);
+    const challengeResult=await createEmailChallenge(env,{id:player.id,username:player.username,email},'verify',url.origin);
+    if(!challengeResult.sent){
+      return json({ok:true,verificationSent:false,reason:challengeResult.reason||'delivery_failed'});
+    }
+    return json({ok:true,verificationSent:true,user:{id:player.id,username:player.username,email,emailVerified:false}});
+  }
+
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
     if(!env.GMAIL_SMTP_APP_PASSWORD||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
