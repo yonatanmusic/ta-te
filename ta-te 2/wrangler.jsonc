@@ -74,6 +74,18 @@
       "VAPID_PUBLIC_KEY": "BEwJiYvBwSJoYS6hTT0lzYpF-ekSQ5WMIpY6G4tsIuqtkGXmdkhCnSQLscIyhTuYutBx0VLiA_zr0wR0EXaVq_Q",
       "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
     },
+    "ratelimits": [
+      {
+        "name": "ROOM_CREATE_LIMITER",
+        "namespace_id": "73420117",
+        "simple": { "limit": 6, "period": 60 }
+      },
+      {
+        "name": "PASSWORD_RESET_LIMITER",
+        "namespace_id": "73420118",
+        "simple": { "limit": 5, "period": 60 }
+      }
+    ],
     "durable_objects": {
       "bindings": [
         {
