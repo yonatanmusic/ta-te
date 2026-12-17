@@ -136,6 +136,19 @@ function renderProgressTimeline(timeline){
  if(!(timeline||[]).length)wrap.append(el('p',{className:'education-muted'},tr('No recorded progress events in this period yet. New activity will appear here.','עדיין אין אירועי התקדמות בתקופה זו. פעילות חדשה תופיע כאן.')));
  return wrap;
 }
+function renderAccountCreationTimeline(timeline){
+ const wrap=el('div',{className:'education-trend-wrap'});
+ const values=new Map((timeline||[]).map(x=>[x.day,Number(x.accounts)||0]));
+ const today=new Date(),days=[];
+ for(let i=29;i>=0;i--){const d=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()-i));const key=d.toISOString().slice(0,10);days.push({day:key,count:values.get(key)||0});}
+ const max=Math.max(1,...days.map(x=>x.count));
+ const chart=el('div',{className:'education-trend-chart'});
+ days.forEach((item,index)=>chart.append(el('div',{className:'education-trend-day',title:item.day+' · '+item.count+' '+tr('new accounts','חשבונות חדשים')},
+  el('div',{className:'education-trend-columns'},el('span',{className:'education-trend-assignment',style:'height:'+(item.count?Math.max(3,item.count/max*100):0)+'%'})),
+  el('small',{},index%5===0||index===29?item.day.slice(5):''))));
+ wrap.append(chart,el('div',{className:'education-chart-legend'},el('span',{},el('i',{className:'education-trend-assignment-key'}),tr('New registrations per day','הרשמות חדשות ביום'))));
+ return wrap;
+}
 function renderActiveUsersTimeline(timeline){
  const wrap=el('div',{className:'education-trend-wrap'});
  const values=new Map((timeline||[]).map(x=>[x.day,Number(x.activeUsers)||0]));
@@ -167,15 +180,31 @@ async function load(){
   if(me.isOwner){
    const owner=await api('/api/owner/overview');
    const ownersData=await api('/api/owner/owners');
+   const oa=owner.analytics||{};
+   const as=oa.assignmentSummary||{},rs=oa.recordingSummary||{},ms=oa.membershipSummary||{},ev=oa.emailVerification||{};
    sections.push(el('div',{className:'education-stats-strip'},
     el('div',{},el('strong',{},owner.users.length),el('span',{},tr('Registered accounts','חשבונות רשומים'))),
-    el('div',{},el('strong',{},owner.analytics?.activeUsers30d||0),el('span',{},tr('Active in 30 days','פעילים ב-30 יום'))),
-    el('div',{},el('strong',{},owner.classCount),el('span',{},tr('Classes','כיתות')))
+    el('div',{},el('strong',{},oa.activeUsers30d||0),el('span',{},tr('Active in 30 days','פעילים ב-30 יום'))),
+    el('div',{},el('strong',{},owner.classCount),el('span',{},tr('Classes','כיתות'))),
+    el('div',{},el('strong',{},ms.activeTeachers||0),el('span',{},tr('Active teachers','מורים פעילים'))),
+    el('div',{},el('strong',{},as.attempts||0),el('span',{},tr('Assignment attempts','ניסיונות במשימות'))),
+    el('div',{},el('strong',{},rs.recordings||0),el('span',{},tr('Shared recordings','הקלטות ששותפו')))
    ));
    sections.push(el('div',{className:'education-grid'},
-    card(tr('Daily active accounts · 30 days','חשבונות פעילים ביום · 30 יום'),renderActiveUsersTimeline(owner.analytics?.activeUserTimeline||[])),
-    card(tr('Practice progress · 30 days','התקדמות בתרגול · 30 יום'),renderProgressTimeline(owner.analytics?.progressTimeline||[]))
+    card(tr('Daily active accounts · 30 days','חשבונות פעילים ביום · 30 יום'),renderActiveUsersTimeline(oa.activeUserTimeline||[])),
+    card(tr('New registrations · 30 days','הרשמות חדשות · 30 יום'),renderAccountCreationTimeline(oa.accountCreationTimeline||[])),
+    card(tr('Practice progress · 30 days','התקדמות בתרגול · 30 יום'),renderProgressTimeline(oa.progressTimeline||[]))
    ));
+   const platformStats=card(tr('Platform overview','סקירת הפלטפורמה'));
+   platformStats.append(el('div',{className:'education-stats-strip'},
+    el('div',{},el('strong',{},(as.successful||0)+' / '+(as.attempts||0)),el('span',{},tr('Successful assignment attempts','ניסיונות מוצלחים במשימות'))),
+    el('div',{},el('strong',{},as.participatingStudents||0),el('span',{},tr('Students attempting assignments','תלמידים שניסו משימות'))),
+    el('div',{},el('strong',{},ms.activeMemberships||0),el('span',{},tr('Active class memberships','חברויות פעילות בכיתות'))),
+    el('div',{},el('strong',{},ms.pendingMemberships||0),el('span',{},tr('Pending class requests','בקשות הצטרפות ממתינות'))),
+    el('div',{},el('strong',{},(ev.verified||0)+' / '+(ev.total||0)),el('span',{},tr('Verified email addresses','כתובות דוא״ל מאומתות'))),
+    el('div',{},el('strong',{},rs.expiringSoon||0),el('span',{},tr('Recordings expiring within 7 days','הקלטות שיפוגו בתוך 7 ימים')))
+   ));
+   sections.push(platformStats);
    sections.push(card(tr('Accounts by practice level','חשבונות לפי רמת תרגול'),renderLevelDistribution(owner.analytics?.levelDistribution||[])));
    const ownerManagement=card(tr('Owner management','ניהול בעלים'));
    for(const o of ownersData.owners){
@@ -297,9 +326,17 @@ async function loadClass(id){
   }
   panel.append(recordingsCard);
   panel.append(el('h3',{},tr('Students','תלמידים')));
-  const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Completed stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב')].map(x=>el('th',{},x)))));
-  const tbody=el('tbody');for(const s of data.students)tbody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.level),el('td',{},s.completedStages),el('td',{},s.rhythmPoints)));
+  const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Completed stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב'),tr('Learning events','אירועי למידה'),tr('Last activity','פעילות אחרונה')].map(x=>el('th',{},x)))));
+  const tbody=el('tbody');for(const s of data.students)tbody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.level),el('td',{},s.completedStages),el('td',{},s.rhythmPoints),el('td',{},s.activityCount||0),el('td',{},activityLabel(s.lastActivity))));
   table.append(tbody);panel.append(table);
+  const ca=data.analytics||{};
+  panel.append(el('div',{className:'education-stats-strip'},
+   el('div',{},el('strong',{},data.students.length),el('span',{},tr('Enrolled students','תלמידים רשומים'))),
+   el('div',{},el('strong',{},ca.activeStudents30d||0),el('span',{},tr('Active in 30 days','פעילים ב-30 יום'))),
+   el('div',{},el('strong',{},ca.recordedLearningEvents||0),el('span',{},tr('Recorded learning events','אירועי למידה מתועדים'))),
+   el('div',{},el('strong',{},ca.successfulAssignmentAttempts||0),el('span',{},tr('Successful assignment attempts','ניסיונות מוצלחים במשימות'))),
+   el('div',{},el('strong',{},data.pending.length),el('span',{},tr('Pending join requests','בקשות הצטרפות ממתינות')))
+  ));
   panel.append(el('div',{className:'education-grid'},
    card(tr('Students by practice level','תלמידים לפי רמת תרגול'),renderLevelDistribution(data.analytics?.levelDistribution||[])),
    card(tr('Class progress over the last 30 days','התקדמות הכיתה ב-30 הימים האחרונים'),renderProgressTimeline(data.analytics?.progressTimeline||[]))
@@ -325,7 +362,7 @@ async function loadClass(id){
   const assignments=card(tr('Assignments','משימות'));
   if(!data.assignments.length)assignments.append(el('p',{},tr('No assignments yet.','אין עדיין משימות.')));
   for(const a of data.assignments){
-   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')+' · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' '+tr('of','מתוך')+' '+data.students.length+' '+tr('students completed this assignment.','תלמידים השלימו את המשימה.')));
+   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')+' · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' '+tr('of','מתוך')+' '+data.students.length+' '+tr('students completed this assignment.','תלמידים השלימו את המשימה.')),el('p',{className:'education-muted'},(a.successfulAttempts||0)+' / '+(a.attempts||0)+' '+tr('successful attempts','ניסיונות מוצלחים')+' · '+(a.participatingStudents||0)+' '+tr('participating students','תלמידים משתתפים')));
    const progressTable=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Successful repetitions','חזרות מוצלחות'),tr('Status','מצב')].map(x=>el('th',{},x)))));
    const progressBody=el('tbody');
    for(const student of (a.progress||[]))progressBody.append(el('tr',{},el('td',{},student.displayName+' (@'+student.username+')'),el('td',{},student.successfulAttempts+' / '+a.target_successes),el('td',{},student.completedAt?tr('Completed','הושלם'):tr('In progress','בתהליך'))));
