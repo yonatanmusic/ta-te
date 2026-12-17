@@ -6,7 +6,7 @@ self.addEventListener('push',event=>{
  const title=String(data.title||'Ta-Te').slice(0,80);
  const body=String(data.body||'').slice(0,180);
  const url=typeof data.url==='string'&&data.url.startsWith('/')?data.url:'/education.html';
- event.waitUntil(self.registration.showNotification(title,{body,icon:'/icon.svg',badge:'/icon.svg',tag:String(data.tag||'ta-te'),data:{url},renotify:false}));
+ event.waitUntil(self.registration.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:String(data.tag||'ta-te'),data:{url},renotify:false}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
