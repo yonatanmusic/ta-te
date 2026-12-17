@@ -28,7 +28,7 @@ const SHOP_ITEMS = [
   { id: 'acc_satellite', type: 'accessory', cost: 170 },
 ];
 const encoder = new TextEncoder();
-const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const randomToken = (bytes = 32) => {
   const value = new Uint8Array(bytes);
@@ -72,9 +72,31 @@ const sameOrigin = (request) => {
   return !origin || origin === new URL(request.url).origin;
 };
 const body = async (request) => {
-  const length = Number(request.headers.get('Content-Length') || 0);
-  if (length > 12000) throw new Error('too_large');
-  return request.json();
+  const declared = request.headers.get('Content-Length');
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > 12000)) throw new Error('too_large');
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('invalid_body');
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 12000) {
+        await reader.cancel();
+        throw new Error('too_large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) throw new Error('invalid_body');
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder().decode(bytes));
 };
 const cleanName = (value) => String(value || '').trim().toLowerCase();
 const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
