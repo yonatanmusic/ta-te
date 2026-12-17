@@ -1,4 +1,4 @@
-import { t, lang, store } from './i18n.js?v=22';
+import { t, lang, store } from './i18n.js?v=23';
 import { h, button } from './ui.js';
 import { teaName } from './galaxy.js?v=20';
 import { pushSettingsPanel } from './push.js';
