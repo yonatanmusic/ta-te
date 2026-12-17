@@ -397,11 +397,22 @@ describe("Ta-Te account and progression API", () => {
     expect(invalid.status).toBe(400);
   });
 
-  it("treats malformed session cookies as signed out", async () => {
+  it("rejects oversized registration bodies even without a Content-Length header", async () => {
+    const response = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username: "oversized", password: "Rhythm-Tea-2026!", padding: "x".repeat(13000) }),
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("invalid_request");
+  });
+
+  it("treats malformed session cookies as signed out and prevents API caching", async () => {
     const response = await api("/api/auth/me", {
       headers: { Cookie: "__Host-ta_te_session=%" },
     });
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect((await response.json()).user).toBeNull();
   });
 
