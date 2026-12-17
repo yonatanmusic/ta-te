@@ -224,6 +224,9 @@ async function load(){
    emailCard.append(el('p',{className:'education-muted'},emailStatus.configured
     ?tr('Gmail notifications are enabled.','התראות Gmail מופעלות.')
     :tr('Email notifications are temporarily unavailable.','התראות הדוא״ל אינן זמינות כרגע.')));
+   emailCard.append(el('p',{className:'education-muted'},emailStatus.emailVaultConfigured
+    ?tr('Encrypted email storage is configured.','אחסון כתובות דוא״ל מוצפן מוגדר.')
+    :tr('Email encryption is not configured in this environment.','הצפנת דוא״ל אינה מוגדרת בסביבה זו.')));
    if(emailStatus.recipient)emailCard.append(el('p',{className:'education-muted'},emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('Verified','מאומתת'):tr('Not verified','לא אומתה'))));
    const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'));
    if(!owner.applications.length)apps.append(el('p',{},tr('No pending applications.','אין בקשות ממתינות.')));
