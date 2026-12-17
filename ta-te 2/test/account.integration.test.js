@@ -1,10 +1,52 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
+import { decryptEmail, migrateLegacyEmailBatch } from "../src/email-vault.js";
 
 const json = (value) => JSON.stringify(value);
 const api = (path, options = {}) => exports.default.fetch("https://ta-te.test" + path, options);
 
 describe("Ta-Te account and progression API", () => {
+  it("migrates legacy player and challenge emails without losing their associated records", async () => {
+    const username = "legacy_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(registered.status).toBe(201);
+    const player = (await registered.json()).user;
+    const email = username + "@example.com";
+    const tokenHash = "legacy_" + crypto.randomUUID().replaceAll("-", "");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+    await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(email, player.id).run();
+    await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
+      .bind(tokenHash, player.id, email, expiresAt).run();
+
+    const result = await migrateLegacyEmailBatch(env, 50);
+    expect(result.complete).toBe(true);
+    expect(result.playersRemaining).toBe(0);
+    expect(result.challengesRemaining).toBe(0);
+
+    const storedPlayer = await env.DB.prepare("SELECT id,username,email,email_verified,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
+    expect(storedPlayer.username).toBe(username);
+    expect(storedPlayer.email).toBeNull();
+    expect(storedPlayer.email_verified).toBe(1);
+    expect(storedPlayer.email_lookup_hash).toBeTruthy();
+    expect(storedPlayer.email_key_version).toBe(1);
+    expect(await decryptEmail(env, storedPlayer.email_ciphertext, "players:" + player.id)).toBe(email);
+
+    const storedChallenge = await env.DB.prepare("SELECT token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version FROM email_challenges WHERE token_hash=?").bind(tokenHash).first();
+    expect(storedChallenge.player_id).toBe(player.id);
+    expect(storedChallenge.email).toBeNull();
+    expect(storedChallenge.purpose).toBe("verify");
+    expect(storedChallenge.expires_at).toBe(expiresAt);
+    expect(storedChallenge.email_lookup_hash).toBeTruthy();
+    expect(storedChallenge.email_key_version).toBe(1);
+    expect(await decryptEmail(env, storedChallenge.email_ciphertext, "email_challenges:" + tokenHash)).toBe(email);
+  });
+
+
   it("stores email as authenticated ciphertext", async () => {
     const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const username = "vault_" + suffix;
