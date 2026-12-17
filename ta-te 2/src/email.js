@@ -190,14 +190,14 @@ export async function sendResend(env, { to, subject, text }, fetcher = fetch) {
   if (!resendConfigured(env)) return { sent: false, reason: 'not_configured' };
   const recipient = String(to || '').trim();
   const from = String(env.RESEND_FROM || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(recipient) ||
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) ||
       !from || from.length > 320 || /[\r\n\0]/.test(from)) {
     throw new Error('resend_address_invalid');
   }
   const payload = { from, to: [recipient], subject: safeHeader(subject), text: String(text ?? '') };
   if (env.RESEND_REPLY_TO) {
     const replyTo = String(env.RESEND_REPLY_TO).trim();
-    if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(replyTo) || /[\r\n\0]/.test(replyTo)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo) || /[\r\n\0]/.test(replyTo)) {
       throw new Error('resend_reply_to_invalid');
     }
     payload.reply_to = replyTo;
