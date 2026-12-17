@@ -41,6 +41,26 @@ function disconnect(socket) {
 }
 
 describe("Ta-Te multiplayer Durable Object integration", () => {
+  it("rejects oversized room creation payloads before allocating a Durable Object", async () => {
+    const response = await exports.default.fetch("https://ta-te.test/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ padding: "x".repeat(5000) }),
+    });
+    expect(response.status).toBe(413);
+    expect((await response.json()).error).toBe("request_too_large");
+  });
+
+  it("rejects malformed room settings instead of silently creating a default room", async () => {
+    const response = await exports.default.fetch("https://ta-te.test/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ types: "say" }),
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("room_settings_invalid");
+  });
+
   it("runs a 60-player room through rounds, disconnects, reconnects, scoring and cleanup", async () => {
     const created = await exports.default.fetch("https://ta-te.test/api/rooms", {
       method: "POST",
