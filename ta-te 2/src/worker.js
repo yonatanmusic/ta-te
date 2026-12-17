@@ -3,7 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
-import { handleAccountApi } from './account.js';
+import { handleAccountApi, purgeExpiredAccountData } from './account.js';
 import { handleEducationApi } from './education.js';
 import { purgeExpiredRecordings } from './recordings.js';
 import { handlePushApi } from './push.js';
@@ -68,7 +68,20 @@ const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) 
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(purgeExpiredRecordings(env));
+    ctx.waitUntil(Promise.allSettled([
+      purgeExpiredRecordings(env),
+      purgeExpiredAccountData(env),
+    ]).then((results) => {
+      for (let index = 0; index < results.length; index++) {
+        const result = results[index];
+        if (result.status === 'rejected') {
+          console.warn('Scheduled cleanup failed', {
+            task: index === 0 ? 'recordings' : 'account_data',
+            errorName: result.reason instanceof Error ? result.reason.name : 'UnknownError',
+          });
+        }
+      }
+    }));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
