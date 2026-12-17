@@ -154,7 +154,7 @@ export function accountPage(root) {
         try{await request('/api/auth/password-reset/request',{email:new FormData(resetRequestForm).get('email')});message=t('accountResetRequestSent');}
         catch(error){message=errorText(error);}
         finally{busy=false;render();}
-      }},h('p',{class:'account-help'},t('accountResetRequest')),h('label',{},t('email'),email),button(busy?t('pleaseWait'):t('accountResetPassword'),()=>{},'primary',{type:'submit',disabled:busy}));
+      }},h('p',{class:'account-help'},t('accountResetRequest')),h('p',{class:'account-help'},t('accountForgotPasswordEmailHelp')),h('label',{},t('email'),email),button(busy?t('pleaseWait'):t('accountResetPassword'),()=>{},'primary',{type:'submit',disabled:busy}));
       root.replaceChildren(title,h('section',{class:'panel account-panel'},h('h2',{},t('accountResetPassword')),resetRequestForm,button(t('accountBackToSignIn'),()=>{mode='login';message='';render();},'quiet'),status));
       return;
     }
