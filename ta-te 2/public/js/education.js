@@ -291,7 +291,7 @@ async function loadClass(id){
   if(!recordingData.recordings.length) recordingsCard.append(el('p',{className:'education-muted'},tr('No recordings have been shared with the class yet.','עדיין לא שותפו הקלטות עם הכיתה.')));
   for(const recording of recordingData.recordings){
    recordingsCard.append(el('div',{className:'education-row recording-review-row'},
-    el('div',{},el('strong',{},recording.username),el('p',{className:'education-muted'},recording.assignment_title+' · '+new Date(recording.created_at).toLocaleString()),el('small',{className:'education-muted'},tr('Automatically deleted: ','מחיקה אוטומטית: ')+new Date(recording.expires_at).toLocaleDateString())),
+    el('div',{},el('strong',{},recording.username),el('p',{className:'education-muted'},recording.assignment_title+' · '+new Date(recording.created_at).toLocaleString()),el('small',{className:'education-muted'},(Number(recording.size_bytes)||0).toLocaleString()+' bytes · '+tr('Deletes: ','מחיקה: ')+new Date(recording.expires_at).toLocaleDateString())),
     el('audio',{controls:'',preload:'none',src:'/api/recordings/'+recording.id})
    ));
   }
