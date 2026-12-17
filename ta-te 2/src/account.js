@@ -1,4 +1,4 @@
-import { sendGmail, isGmailConfigured } from './email.js';
+import { sendEmail, isEmailConfigured } from './email.js';
 import { decryptEmail, emailLookupHash, encryptEmail, playerEmail } from './email-vault.js';
 
 const SESSION_DAYS = 30;
@@ -114,7 +114,7 @@ async function currentPlayer(request, env) {
 
 
 async function createEmailChallenge(env, player, purpose, origin) {
-  if (!isGmailConfigured(env)) {
+  if (!isEmailConfigured(env)) {
     return { sent: false, reason: 'not_configured' };
   }
   if (!env.EMAIL_VAULT_KEY) return { sent: false, reason: 'email_security_unavailable' };
@@ -140,7 +140,7 @@ async function createEmailChallenge(env, player, purpose, origin) {
   const message = purpose === 'verify'
     ? 'Hello ' + player.username + ',\n\nPlease verify your Ta-Te email address by opening this link:\n' + link + '\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this message.'
     : 'Hello ' + player.username + ',\n\nA password reset was requested for your Ta-Te account. Choose a new password here:\n' + link + '\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
-  const result = await sendGmail(env,{to:player.email,subject,text:message});
+  const result = await sendEmail(env,{to:player.email,subject,text:message});
   return result.sent ? {sent:true} : result;
 }
 
@@ -388,7 +388,7 @@ export async function handleAccountApi(request, env) {
   }
 
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
-    if(!isGmailConfigured(env)) return json({error:'email_service_unavailable'},503);
+    if(!isEmailConfigured(env)) return json({error:'email_service_unavailable'},503);
     if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     if (!await allowRateLimitedAction(env, request, 'PASSWORD_RESET_LIMITER', 'password-reset', 'password-reset')) {
       return json({ error: 'request_rate_limited' }, 429, { 'Retry-After': '60' });
@@ -484,7 +484,7 @@ export async function handleAccountApi(request, env) {
       stage = 'progress_snapshot';
       const progress = await progressSnapshot(env, id);
       let emailVerificationSent=false;
-      let emailServiceConfigured=isGmailConfigured(env);
+      let emailServiceConfigured=isEmailConfigured(env);
       if(email&&emailServiceConfigured){
         try{emailVerificationSent=(await createEmailChallenge(env,{id,username,email},'verify',url.origin)).sent;}
         catch(error){console.warn('Registration verification email failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
