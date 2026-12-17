@@ -7,7 +7,7 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 **Production migration remains on hold until a full Cloudflare D1 data-restore rehearsal is completed.** The user has explicitly authorized the work and eventual migration, but that authorization does not make an incomplete recovery test safe. Preview data must never be copied into Production.
 
-The current feature branch head is `c2008a38ca5416836836b765048218bfc1b47eeb`. Cloudflare Preview successfully built and deployed that commit: 8 test files and 51 tests passed. The stable branch Preview was updated. Preview uses its separate D1 database and private recordings bucket.
+The latest application-code commit is `c2008a38ca5416836836b765048218bfc1b47eeb`; the branch's latest commit `8de413014fa9829b577154c7a373df8b680464bc` updates this readiness document. Cloudflare Preview successfully built and deployed the application-code commit: 8 test files and 51 tests passed. Preview uses its separate D1 database and private recordings bucket.
 
 ## Production D1 baseline
 
@@ -125,7 +125,7 @@ Additional fixes now being tested:
 3. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
 4. Verify the Gmail OAuth refresh token's actual granted scope and complete a real delivery test using the Owner-only test-email action after Production deployment. CI and Preview SMTP tests do not prove that the Production OAuth refresh token is valid or that messages reach the inbox.
 5. Verify `tatemusic.dpdns.org` in Google's Search Console and add it as the OAuth authorized domain. Google requires ownership verification for the domains used by the app homepage, privacy policy, terms, and OAuth redirect/origin settings. The current Public Suffix List explicitly lists `dpdns.org` as a public suffix, so `tatemusic.dpdns.org` is itself the top private domain; Google ownership verification and OAuth brand review are still required.
-6. Confirm the legal operator/database-controller identity and appropriate contact disclosures before publishing the final policies. The public project label `Ta-Te Developer` is not a substitute for a legal identity if applicable law requires one. A parent/guardian or appropriate adult should help determine the responsible operator and required disclosures.
+6. Confirm the legal operator/database-controller identity and appropriate contact disclosures before publishing the final policies. A parent/guardian or appropriate adult should help determine the responsible operator and required disclosures.
 7. Review and apply migrations `0008`, `0009`, and `0010` to Production in order only after the backup rehearsal passes. Do not copy Preview rows.
 8. Run the email-vault prepare batches, verify every row, and only then finalize. Never manually clear plaintext or rotate the Production key after ciphertext exists without a planned re-encryption.
 9. Deploy the reviewed Worker and matching assets; then configure the daily cron schedule and verify all live endpoints and cleanup behavior. Review query-string redaction and limiter configuration against the intended production settings.
