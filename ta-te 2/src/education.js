@@ -46,7 +46,7 @@ export async function notifyOwners(env, _send=fetch, emailSender=sendGmail) {
   await Promise.allSettled((result.results||[]).map(async (row) => {
     const email=await playerEmail(env,row);
     const jobs=[sendPushToPlayers(env,[row.player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
-    if(email && row.email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
+    if(email && row.email_verified && isGmailConfigured(env)) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
