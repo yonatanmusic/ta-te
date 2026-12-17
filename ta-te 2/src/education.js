@@ -1,5 +1,6 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail } from './email.js';
+import { playerEmail, migrateLegacyEmailBatch } from './email-vault.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 import { sendPushToPlayers } from './push.js';
 
@@ -18,11 +19,12 @@ const token = (bytes=8) => {
   return [...values].map(v=>alphabet[v % alphabet.length]).join('');
 };
 export async function notifyOwners(env, _send=fetch, emailSender=sendGmail) {
-  const result=await env.DB.prepare(`SELECT o.player_id,p.email,p.email_verified
+  const result=await env.DB.prepare(`SELECT o.player_id,p.id,p.email,p.email_ciphertext,p.email_lookup_hash,p.email_verified
     FROM owner_roles o JOIN players p ON p.id=o.player_id`).all();
-  await Promise.allSettled((result.results||[]).map(async ({player_id,email,email_verified}) => {
-    const jobs=[sendPushToPlayers(env,[player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
-    if(email && email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
+  await Promise.allSettled((result.results||[]).map(async (row) => {
+    const email=await playerEmail(env,row);
+    const jobs=[sendPushToPlayers(env,[row.player_id],{title:'Ta-Te: teacher application',body:'A new teacher application is waiting for review.',url:'/education.html',tag:'teacher-application'})];
+    if(email && row.email_verified && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM) {
       jobs.push(emailSender(env,{
         to:email,
         subject:'Ta-Te: a teacher application is waiting',
@@ -39,9 +41,10 @@ const cookieToken = (request) => {
 async function playerFor(request,env) {
   const session=cookieToken(request);
   if(!/^[a-f0-9]{64}$/.test(session)) return null;
-  return env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified FROM sessions s
+  const row=await env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_ciphertext,p.email_lookup_hash,p.email_verified FROM sessions s
     JOIN players p ON p.id=s.player_id WHERE s.token_hash=? AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
     .bind(await digest(session)).first();
+  return row ? { ...row, email: await playerEmail(env,row) } : null;
 }
 async function isOwner(env,id) {
   return env.DB.prepare('SELECT player_id FROM owner_roles WHERE player_id=?').bind(id).first();
@@ -162,19 +165,26 @@ export async function handleEducationApi(request,env,ctx) {
 
   if(path==='/api/owner/email-status'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    const recipient=await env.DB.prepare('SELECT email,email_verified FROM players WHERE id=?').bind(player.id).first();
+    const recipientRow=await env.DB.prepare('SELECT id,email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?').bind(player.id).first();
+    const recipient=await playerEmail(env,recipientRow);
     return json({
-      configured:Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM),
+      configured:Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM&&env.EMAIL_VAULT_KEY),
       sender:env.GMAIL_FROM||null,
-      recipient:recipient?.email||null,
-      recipientVerified:Boolean(recipient?.email_verified),
+      recipient:recipient||null,
+      recipientVerified:Boolean(recipientRow?.email_verified),
     });
   }
 
   if(path==='/api/owner/overview'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    // Idempotently encrypt a small batch of legacy email values while the owner dashboard is used.
+    let emailVaultMigration=null;
+    if(env.EMAIL_VAULT_KEY) {
+      try { emailVaultMigration=await migrateLegacyEmailBatch(env,50); }
+      catch(error) { console.warn('Email vault migration batch failed',{errorName:error instanceof Error?error.name:'UnknownError'}); }
+    }
     const [users,applications,classes,stageRows,stageEvents,assignmentEvents]=await Promise.all([
-      env.DB.prepare(`SELECT p.id,p.username,p.email,p.email_verified,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
+      env.DB.prepare(`SELECT p.id,p.username,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
         (SELECT COALESCE(SUM(x.attempts),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_attempts,
         (SELECT COALESCE(SUM(x.best_stars),0) FROM planet_progress x WHERE x.player_id=p.id) AS total_stars,
@@ -198,7 +208,7 @@ export async function handleEducationApi(request,env,ctx) {
     for(const row of assignmentEvents.results||[]){const item=trend.get(row.day)||{day:row.day,stageCompletions:0,successfulAssignmentRepetitions:0};item.successfulAssignmentRepetitions=Number(row.n);trend.set(row.day,item);}
     const mappedUsers=rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Math.min(8,Math.max(1,Number(s.level||1))),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};});
     const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedUsers.filter(u=>u.level===i+1).length}));
-    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),analytics:{levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day))}});
+    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),emailVaultMigration,analytics:{levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day))}});
   }
 
 
