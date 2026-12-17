@@ -22,6 +22,7 @@ function renderTop(){
 const root=document.querySelector('#education-root');
 const el=(tag,attrs={},...children)=>{
   const node=document.createElement(tag);
+  if(tag==='th'&&!attrs.scope)node.setAttribute('scope','col');
   for(const [key,value] of Object.entries(attrs||{})){
     if(key==='className')node.className=value;
     else if(key.startsWith('on')&&typeof value==='function')node.addEventListener(key.slice(2).toLowerCase(),value);
@@ -74,14 +75,14 @@ function renderClasses(classes,isTeacher){
 }
 
 function renderLevelDistribution(distribution){
- const wrap=el('div',{className:'education-chart-bars'});
+ const wrap=el('div',{className:'education-chart-bars',role:'group','aria-label':tr('Number of students at each learning level','מספר התלמידים בכל רמת למידה')});
  const rows=Array.from({length:8},(_,i)=>distribution.find(x=>Number(x.level)===i+1)||{level:i+1,students:0});
  const max=Math.max(1,...rows.map(x=>Number(x.students)||0));
  for(const item of rows){
   const count=Number(item.students)||0;
   wrap.append(el('div',{className:'education-chart-row'},
    el('span',{className:'education-chart-label'},'L'+item.level),
-   el('div',{className:'education-chart-track'},el('span',{className:'education-chart-fill',style:'width:'+(count/max*100)+'%'})),
+   el('div',{className:'education-chart-track',role:'progressbar','aria-label':tr('Level '+item.level+': '+count+' students','רמה '+item.level+': '+count+' תלמידים'),'aria-valuemin':'0','aria-valuemax':String(max),'aria-valuenow':String(count)},el('span',{className:'education-chart-fill',style:'width:'+(count/max*100)+'%'})),
    el('strong',{className:'education-chart-value'},count)
   ));
  }
@@ -98,14 +99,14 @@ function renderStudentProgress(students){
     el('strong',{},student.displayName+' (@'+student.username+')'),
     el('span',{},tr('Stage ','שלב ')+student.unlockedStage+' · '+completed+'/30 '+tr('completed','הושלמו'))
    ),
-   el('div',{className:'education-chart-track education-stage-track'},el('span',{className:'education-chart-fill education-stage-fill',style:'width:'+pct+'%'})),
+   el('div',{className:'education-chart-track education-stage-track',role:'progressbar','aria-label':tr(student.displayName+' completed stages','השלבים שהושלמו על ידי '+student.displayName),'aria-valuemin':'0','aria-valuemax':'30','aria-valuenow':String(completed)},el('span',{className:'education-chart-fill education-stage-fill',style:'width:'+pct+'%'})),
    el('small',{className:'education-muted'},tr('Current practice level: ','רמת תרגול נוכחית: ')+student.level+'/8')
   ));
  }
  return wrap;
 }
 function renderProgressTimeline(timeline){
- const wrap=el('div',{className:'education-trend-wrap'});
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('Daily learning progress over the last 30 days','התקדמות הלמידה היומית במהלך 30 הימים האחרונים')});
  const values=new Map((timeline||[]).map(x=>[x.day,x]));
  const today=new Date();
  const days=[];
@@ -137,7 +138,7 @@ function renderProgressTimeline(timeline){
  return wrap;
 }
 function renderAccountCreationTimeline(timeline){
- const wrap=el('div',{className:'education-trend-wrap'});
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('New account registrations per day over the last 30 days','הרשמות חשבונות חדשות בכל יום במהלך 30 הימים האחרונים')});
  const values=new Map((timeline||[]).map(x=>[x.day,Number(x.accounts)||0]));
  const today=new Date(),days=[];
  for(let i=29;i>=0;i--){const d=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()-i));const key=d.toISOString().slice(0,10);days.push({day:key,count:values.get(key)||0});}
@@ -150,7 +151,7 @@ function renderAccountCreationTimeline(timeline){
  return wrap;
 }
 function renderActiveUsersTimeline(timeline){
- const wrap=el('div',{className:'education-trend-wrap'});
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('Registered accounts active per day over the last 30 days','חשבונות רשומים פעילים בכל יום במהלך 30 הימים האחרונים')});
  const values=new Map((timeline||[]).map(x=>[x.day,Number(x.activeUsers)||0]));
  const today=new Date(),days=[];
  for(let i=29;i>=0;i--){const d=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()-i));const key=d.toISOString().slice(0,10);days.push({day:key,count:values.get(key)||0});}
