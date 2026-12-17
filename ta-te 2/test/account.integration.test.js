@@ -66,7 +66,10 @@ describe("Ta-Te account and progression API", () => {
     expect(blockedFinalize.status).toBe(400);
     const finalized = await callMigration({ action: "finalize", finalizeConfirm: "CLEAR-PLAINTEXT-EMAILS" });
     expect(finalized.status).toBe(200);
-    expect((await finalized.json()).plaintextRetained).toBe(false);
+    const finalizedBody = await finalized.json();
+    expect(finalizedBody.plaintextRetained).toBe(false);
+    expect(finalizedBody.verification.plaintextPlayerEmails).toBe(0);
+    expect(finalizedBody.verification.plaintextChallengeEmails).toBe(0);
 
     const storedPlayer = await env.DB.prepare("SELECT id,username,email,email_verified,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
     expect(storedPlayer.username).toBe(username);
