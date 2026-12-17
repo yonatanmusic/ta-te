@@ -1,0 +1,13 @@
+{
+  "name": "ta-te-preview-migrations",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ta-te-progress-preview",
+      "database_id": "12775796-9a3f-4bfa-9542-e6a642530f6e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

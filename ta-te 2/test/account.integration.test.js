@@ -1,10 +1,143 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
+import { decryptEmail } from "../src/email-vault.js";
+import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
-const api = (path, options = {}) => exports.default.fetch("https://ta-te.test" + path, options);
+let testRegistrationIp = 1;
+const api = (path, options = {}) => {
+  if (path === "/api/auth/register" && !new Headers(options.headers || {}).has("CF-Connecting-IP")) {
+    const headers = new Headers(options.headers || {});
+    headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp);
+    headers.set("X-Test-Client", "account-registration-" + testRegistrationIp++);
+    options = { ...options, headers };
+  }
+  return exports.default.fetch("https://ta-te.test" + path, options);
+};
 
 describe("Ta-Te account and progression API", () => {
+  it("stages, verifies, and only then finalizes legacy email encryption for owners", async () => {
+    const username = "legacy_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const player = (await registered.json()).user;
+    const email = username + "@example.com";
+    const tokenHash = "legacy_" + crypto.randomUUID().replaceAll("-", "");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+    await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(email, player.id).run();
+    await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
+      .bind(tokenHash, player.id, email, expiresAt).run();
+
+    const missingOrigin = await api("/api/owner/email-vault-migration", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", action: "prepare" }),
+    });
+    expect(missingOrigin.status).toBe(403);
+
+    const callMigration = (payload) => api("/api/owner/email-vault-migration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie, Origin: "https://ta-te.test" },
+      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", ...payload }),
+    });
+
+    expect((await callMigration({ action: "prepare" })).status).toBe(403);
+    await env.DB.prepare("INSERT INTO owner_roles (player_id) VALUES (?)").bind(player.id).run();
+
+    const prepared = await callMigration({ action: "prepare", limit: 50 });
+    expect(prepared.status).toBe(200);
+    expect((await prepared.json()).complete).toBe(true);
+    const beforeFinalize = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
+    expect(beforeFinalize.email).toBe(email);
+    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\./);
+    expect(beforeFinalize.email_lookup_hash).toBeTruthy();
+    expect(beforeFinalize.email_key_version).toBe(1);
+
+    const verified = await callMigration({ action: "verify" });
+    expect(verified.status).toBe(200);
+    expect((await verified.json()).valid).toBe(true);
+
+    const blockedFinalize = await callMigration({ action: "finalize" });
+    expect(blockedFinalize.status).toBe(400);
+    const finalized = await callMigration({ action: "finalize", finalizeConfirm: "CLEAR-PLAINTEXT-EMAILS" });
+    expect(finalized.status).toBe(200);
+    const finalizedBody = await finalized.json();
+    expect(finalizedBody.plaintextRetained).toBe(false);
+    expect(finalizedBody.verification.plaintextPlayerEmails).toBe(0);
+    expect(finalizedBody.verification.plaintextChallengeEmails).toBe(0);
+
+    const storedPlayer = await env.DB.prepare("SELECT id,username,email,email_verified,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
+    expect(storedPlayer.username).toBe(username);
+    expect(storedPlayer.email).toBeNull();
+    expect(storedPlayer.email_verified).toBe(1);
+    expect(storedPlayer.email_lookup_hash).toBeTruthy();
+    expect(storedPlayer.email_key_version).toBe(1);
+    expect(await decryptEmail(env, storedPlayer.email_ciphertext, "players:" + player.id)).toBe(email);
+
+    const storedChallenge = await env.DB.prepare("SELECT token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version FROM email_challenges WHERE token_hash=?").bind(tokenHash).first();
+    expect(storedChallenge.player_id).toBe(player.id);
+    expect(storedChallenge.email).toBeNull();
+    expect(storedChallenge.purpose).toBe("verify");
+    expect(storedChallenge.expires_at).toBe(expiresAt);
+    expect(storedChallenge.email_lookup_hash).toBeTruthy();
+    expect(storedChallenge.email_key_version).toBe(1);
+    expect(await decryptEmail(env, storedChallenge.email_ciphertext, "email_challenges:" + tokenHash)).toBe(email);
+  });
+
+  it("requires current-password reauthentication before changing an email address", async () => {
+    const username = "reauth_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, password }),
+    });
+    expect(registered.status).toBe(201);
+    const cookie = registered.headers.get("Set-Cookie")?.split(";")[0];
+    const player = (await registered.json()).user;
+    const update = (candidate) => api("/api/auth/email/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: json({ email: username + "@example.com", password: candidate }),
+    });
+
+    expect((await update("")).status).toBe(401);
+    expect((await update("Incorrect-Password-2026!")).status).toBe(401);
+    const accepted = await update(password);
+    expect(accepted.status).toBe(200);
+    const stored = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?").bind(player.id).first();
+    expect(stored.email).toBeNull();
+    expect(stored.email_ciphertext).toMatch(/^v1\./);
+    expect(stored.email_lookup_hash).toBeTruthy();
+    expect(stored.email_verified).toBe(0);
+  });
+
+  it("stores email as authenticated ciphertext", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const username = "vault_" + suffix;
+    const email = "student-" + suffix + "@example.com";
+    const password = "Rhythm-Tea-2026!";
+    const registered = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username, email, password }),
+    });
+    expect(registered.status).toBe(201);
+    const payload = await registered.json();
+    expect(payload.user.email).toBe(email);
+    const stored = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(payload.user.id).first();
+    expect(stored.email).toBeNull();
+    expect(stored.email_ciphertext).toMatch(/^v1\./);
+    expect(stored.email_ciphertext).not.toContain(email);
+    expect(stored.email_lookup_hash).toBeTruthy();
+    expect(stored.email_key_version).toBe(1);
+  });
+
   it("registers securely, persists harvests/stars/rewards, and supports logout/login", async () => {
     const username = "user_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const password = "Rhythm-Tea-2026!";
@@ -306,11 +439,22 @@ describe("Ta-Te account and progression API", () => {
     expect(invalid.status).toBe(400);
   });
 
-  it("treats malformed session cookies as signed out", async () => {
+  it("rejects oversized registration bodies even without a Content-Length header", async () => {
+    const response = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ username: "oversized", password: "Rhythm-Tea-2026!", padding: "x".repeat(13000) }),
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("invalid_request");
+  });
+
+  it("treats malformed session cookies as signed out and prevents API caching", async () => {
     const response = await api("/api/auth/me", {
       headers: { Cookie: "__Host-ta_te_session=%" },
     });
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect((await response.json()).user).toBeNull();
   });
 
@@ -434,4 +578,89 @@ describe("Ta-Te account and progression API", () => {
   });
 
 
+});
+
+
+describe("email vault configuration safeguards", () => {
+  it("returns a clear unavailable response for email login when the vault key is missing", async () => {
+    const noVaultEnv = Object.assign(Object.create(env), { EMAIL_VAULT_KEY: undefined });
+    const response = await handleAccountApi(new Request("https://ta-te.test/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "learner@example.com", password: "correct-horse-battery" }),
+    }), noVaultEnv);
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("email_security_unavailable");
+  });
+
+  it("does not start password recovery when the vault key is missing", async () => {
+    const noVaultEnv = Object.assign(Object.create(env), {
+      EMAIL_VAULT_KEY: undefined,
+      GMAIL_CLIENT_ID: "client-id",
+      GMAIL_CLIENT_SECRET: "client-secret",
+      GMAIL_REFRESH_TOKEN: "refresh-token",
+      GMAIL_FROM: "tate.netpage@gmail.com",
+    });
+    const response = await handleAccountApi(new Request("https://ta-te.test/api/auth/password-reset/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ email: "learner@example.com" }),
+    }), noVaultEnv);
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("email_security_unavailable");
+  });
+});
+
+
+describe("registration rate limiting", () => {
+  it("limits account creation by source IP even when usernames change", async () => {
+    const ip = "198.51.100.77";
+    let blocked = null;
+    for (let i = 0; i < 11; i++) {
+      const response = await api("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip, "X-Test-Client": "registration-limit-test" },
+        body: json({
+          username: "limited_" + i + "_" + crypto.randomUUID().replaceAll("-", "").slice(0, 5),
+          password: "Rhythm-Tea-2026!",
+        }),
+      });
+      if (response.status === 429) {
+        blocked = response;
+        break;
+      }
+      expect(response.status).toBe(201);
+    }
+    expect(blocked).not.toBeNull();
+    expect(blocked.headers.get("Retry-After")).toBe("60");
+  });
+});
+
+
+describe("scheduled account data cleanup", () => {
+  it("removes expired sessions and email challenges but retains current records", async () => {
+    const username = "cleanup_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const playerId = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO players (id, username, email, email_verified, password_hash, password_salt) VALUES (?, ?, NULL, 0, ?, ?)")
+      .bind(playerId, username, "test-password-hash", "test-password-salt").run();
+    const expired = new Date(Date.now() - 60_000).toISOString();
+    const future = new Date(Date.now() + 60 * 60_000).toISOString();
+    const expiredSession = "a".repeat(64);
+    const activeSession = "b".repeat(64);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(expiredSession, playerId, expired),
+      env.DB.prepare("INSERT INTO sessions (token_hash, player_id, expires_at) VALUES (?, ?, ?)").bind(activeSession, playerId, future),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("c".repeat(64), playerId, "old@example.com", expired),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash, player_id, email, purpose, expires_at) VALUES (?, ?, ?, 'verify', ?)").bind("d".repeat(64), playerId, "current@example.com", future),
+    ]);
+    const removed = await purgeExpiredAccountData(env);
+    expect(removed.sessions).toBeGreaterThanOrEqual(1);
+    expect(removed.emailChallenges).toBeGreaterThanOrEqual(1);
+    const sessions = await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(playerId).all();
+    const challenges = await env.DB.prepare("SELECT token_hash FROM email_challenges WHERE player_id=?").bind(playerId).all();
+    expect(sessions.results.map(x => x.token_hash)).toContain(activeSession);
+    expect(sessions.results.map(x => x.token_hash)).not.toContain(expiredSession);
+    expect(challenges.results.map(x => x.token_hash)).toContain("d".repeat(64));
+    expect(challenges.results.map(x => x.token_hash)).not.toContain("c".repeat(64));
+  });
 });

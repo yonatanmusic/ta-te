@@ -3,22 +3,114 @@ import { DurableObject } from 'cloudflare:workers';
 import { generate, makeOptions, same, METERS } from '../public/js/rhythm.js';
 import { averageTeamGain } from './room-scoring.js';
 import { assignTeam, canAdmitPlayer, roomAlarmDelay } from './room-state.js';
-import { handleAccountApi } from './account.js';
+import { handleAccountApi, purgeExpiredAccountData, allowRateLimitedAction } from './account.js';
 import { handleEducationApi } from './education.js';
+import { purgeExpiredRecordings } from './recordings.js';
+import { handlePushApi } from './push.js';
 
 const MAX_PLAYERS = 60;
-const json = (data, status = 200) => Response.json(data, { status });
+const BASE_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
+};
+function withSecurityHeaders(response, request) {
+  if (response.webSocket || response.status === 101) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  if (!headers.has('Strict-Transport-Security')) {
+    headers.set('Strict-Transport-Security', 'max-age=31536000');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+const json = (data, status = 200, headers = {}) => Response.json(data, {
+  status,
+  headers: { 'Cache-Control': 'private, no-store', ...BASE_SECURITY_HEADERS, ...headers },
+});
+async function readBoundedJson(request, maxBytes = 4096) {
+  const declaredLength = Number(request.headers.get('Content-Length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) throw new Error('too_large');
+  const reader = request.body?.getReader();
+  if (!reader) return {};
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('too_large');
+    }
+    chunks.push(value);
+  }
+  if (!total) return {};
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(Promise.allSettled([
+      purgeExpiredRecordings(env),
+      purgeExpiredAccountData(env),
+    ]).then((results) => {
+      for (let index = 0; index < results.length; index++) {
+        const result = results[index];
+        const task = index === 0 ? 'recordings' : 'account_data';
+        if (result.status === 'rejected') {
+          console.warn('Scheduled cleanup failed', {
+            task,
+            errorName: result.reason instanceof Error ? result.reason.name : 'UnknownError',
+          });
+        } else if (task === 'recordings' && result.value?.failed > 0) {
+          console.warn('Scheduled recording cleanup partially failed', {
+            failed: Number(result.value.failed),
+            deleted: Number(result.value.deleted || 0),
+          });
+        } else if (task === 'recordings' && result.value?.skipped) {
+          console.warn('Scheduled recording cleanup skipped because storage is not configured');
+        }
+      }
+    }));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const pushResponse = await handlePushApi(request, env);
+    if (pushResponse) return withSecurityHeaders(pushResponse, request);
+    // The owner-only email migration route is implemented in account.js, but
+    // education.js also owns /api/owner/*; dispatch this exact path first.
+    if (url.pathname === '/api/owner/email-vault-migration') {
+      const migrationResponse = await handleAccountApi(request, env);
+      if (migrationResponse) return withSecurityHeaders(migrationResponse, request);
+    }
     const educationResponse = await handleEducationApi(request, env, ctx);
-    if (educationResponse) return educationResponse;
+    if (educationResponse) return withSecurityHeaders(educationResponse, request);
     const accountResponse = await handleAccountApi(request, env);
-    if (accountResponse) return accountResponse;
+    if (accountResponse) return withSecurityHeaders(accountResponse, request);
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      const settings = (await request.json().catch(() => null)) || {};
+      let settings;
+      try { settings = await readBoundedJson(request, 4096); }
+      catch (error) { return json({ error: error?.message === 'too_large' ? 'request_too_large' : 'invalid_request' }, error?.message === 'too_large' ? 413 : 400); }
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return json({ error: 'invalid_request' }, 400);
+      const allowedTypes = new Set(['say', 'match', 'build']);
+      if (settings.types !== undefined && (!Array.isArray(settings.types) || settings.types.length > 3 || settings.types.some((type) => !allowedTypes.has(type)))) {
+        return json({ error: 'room_settings_invalid' }, 400);
+      }
+      if (!await allowRateLimitedAction(env, request, 'ROOM_CREATE_LIMITER', 'room-create', 'room-create')) {
+        return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+      }
       for (let i = 0; i < 20; i++) {
         const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
         const token = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(settings);
@@ -27,9 +119,9 @@ export default {
       return json({ error: 'busy' }, 503);
     }
     const found = url.pathname.match(/^\/api\/rooms\/(\d{4})(\/ws)?$/);
-    if (found) return env.ROOMS.get(env.ROOMS.idFromName(found[1])).fetch(request);
+    if (found) return withSecurityHeaders(await env.ROOMS.get(env.ROOMS.idFromName(found[1])).fetch(request), request);
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-    return env.ASSETS.fetch(request);
+    return withSecurityHeaders(await env.ASSETS.fetch(request), request);
   },
 };
 

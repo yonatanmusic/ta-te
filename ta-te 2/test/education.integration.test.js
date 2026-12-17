@@ -1,12 +1,14 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, it, expect } from "vitest";
-import { notifyOwners } from "../src/education.js";
+import { describe, it, expect, vi } from "vitest";
+import { handleEducationApi, notifyOwners } from "../src/education.js";
 
-const api=(path,options={},ctx)=>exports.default.fetch("https://ta-te.test"+path,options,ctx);
+const api=(path,options={},ctx)=>exports.default.fetch(new Request("https://ta-te.test"+path,options),env,ctx);
+const educationApi=(path,options={},ctx,emailSender)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx,emailSender);
 const json=value=>JSON.stringify(value);
+let registrationIp=1;
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
- const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:json({username,password:"Rhythm-Tea-2026!"})});
+ const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp,"X-Test-Client":"education-registration-"+(registrationIp++)},body:json({username,password:"Rhythm-Tea-2026!"})});
  expect(r.status).toBe(201);
  return {user:(await r.json()).user,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};
 };
@@ -20,9 +22,9 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(ownerView.isOwner).toBe(true);
   expect(ownerView.isTeacher).toBe(true);
 
-  const application=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"I would like to teach rhythm."})});
+  const application=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"I would like to teach rhythm."})});
   expect(application.status).toBe(201);
-  const duplicate=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"Duplicate"})});
+  const duplicate=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({message:"Duplicate"})});
   expect(duplicate.status).toBe(409);
   const studentMe=await (await api("/api/education/me",{headers:{Cookie:student.cookie}})).json();
   expect(studentMe.ownerPending).toBe(0);
@@ -33,6 +35,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const forbidden=await api("/api/owner/overview",{headers:{Cookie:student.cookie}});
   expect(forbidden.status).toBe(403);
   const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
+  expect(overview.emailVaultMigration?.complete).toBe(true);
   expect(overview.applications).toHaveLength(1);
   expect(overview.applications[0].username).toBe(teacher.user.username);
   expect(overview.users.length).toBeGreaterThanOrEqual(4);
@@ -101,12 +104,24 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(teacherProgress.assignments[0].progress[0].completedAt).toBeTruthy();
   expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
   expect(teacherProgress.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
+  expect(teacherProgress.analytics.activeStudents30d).toBe(1);
+  expect(teacherProgress.analytics.recordedLearningEvents).toBe(6);
+  expect(teacherProgress.analytics.successfulAssignmentAttempts).toBe(4);
+  expect(teacherProgress.assignments[0].attempts).toBe(5);
+  expect(teacherProgress.assignments[0].successfulAttempts).toBe(4);
+  expect(teacherProgress.assignments[0].participatingStudents).toBe(1);
   const ownerAnalytics=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
   const studentAnalytics=ownerAnalytics.users.find(user=>user.id===student.user.id);
   expect(studentAnalytics.assignmentCompletions).toBe(1);
   expect(ownerAnalytics.analytics.levelDistribution).toHaveLength(8);
   expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.stageCompletions,0)).toBe(1);
   expect(ownerAnalytics.analytics.progressTimeline.reduce((sum,day)=>sum+day.successfulAssignmentRepetitions,0)).toBe(4);
+  expect(ownerAnalytics.analytics.assignmentSummary.attempts).toBe(5);
+  expect(ownerAnalytics.analytics.assignmentSummary.successful).toBe(4);
+  expect(ownerAnalytics.analytics.assignmentSummary.participatingStudents).toBe(1);
+  expect(ownerAnalytics.analytics.recordingSummary.recordings).toBe(0);
+  expect(ownerAnalytics.analytics.emailVerification.total).toBeGreaterThanOrEqual(4);
+  expect(Array.isArray(ownerAnalytics.analytics.accountCreationTimeline)).toBe(true);
 
   const invalidPattern=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Bad pattern",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee"],targetSuccesses:3})});
   expect(invalidPattern.status).toBe(400);
@@ -129,7 +144,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const owner=await register("owner"),first=await register("teacher"),second=await register("teacher");
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   for(const t of [first,second]){
-   const app=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:t.cookie},body:json({message:"Teaching application"})});
+   const app=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:t.cookie},body:json({message:"Teaching application"})});
    expect(app.status).toBe(201);
    const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
    const pending=overview.applications.find(x=>x.username===t.user.username);
@@ -148,6 +163,35 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(shared.coTeachers.map(t=>t.id)).toContain(first.user.id);
   expect(shared.coTeachers.map(t=>t.id)).toContain(second.user.id);
  });
+ it("sends an Owner email test only to that Owner's own verified address",async()=>{
+  const owner=await register("eowner"),outsider=await register("eoutsider");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  const ownerEmail=owner.user.username+"@example.com";
+  await env.DB.prepare("UPDATE players SET email=?,email_verified=1 WHERE id=?").bind(ownerEmail,owner.user.id).run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const mailEnv=Object.assign(Object.create(env),{
+   EMAIL_VAULT_KEY:"test-email-vault-key",
+   GMAIL_SMTP_USER:"tate.netpage@gmail.com",
+   GMAIL_SMTP_APP_PASSWORD:"test-app-password",
+   GMAIL_FROM:"tate.netpage@gmail.com",
+  });
+  const emails=[];
+  const sender=async(_env,message)=>{emails.push(message);return {sent:true};};
+  const request=(cookie,ip)=>new Request("https://ta-te.test/api/owner/email-test",{
+   method:"POST",
+   headers:{Cookie:cookie,Origin:"https://ta-te.test","Content-Type":"application/json","CF-Connecting-IP":ip},
+   body:"{}",
+  });
+  const sent=await handleEducationApi(request(owner.cookie,"203.0.113.70"),mailEnv,undefined,sender);
+  expect(sent.status).toBe(200);
+  expect(await sent.json()).toEqual({ok:true});
+  expect(emails).toHaveLength(1);
+  expect(emails[0].to).toBe(ownerEmail);
+  expect(emails[0].subject).toBe("Ta-Te email delivery test");
+  const denied=await handleEducationApi(request(outsider.cookie,"203.0.113.71"),mailEnv,undefined,sender);
+  expect(denied.status).toBe(403);
+  expect(emails).toHaveLength(1);
+ });
  it("sends generic Gmail alerts only to verified Owner addresses",async()=>{
   const owner=await register("owner"),applicant=await register("applicant");
   await env.DB.prepare("DELETE FROM owner_roles").run();
@@ -158,15 +202,17 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(status.recipient).toBe(ownerEmail);
   expect(status.recipientVerified).toBe(true);
   const mailEnv=Object.assign(Object.create(env),{
-   GMAIL_CLIENT_ID:"test-client",
-   GMAIL_CLIENT_SECRET:"test-secret",
-   GMAIL_REFRESH_TOKEN:"test-refresh",
-   GMAIL_FROM:"ta-te@example.com",
+   GMAIL_SMTP_USER:"tate.netpage@gmail.com",
+   GMAIL_SMTP_APP_PASSWORD:"test-app-password",
+   GMAIL_FROM:"tate.netpage@gmail.com",
   });
+  const mailStatusResponse=await handleEducationApi(new Request("https://ta-te.test/api/owner/email-status",{headers:{Cookie:owner.cookie}}),mailEnv);
+  expect(mailStatusResponse.status).toBe(200);
+  expect((await mailStatusResponse.json()).configured).toBe(true);
   const pushes=[],emails=[];
   await notifyOwners(mailEnv,async(url,options)=>{pushes.push({url:String(url),options});return new Response(null,{status:200});},
    async(_env,message)=>{emails.push(message);return {sent:true};});
-  expect(pushes).toHaveLength(1);
+  expect(pushes).toHaveLength(0);
   expect(emails).toHaveLength(1);
   expect(emails[0].to).toBe(ownerEmail);
   expect(emails[0].subject).toContain("teacher application");
@@ -194,29 +240,113 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(nonOwnerPromote.status).toBe(403);
  });
 
- it("creates per-Owner ntfy topics and sends a generic notification without application details",async()=>{
+ it("does not expose or send Owner ntfy notifications",async()=>{
+  const owner=await register("owner");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const sends=[];
+  await notifyOwners(env,async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});});
+  expect(sends).toHaveLength(0);
+  const topic=await educationApi("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
+  const test=await educationApi("/api/owner/notifications/test",{method:"POST",headers:{Cookie:owner.cookie}});
+  expect(topic.status).toBe(404);
+  expect(test.status).toBe(404);
+ });
+ it("does not use ntfy when a teacher application is submitted",async()=>{
   const owner=await register("owner"),applicant=await register("applicant");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
-  const topicResponse=await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}});
-  expect(topicResponse.status).toBe(200);
-  const topic=(await topicResponse.json()).topic;
-  expect(topic).toMatch(/^ta-te-owner-[a-z2-9]{32}$/);
-  const stable=await (await api("/api/owner/notifications",{headers:{Cookie:owner.cookie}})).json();
-  expect(stable.topic).toBe(topic);
-  const denied=await api("/api/owner/notifications",{headers:{Cookie:applicant.cookie}});
-  expect(denied.status).toBe(403);
-  const sends=[];
-  await notifyOwners(env,async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});});
-  expect(sends).toHaveLength(1);
-  expect(sends[0].url).toBe("https://ntfy.sh/"+topic);
-  expect(sends[0].options.body).toContain("new teacher application");
-  expect(sends[0].options.body).not.toContain(applicant.user.username);
-  expect(sends[0].options.body).not.toContain("private application message");
-  const pending=[];
-  const submitted=await api("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async()=>new Response(null,{status:200})});
+  const pending=[],sends=[];
+  const submitted=await educationApi("/api/education/teacher-applications",{method:"POST",headers:{"Content-Type":"application/json",Cookie:applicant.cookie},body:json({message:"private application message"})},{waitUntil:p=>pending.push(p),ntfyFetch:async(url,options)=>{sends.push({url:String(url),options});return new Response(null,{status:200});}});
   expect(submitted.status).toBe(201);
   await Promise.all(pending);
+  expect(sends).toHaveLength(0);
  });
+ it("stores private class recordings and restricts playback to the student and class teachers",async()=>{
+  const teacher=await register("teacher"),student=await register("student"),outsider=await register("outsider");
+  await env.DB.prepare("INSERT INTO teacher_roles(player_id) VALUES (?)").bind(teacher.user.id).run();
+  const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Recording review class"})});
+  expect(created.status).toBe(201);
+  const {class:klass}=await created.json();
+  const joined=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({code:klass.joinCode})});
+  expect(joined.status).toBe(201);
+  const requestId=(await joined.json()).request.id;
+  const approved=await api("/api/classes/"+klass.id+"/requests",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({requestId,decision:"approve"})});
+  expect(approved.status).toBe(200);
+  const assignment=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Say the rhythm",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee","ee","ee","ee"],targetSuccesses:2})});
+  expect(assignment.status).toBe(201);
+  const assignmentId=(await assignment.json()).assignment.id;
+  const storageEnv=Object.assign(Object.create(env),{
+   SUPABASE_URL:"https://storage.example",
+   SUPABASE_SECRET_KEY:"test-only-secret",
+   SUPABASE_BUCKET:"student-recordings"
+  });
+  const calls=[];
+  vi.stubGlobal("fetch",async(url,options={})=>{
+   calls.push({url:String(url),options});
+   return options.method==="GET"
+    ?new Response(new Uint8Array([1,2,3]),{status:200,headers:{"Content-Type":"audio/webm"}})
+    :new Response(null,{status:200});
+  });
+  try {
+   const uploaded=await handleEducationApi(new Request("https://ta-te.test/api/assignments/"+assignmentId+"/recordings",{method:"POST",headers:{Cookie:student.cookie,"Content-Type":"audio/webm"},body:new Uint8Array([1,2,3])}),storageEnv);
+   expect(uploaded.status).toBe(201);
+   const recordingId=(await uploaded.json()).recording.id;
+   expect(calls[0].url).toContain("https://storage.example/storage/v1/object/student-recordings/");
+   expect(calls[0].options.headers.apikey).toBe("test-only-secret");
+   expect(calls[0].options.headers.Authorization).toBeUndefined();
+
+   const teacherList=await handleEducationApi(new Request("https://ta-te.test/api/classes/"+klass.id+"/recordings",{headers:{Cookie:teacher.cookie}}),storageEnv);
+   expect(teacherList.status).toBe(200);
+   expect((await teacherList.json()).recordings).toHaveLength(1);
+   const outsiderList=await handleEducationApi(new Request("https://ta-te.test/api/classes/"+klass.id+"/recordings",{headers:{Cookie:outsider.cookie}}),storageEnv);
+   expect(outsiderList.status).toBe(403);
+
+   const teacherAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:teacher.cookie}}),storageEnv);
+   expect(teacherAudio.status).toBe(200);
+   expect([...new Uint8Array(await teacherAudio.arrayBuffer())]).toEqual([1,2,3]);
+   const outsiderAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:outsider.cookie}}),storageEnv);
+   expect(outsiderAudio.status).toBe(403);
+
+   // A different student in the same class must not gain access just by knowing the recording ID.
+   const secondStudent=await register("student");
+   const secondJoin=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:secondStudent.cookie},body:json({code:klass.joinCode})});
+   expect(secondJoin.status).toBe(201);
+   const secondRequestId=(await secondJoin.json()).request.id;
+   const secondApproved=await api("/api/classes/"+klass.id+"/requests",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({requestId:secondRequestId,decision:"approve"})});
+   expect(secondApproved.status).toBe(200);
+   const crossStudentAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:secondStudent.cookie}}),storageEnv);
+   expect(crossStudentAudio.status).toBe(403);
+
+   // The student can still retrieve their own recording.
+   const ownAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:student.cookie}}),storageEnv);
+   expect(ownAudio.status).toBe(200);
+   expect(ownAudio.headers.get("Cache-Control")).toBe("private, no-store");
+
+   // Removing a teacher's class assignment revokes recording access immediately.
+   await env.DB.prepare("DELETE FROM class_teachers WHERE class_id=? AND teacher_id=?").bind(klass.id,teacher.user.id).run();
+   const formerTeacherAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:teacher.cookie}}),storageEnv);
+   expect(formerTeacherAudio.status).toBe(403);
+
+   // Owner access is explicit and remains separate from ordinary teacher membership.
+   const owner=await register("owner");
+   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+   const ownerAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:owner.cookie}}),storageEnv);
+   expect(ownerAudio.status).toBe(200);
+
+   // No session is never sufficient, even if the recording identifier is known.
+   const anonymousAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId),storageEnv);
+   expect(anonymousAudio.status).toBe(401);
+
+   // A non-member cannot upload to the assignment, and the request never reaches Storage.
+   const storageCallsBefore=calls.length;
+   const outsiderUpload=await handleEducationApi(new Request("https://ta-te.test/api/assignments/"+assignmentId+"/recordings",{method:"POST",headers:{"Content-Type":"audio/webm",Cookie:outsider.cookie},body:new Uint8Array([4,5,6])}),storageEnv);
+   expect(outsiderUpload.status).toBe(403);
+   expect(calls).toHaveLength(storageCallsBefore);
+  } finally {
+   vi.unstubAllGlobals();
+  }
+ });
+
 
 });

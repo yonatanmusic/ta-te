@@ -65,3 +65,57 @@
 .education-chart-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:.82rem;color:var(--soft)}
 .education-chart-legend span{display:flex;align-items:center;gap:6px}
 .education-chart-legend i{display:inline-block;width:10px;height:10px;border-radius:3px}
+
+/* Keep the Owner notification controls inside their card and easy to scan. */
+.notification-topic{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:14px;background:color-mix(in srgb,var(--blue) 7%,var(--card));}
+.notification-topic-label{font-size:.8rem;font-weight:700;color:var(--soft);letter-spacing:.02em}
+.notification-topic-code{display:block;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word;white-space:normal;font-size:.82rem;line-height:1.5;color:var(--ink);user-select:all}
+.notification-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px;margin:12px 0}
+.notification-actions .education-button,.notification-test-wrap .education-button{width:100%;box-sizing:border-box;white-space:normal;line-height:1.25;overflow-wrap:anywhere}
+.notification-test-wrap{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+.notification-test-wrap .education-button{background:var(--action);border-color:var(--action);color:var(--on-action);font-weight:700}
+.notification-test-wrap .education-button:disabled{opacity:.65;cursor:wait}
+.education-card .notification-topic,.education-card .notification-actions,.education-card .notification-test-wrap{min-width:0;max-width:100%}
+
+.recording-review-row{align-items:center}
+.recording-review-row audio{display:block;width:min(100%,380px);max-width:100%;min-width:0}
+.recording-share{display:grid;gap:4px;margin-top:12px;max-width:100%}
+.recording-share .note{margin:4px 0}
+
+.education-stats-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 16px}
+.education-stats-strip>div{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-bottom:1px solid color-mix(in srgb,var(--ink) 16%,transparent)}
+.education-stats-strip strong{font-size:1.55rem;line-height:1.1}
+.education-stats-strip span{font-size:.82rem;color:var(--soft)}
+.account-verification-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.account-verification-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 16px;border-radius:999px;text-decoration:none}
+@media(max-width:560px){.account-verification-actions{display:grid;grid-template-columns:1fr 1fr}}
+
+.account-legal-link{margin-top:18px}
+.account-legal-link a{color:var(--blue)}
+
+
+/* Clear keyboard focus without changing the visual hierarchy. */
+.education-root :focus-visible,
+#top :focus-visible {
+  outline: 3px solid var(--blue, #78a9ff);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.education-root .education-chart-track[role="progressbar"] {
+  position: relative;
+}
+
+.education-root .education-chart-track[role="progressbar"]:focus-visible {
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .education-root *,
+  #top * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

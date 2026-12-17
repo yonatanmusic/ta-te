@@ -1,6 +1,7 @@
 import { CELLS, slots, WORDS } from './rhythm.js';
-import { t, lang, setLang, store } from './i18n.js?v=22';
+import { t, lang, setLang, store } from './i18n.js?v=23';
 import { logo } from './logo.js';
+import { pushSettingsPanel } from './push.js?v=2';
 const top=document.querySelector('#top');
 const theme=()=>document.documentElement.dataset.theme;
 function setTheme(next){document.documentElement.dataset.theme=next;store.set('theme',next);}
@@ -21,6 +22,7 @@ function renderTop(){
 const root=document.querySelector('#education-root');
 const el=(tag,attrs={},...children)=>{
   const node=document.createElement(tag);
+  if(tag==='th'&&!attrs.scope)node.setAttribute('scope','col');
   for(const [key,value] of Object.entries(attrs||{})){
     if(key==='className')node.className=value;
     else if(key.startsWith('on')&&typeof value==='function')node.addEventListener(key.slice(2).toLowerCase(),value);
@@ -73,14 +75,14 @@ function renderClasses(classes,isTeacher){
 }
 
 function renderLevelDistribution(distribution){
- const wrap=el('div',{className:'education-chart-bars'});
+ const wrap=el('div',{className:'education-chart-bars',role:'group','aria-label':tr('Number of students at each learning level','מספר התלמידים בכל רמת למידה')});
  const rows=Array.from({length:8},(_,i)=>distribution.find(x=>Number(x.level)===i+1)||{level:i+1,students:0});
  const max=Math.max(1,...rows.map(x=>Number(x.students)||0));
  for(const item of rows){
   const count=Number(item.students)||0;
   wrap.append(el('div',{className:'education-chart-row'},
    el('span',{className:'education-chart-label'},'L'+item.level),
-   el('div',{className:'education-chart-track'},el('span',{className:'education-chart-fill',style:'width:'+(count/max*100)+'%'})),
+   el('div',{className:'education-chart-track',role:'progressbar','aria-label':tr('Level '+item.level+': '+count+' students','רמה '+item.level+': '+count+' תלמידים'),'aria-valuemin':'0','aria-valuemax':String(max),'aria-valuenow':String(count)},el('span',{className:'education-chart-fill',style:'width:'+(count/max*100)+'%'})),
    el('strong',{className:'education-chart-value'},count)
   ));
  }
@@ -97,14 +99,14 @@ function renderStudentProgress(students){
     el('strong',{},student.displayName+' (@'+student.username+')'),
     el('span',{},tr('Stage ','שלב ')+student.unlockedStage+' · '+completed+'/30 '+tr('completed','הושלמו'))
    ),
-   el('div',{className:'education-chart-track education-stage-track'},el('span',{className:'education-chart-fill education-stage-fill',style:'width:'+pct+'%'})),
+   el('div',{className:'education-chart-track education-stage-track',role:'progressbar','aria-label':tr(student.displayName+' completed stages','השלבים שהושלמו על ידי '+student.displayName),'aria-valuemin':'0','aria-valuemax':'30','aria-valuenow':String(completed)},el('span',{className:'education-chart-fill education-stage-fill',style:'width:'+pct+'%'})),
    el('small',{className:'education-muted'},tr('Current practice level: ','רמת תרגול נוכחית: ')+student.level+'/8')
   ));
  }
  return wrap;
 }
 function renderProgressTimeline(timeline){
- const wrap=el('div',{className:'education-trend-wrap'});
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('Daily learning progress over the last 30 days','התקדמות הלמידה היומית במהלך 30 הימים האחרונים')});
  const values=new Map((timeline||[]).map(x=>[x.day,x]));
  const today=new Date();
  const days=[];
@@ -135,6 +137,38 @@ function renderProgressTimeline(timeline){
  if(!(timeline||[]).length)wrap.append(el('p',{className:'education-muted'},tr('No recorded progress events in this period yet. New activity will appear here.','עדיין אין אירועי התקדמות בתקופה זו. פעילות חדשה תופיע כאן.')));
  return wrap;
 }
+function renderAccountCreationTimeline(timeline){
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('New account registrations per day over the last 30 days','הרשמות חשבונות חדשות בכל יום במהלך 30 הימים האחרונים')});
+ const values=new Map((timeline||[]).map(x=>[x.day,Number(x.accounts)||0]));
+ const today=new Date(),days=[];
+ for(let i=29;i>=0;i--){const d=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()-i));const key=d.toISOString().slice(0,10);days.push({day:key,count:values.get(key)||0});}
+ const max=Math.max(1,...days.map(x=>x.count));
+ const chart=el('div',{className:'education-trend-chart'});
+ days.forEach((item,index)=>chart.append(el('div',{className:'education-trend-day',title:item.day+' · '+item.count+' '+tr('new accounts','חשבונות חדשים')},
+  el('div',{className:'education-trend-columns'},el('span',{className:'education-trend-assignment',style:'height:'+(item.count?Math.max(3,item.count/max*100):0)+'%'})),
+  el('small',{},index%5===0||index===29?item.day.slice(5):''))));
+ wrap.append(chart,el('div',{className:'education-chart-legend'},el('span',{},el('i',{className:'education-trend-assignment-key'}),tr('New registrations per day','הרשמות חדשות ביום'))));
+ return wrap;
+}
+function renderActiveUsersTimeline(timeline){
+ const wrap=el('div',{className:'education-trend-wrap',role:'group','aria-label':tr('Registered accounts active per day over the last 30 days','חשבונות רשומים פעילים בכל יום במהלך 30 הימים האחרונים')});
+ const values=new Map((timeline||[]).map(x=>[x.day,Number(x.activeUsers)||0]));
+ const today=new Date(),days=[];
+ for(let i=29;i>=0;i--){const d=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()-i));const key=d.toISOString().slice(0,10);days.push({day:key,count:values.get(key)||0});}
+ const max=Math.max(1,...days.map(x=>x.count));
+ const chart=el('div',{className:'education-trend-chart'});
+ days.forEach((item,index)=>chart.append(el('div',{className:'education-trend-day',title:item.day+' · '+item.count+' '+tr('active accounts','חשבונות פעילים')},
+  el('div',{className:'education-trend-columns'},el('span',{className:'education-trend-stage',style:'height:'+(item.count?Math.max(3,item.count/max*100):0)+'%'})),
+  el('small',{},index%5===0||index===29?item.day.slice(5):''))));
+ wrap.append(chart,el('div',{className:'education-chart-legend'},el('span',{},el('i',{className:'education-trend-stage-key'}),tr('Registered accounts active each day','חשבונות רשומים פעילים בכל יום'))));
+ return wrap;
+}
+function activityLabel(value){
+ if(!value)return tr('No recorded practice yet','אין עדיין תרגול מתועד');
+ const date=new Date(value);
+ if(!Number.isFinite(date.getTime()))return tr('No recent activity','אין פעילות אחרונה');
+ return date.toLocaleDateString();
+}
 let current=null;
 async function load(){
  renderTop();
@@ -147,12 +181,33 @@ async function load(){
   if(me.isOwner){
    const owner=await api('/api/owner/overview');
    const ownersData=await api('/api/owner/owners');
-   sections.push(el('div',{className:'education-grid'},
-    card(tr('Students by practice level','תלמידים לפי רמת תרגול'),renderLevelDistribution(owner.analytics?.levelDistribution||[])),
-    card(tr('Progress over the last 30 days','התקדמות ב-30 הימים האחרונים'),renderProgressTimeline(owner.analytics?.progressTimeline||[]))
+   const oa=owner.analytics||{};
+   const as=oa.assignmentSummary||{},rs=oa.recordingSummary||{},ms=oa.membershipSummary||{},ev=oa.emailVerification||{};
+   sections.push(el('div',{className:'education-stats-strip'},
+    el('div',{},el('strong',{},owner.users.length),el('span',{},tr('Registered accounts','חשבונות רשומים'))),
+    el('div',{},el('strong',{},oa.activeUsers30d||0),el('span',{},tr('Active in 30 days','פעילים ב-30 יום'))),
+    el('div',{},el('strong',{},owner.classCount),el('span',{},tr('Classes','כיתות'))),
+    el('div',{},el('strong',{},ms.activeTeachers||0),el('span',{},tr('Active teachers','מורים פעילים'))),
+    el('div',{},el('strong',{},as.attempts||0),el('span',{},tr('Assignment attempts','ניסיונות במשימות'))),
+    el('div',{},el('strong',{},rs.recordings||0),el('span',{},tr('Shared recordings','הקלטות ששותפו')))
    ));
-   sections.push(card(tr('Stage progress by student','התקדמות בשלבים לפי תלמיד'),renderStudentProgress(owner.users)));
-   const ownerManagement=card(tr('Owner management','ניהול בעלים'),el('p',{className:'education-muted'},tr('Owners can administer the entire site. Promote only accounts you trust; the final Owner cannot be removed.','לבעלים הרשאות ניהול מלאות. העניקו הרשאה רק לחשבונות מהימנים; אי אפשר להסיר את הבעלים האחרון.')));
+   sections.push(el('div',{className:'education-grid'},
+    card(tr('Daily active accounts · 30 days','חשבונות פעילים ביום · 30 יום'),renderActiveUsersTimeline(oa.activeUserTimeline||[])),
+    card(tr('New registrations · 30 days','הרשמות חדשות · 30 יום'),renderAccountCreationTimeline(oa.accountCreationTimeline||[])),
+    card(tr('Practice progress · 30 days','התקדמות בתרגול · 30 יום'),renderProgressTimeline(oa.progressTimeline||[]))
+   ));
+   const platformStats=card(tr('Platform overview','סקירת הפלטפורמה'));
+   platformStats.append(el('div',{className:'education-stats-strip'},
+    el('div',{},el('strong',{},(as.successful||0)+' / '+(as.attempts||0)),el('span',{},tr('Successful assignment attempts','ניסיונות מוצלחים במשימות'))),
+    el('div',{},el('strong',{},as.participatingStudents||0),el('span',{},tr('Students attempting assignments','תלמידים שניסו משימות'))),
+    el('div',{},el('strong',{},ms.activeMemberships||0),el('span',{},tr('Active class memberships','חברויות פעילות בכיתות'))),
+    el('div',{},el('strong',{},ms.pendingMemberships||0),el('span',{},tr('Pending class requests','בקשות הצטרפות ממתינות'))),
+    el('div',{},el('strong',{},(ev.verified||0)+' / '+(ev.total||0)),el('span',{},tr('Verified email addresses','כתובות דוא״ל מאומתות'))),
+    el('div',{},el('strong',{},rs.expiringSoon||0),el('span',{},tr('Recordings expiring within 7 days','הקלטות שיפוגו בתוך 7 ימים')))
+   ));
+   sections.push(platformStats);
+   sections.push(card(tr('Accounts by practice level','חשבונות לפי רמת תרגול'),renderLevelDistribution(owner.analytics?.levelDistribution||[])));
+   const ownerManagement=card(tr('Owner management','ניהול בעלים'));
    for(const o of ownersData.owners){
     ownerManagement.append(el('div',{className:'education-row'},
      el('div',{},el('strong',{},o.displayName+' (@'+o.username+')'),el('p',{className:'education-muted'},o.isCurrent?tr('Your account','החשבון שלך'):'Owner since '+new Date(o.grantedAt).toLocaleDateString())),
@@ -164,30 +219,34 @@ async function load(){
    const promoteUsername=input('ownerUsername',tr('Existing account username','שם המשתמש של החשבון הקיים'));
    const promoteForm=el('form',{className:'education-form',onsubmit:async e=>{e.preventDefault();try{await api('/api/owner/owners',{username:promoteUsername.value});load();}catch(err){ownerManagement.append(statusBox(fail(err)));}}},field(tr('Promote an existing account','הענקת הרשאת בעלים לחשבון קיים'),promoteUsername),action(tr('Grant Owner status','הענקת הרשאת בעלים'),()=>{},'submit'));
    ownerManagement.append(promoteForm);
-   const notification=await api('/api/owner/notifications');
-   const notificationCard=card(tr('Push notifications for teacher requests','התראות על בקשות למורה'),
-    el('p',{className:'education-muted'},tr('Subscribe to this randomly generated ntfy topic. Notifications contain no student names or application details.','אפשר להירשם לנושא ntfy שנוצר באקראי. ההתראות אינן כוללות שמות תלמידים או פרטי בקשות.')),
-    el('code',{},notification.topic),
-    el('a',{href:notification.subscribeUrl,target:'_blank',rel:'noopener noreferrer',className:'education-button'},tr('Open ntfy topic','פתיחת נושא ntfy')),
-    action(tr('Copy topic','העתקת הנושא'),async()=>{try{await navigator.clipboard.writeText(notification.topic);notificationCard.append(statusBox(tr('Topic copied. Subscribe to it in the ntfy app.','הנושא הועתק. הירשמו אליו באפליקציית ntfy.')));}catch{notificationCard.append(statusBox('Copy was unavailable. Select the topic text above.'));}})
-   );
+   const notificationCard=card(tr('Browser push notifications','התראות דחיפה בדפדפן'),pushSettingsPanel());
    const emailStatus=await api('/api/owner/email-status');
-   const emailCard=card(tr('Google email notifications','התראות בדוא״ל של Google'));
+   const emailCard=card(tr('Gmail email notifications','התראות בדוא״ל של Google'));
    emailCard.append(el('p',{className:'education-muted'},emailStatus.configured
-    ?tr('Gmail API is configured. New teacher-application alerts are sent to Owners with verified email addresses.','שירות Gmail מוגדר. התראות על בקשות מורה נשלחות לבעלים שכתובת הדוא״ל שלהם אומתה.')
-    :tr('Gmail API is not configured yet. Account verification, password recovery, and Owner email alerts will remain inactive until the Cloudflare Worker secrets are added.','שירות Gmail עדיין לא הוגדר. אימות חשבונות, שחזור סיסמה והתראות לבעלים בדוא״ל לא יפעלו עד להוספת הסודות ב-Cloudflare.')));
-   if(emailStatus.sender)emailCard.append(el('p',{},tr('Sending account: ','חשבון שולח: ')+emailStatus.sender));
-   if(emailStatus.recipient)emailCard.append(el('p',{},tr('Your notification address: ','כתובת ההתראות שלך: ')+emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('verified','מאומתת'):tr('not verified','לא אומתה'))));
-   else emailCard.append(el('p',{className:'education-muted'},tr('Add an email address to your account and verify it to receive Owner alerts.','הוסיפו כתובת דוא״ל לחשבון ואמתו אותה כדי לקבל התראות לבעלים.')));
-   emailCard.append(el('p',{className:'education-muted'},tr('Cloudflare secrets required: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_FROM. Never put these values in the website or GitHub.','נדרשים סודות Cloudflare: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_FROM. אין להכניס את הערכים לאתר או ל-GitHub.')));
-   const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'),el('p',{className:'education-muted'},tr('Only you can see these applications and their pending count.','רק בעלים יכולים לראות את הבקשות ואת מספר הבקשות הממתינות.')));
+    ?tr('Gmail notifications are enabled.','התראות Gmail מופעלות.')
+    :tr('Email notifications are temporarily unavailable.','התראות הדוא״ל אינן זמינות כרגע.')));
+   emailCard.append(el('p',{className:'education-muted'},emailStatus.emailVaultConfigured
+    ?tr('Encrypted email storage is configured.','אחסון כתובות דוא״ל מוצפן מוגדר.')
+    :tr('Email encryption is not configured in this environment.','הצפנת דוא״ל אינה מוגדרת בסביבה זו.')));
+   if(emailStatus.recipient)emailCard.append(el('p',{className:'education-muted'},emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('Verified','מאומתת'):tr('Not verified','לא אומתה'))));
+   if(emailStatus.configured&&emailStatus.emailVaultConfigured&&emailStatus.recipientVerified){
+    emailCard.append(action(tr('Send a test email','שליחת הודעת בדיקה'),async()=>{
+     try{
+      await api('/api/owner/email-test',{});
+      emailCard.append(statusBox(tr('Test email sent. Check your inbox and spam folder.','נשלחה הודעת בדיקה. בדקו את תיבת הדואר ואת תיקיית הספאם.')));
+     }catch(error){
+      emailCard.append(statusBox(fail(error)));
+     }
+    }));
+   }
+   const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'));
    if(!owner.applications.length)apps.append(el('p',{},tr('No pending applications.','אין בקשות ממתינות.')));
    for(const a of owner.applications){
     const row=el('div',{className:'education-row'},el('div',{},el('strong',{},a.username),el('p',{className:'education-muted'},a.message||'No message supplied'),el('small',{className:'education-muted'},new Date(a.created_at).toLocaleString())),el('div',{className:'education-actions'},action(tr('Approve','אישור'),async()=>{await api('/api/owner/teacher-applications/'+a.id,{decision:'approve'});load();}),action(tr('Decline','דחייה'),async()=>{await api('/api/owner/teacher-applications/'+a.id,{decision:'decline'});load();})));
     apps.append(row);
    }
-   const users=card(tr('All app users','כל חשבונות האתר'),el('p',{className:'education-muted'},owner.users.length+' accounts · '+owner.classCount+' classes'));
-   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Stages completed','שלבים שהושלמו'),tr('Stage attempts','ניסיונות בשלבים'),tr('Best stars','כוכבים'),tr('Rhythm points','נקודות קצב'),tr('Assignments completed','משימות שהושלמו'),tr('Teacher','מורה'),tr('Owner','בעלים'),tr('Stage details','פירוט שלבים')].map(x=>el('th',{},x)))));
+   const users=card(tr('Account activity','פעילות חשבונות'));
+   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Account','חשבון'),tr('Level','רמה'),tr('Stages','שלבים'),tr('Practice events','אירועי תרגול'),tr('Last activity','פעילות אחרונה'),tr('Roles','תפקידים'),tr('Details','פירוט')].map(x=>el('th',{},x)))));
    const tbody=el('tbody');
    for(const u of owner.users){
     const stageTable=el('table',{},el('thead',{},el('tr',{},...[tr('Stage','שלב'),tr('Best stars','כוכבים'),tr('Attempts','ניסיונות')].map(x=>el('th',{},x)))));
@@ -196,7 +255,7 @@ async function load(){
     if(!u.stageProgress?.length)stageBody.append(el('tr',{},el('td',{colSpan:'3'},tr('No recorded stage attempts yet.','עדיין אין ניסיונות מתועדים.'))));
     stageTable.append(stageBody);
     const details=el('details',{},el('summary',{},tr('View stage breakdown','הצגת פירוט השלבים')),stageTable);
-    tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages),el('td',{},u.totalAttempts),el('td',{},u.totalStars+'/3'),el('td',{},u.rhythmPoints),el('td',{},u.assignmentCompletions),el('td',{},u.isTeacher?tr('Yes','כן'):tr('No','לא')),el('td',{},u.isOwner?tr('Yes','כן'):tr('No','לא')),el('td',{},details)));
+    tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages+'/30'),el('td',{},u.activityCount||0),el('td',{},activityLabel(u.lastActivity)),el('td',{},[u.isOwner?tr('Owner','בעלים'):null,u.isTeacher?tr('Teacher','מורה'):null].filter(Boolean).join(' · ')||tr('Student','תלמיד')),el('td',{},details)));
    }
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
@@ -270,10 +329,28 @@ async function loadClass(id){
    panel.append(el('h3',{},tr('Join requests','בקשות הצטרפות')));
    for(const p of data.pending)panel.append(el('div',{className:'education-row'},el('span',{},p.username),el('div',{className:'education-actions'},action(tr('Approve','אישור'),async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'approve'});loadClass(id);}),action(tr('Decline','דחייה'),async()=>{await api('/api/classes/'+id+'/requests',{requestId:p.id,decision:'decline'});loadClass(id);}))));
   }
+  const recordingData=await api('/api/classes/'+id+'/recordings').catch(()=>({recordings:[]}));
+  const recordingsCard=card(tr('Student recordings','הקלטות תלמידים'));
+  if(!recordingData.recordings.length) recordingsCard.append(el('p',{className:'education-muted'},tr('No recordings have been shared with the class yet.','עדיין לא שותפו הקלטות עם הכיתה.')));
+  for(const recording of recordingData.recordings){
+   recordingsCard.append(el('div',{className:'education-row recording-review-row'},
+    el('div',{},el('strong',{},recording.username),el('p',{className:'education-muted'},recording.assignment_title+' · '+new Date(recording.created_at).toLocaleString()),el('small',{className:'education-muted'},(Number(recording.size_bytes)||0).toLocaleString()+' bytes · '+tr('Deletes: ','מחיקה: ')+new Date(recording.expires_at).toLocaleDateString())),
+    el('audio',{controls:'',preload:'none',src:'/api/recordings/'+recording.id})
+   ));
+  }
+  panel.append(recordingsCard);
   panel.append(el('h3',{},tr('Students','תלמידים')));
-  const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Completed stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב')].map(x=>el('th',{},x)))));
-  const tbody=el('tbody');for(const s of data.students)tbody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.level),el('td',{},s.completedStages),el('td',{},s.rhythmPoints)));
+  const table=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Level','שלב'),tr('Completed stages','שלבים שהושלמו'),tr('Rhythm points','נקודות קצב'),tr('Learning events','אירועי למידה'),tr('Last activity','פעילות אחרונה')].map(x=>el('th',{},x)))));
+  const tbody=el('tbody');for(const s of data.students)tbody.append(el('tr',{},el('td',{},s.displayName+' (@'+s.username+')'),el('td',{},s.level),el('td',{},s.completedStages),el('td',{},s.rhythmPoints),el('td',{},s.activityCount||0),el('td',{},activityLabel(s.lastActivity))));
   table.append(tbody);panel.append(table);
+  const ca=data.analytics||{};
+  panel.append(el('div',{className:'education-stats-strip'},
+   el('div',{},el('strong',{},data.students.length),el('span',{},tr('Enrolled students','תלמידים רשומים'))),
+   el('div',{},el('strong',{},ca.activeStudents30d||0),el('span',{},tr('Active in 30 days','פעילים ב-30 יום'))),
+   el('div',{},el('strong',{},ca.recordedLearningEvents||0),el('span',{},tr('Recorded learning events','אירועי למידה מתועדים'))),
+   el('div',{},el('strong',{},ca.successfulAssignmentAttempts||0),el('span',{},tr('Successful assignment attempts','ניסיונות מוצלחים במשימות'))),
+   el('div',{},el('strong',{},data.pending.length),el('span',{},tr('Pending join requests','בקשות הצטרפות ממתינות')))
+  ));
   panel.append(el('div',{className:'education-grid'},
    card(tr('Students by practice level','תלמידים לפי רמת תרגול'),renderLevelDistribution(data.analytics?.levelDistribution||[])),
    card(tr('Class progress over the last 30 days','התקדמות הכיתה ב-30 הימים האחרונים'),renderProgressTimeline(data.analytics?.progressTimeline||[]))
@@ -299,7 +376,7 @@ async function loadClass(id){
   const assignments=card(tr('Assignments','משימות'));
   if(!data.assignments.length)assignments.append(el('p',{},tr('No assignments yet.','אין עדיין משימות.')));
   for(const a of data.assignments){
-   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')+' · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' '+tr('of','מתוך')+' '+data.students.length+' '+tr('students completed this assignment.','תלמידים השלימו את המשימה.')));
+   const detail=el('div',{},el('strong',{},a.title),el('p',{className:'education-muted'},a.level+' · '+a.meter+' · '+a.bars+' '+tr('bar(s)','תיבות')+' · '+a.pattern.map(rhythmCellLabel).join('  |  ')),el('p',{},a.instructions||''),el('p',{className:'education-muted'},(a.completedStudents||0)+' '+tr('of','מתוך')+' '+data.students.length+' '+tr('students completed this assignment.','תלמידים השלימו את המשימה.')),el('p',{className:'education-muted'},(a.successfulAttempts||0)+' / '+(a.attempts||0)+' '+tr('successful attempts','ניסיונות מוצלחים')+' · '+(a.participatingStudents||0)+' '+tr('participating students','תלמידים משתתפים')));
    const progressTable=el('table',{},el('thead',{},el('tr',{},...[tr('Student','תלמיד'),tr('Successful repetitions','חזרות מוצלחות'),tr('Status','מצב')].map(x=>el('th',{},x)))));
    const progressBody=el('tbody');
    for(const student of (a.progress||[]))progressBody.append(el('tr',{},el('td',{},student.displayName+' (@'+student.username+')'),el('td',{},student.successfulAttempts+' / '+a.target_successes),el('td',{},student.completedAt?tr('Completed','הושלם'):tr('In progress','בתהליך'))));

@@ -1,4 +1,5 @@
-import { sendGmail } from './email.js';
+import { sendEmail, isEmailConfigured } from './email.js';
+import { decryptEmail, emailLookupHash, encryptEmail, playerEmail, prepareLegacyEmailBatch, verifyLegacyEmailVault, finalizeLegacyEmailVault } from './email-vault.js';
 
 const SESSION_DAYS = 30;
 // Cloudflare Workers Web Crypto rejects PBKDF2 derivations above 100,000 iterations.
@@ -27,7 +28,7 @@ const SHOP_ITEMS = [
   { id: 'acc_satellite', type: 'accessory', cost: 170 },
 ];
 const encoder = new TextEncoder();
-const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const randomToken = (bytes = 32) => {
   const value = new Uint8Array(bytes);
@@ -71,9 +72,31 @@ const sameOrigin = (request) => {
   return !origin || origin === new URL(request.url).origin;
 };
 const body = async (request) => {
-  const length = Number(request.headers.get('Content-Length') || 0);
-  if (length > 12000) throw new Error('too_large');
-  return request.json();
+  const declared = request.headers.get('Content-Length');
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > 12000)) throw new Error('too_large');
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('invalid_body');
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 12000) {
+        await reader.cancel();
+        throw new Error('too_large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) throw new Error('invalid_body');
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder().decode(bytes));
 };
 const cleanName = (value) => String(value || '').trim().toLowerCase();
 const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
@@ -83,17 +106,18 @@ const result = (r) => r?.results || [];
 async function currentPlayer(request, env) {
   const token = cookieToken(request);
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  const row = await env.DB.prepare(`SELECT p.id, p.username, p.email, p.email_verified
+  const row = await env.DB.prepare(`SELECT p.id, p.username, p.email, p.email_ciphertext, p.email_lookup_hash, p.email_verified
     FROM sessions s JOIN players p ON p.id = s.player_id
     WHERE s.token_hash = ? AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(await digest(token)).first();
-  return row || null;
+  return row ? { ...row, email: await playerEmail(env, row) } : null;
 }
 
 
 async function createEmailChallenge(env, player, purpose, origin) {
-  if (!env.GMAIL_CLIENT_ID || !env.GMAIL_CLIENT_SECRET || !env.GMAIL_REFRESH_TOKEN || !env.GMAIL_FROM) {
+  if (!isEmailConfigured(env)) {
     return { sent: false, reason: 'not_configured' };
   }
+  if (!env.EMAIL_VAULT_KEY) return { sent: false, reason: 'email_security_unavailable' };
   if (!player?.email || !validEmail(player.email)) return { sent: false, reason: 'email_missing' };
   const maxAge = purpose === 'verify' ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000;
   const recent = await env.DB.prepare(`SELECT COUNT(*) AS n FROM email_challenges
@@ -102,9 +126,12 @@ async function createEmailChallenge(env, player, purpose, origin) {
   const token = randomToken(32);
   const tokenHash = await digest(token);
   const expires = new Date(Date.now()+maxAge).toISOString();
+  const emailCiphertext = await encryptEmail(env, player.email, 'email_challenges:' + tokenHash);
+  const emailHash = await emailLookupHash(env, player.email);
   await env.DB.batch([
     env.DB.prepare("UPDATE email_challenges SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE player_id=? AND purpose=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(player.id,purpose),
-    env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,?,?)').bind(tokenHash,player.id,player.email,purpose,expires),
+    env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,?,?,?,?,1)')
+      .bind(tokenHash,player.id,purpose,expires,emailCiphertext,emailHash),
   ]);
   const link = purpose === 'verify'
     ? origin + '/?verify=' + encodeURIComponent(token) + '#account'
@@ -113,7 +140,7 @@ async function createEmailChallenge(env, player, purpose, origin) {
   const message = purpose === 'verify'
     ? 'Hello ' + player.username + ',\n\nPlease verify your Ta-Te email address by opening this link:\n' + link + '\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this message.'
     : 'Hello ' + player.username + ',\n\nA password reset was requested for your Ta-Te account. Choose a new password here:\n' + link + '\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
-  const result = await sendGmail(env,{to:player.email,subject,text:message});
+  const result = await sendEmail(env,{to:player.email,subject,text:message});
   return result.sent ? {sent:true} : result;
 }
 
@@ -135,19 +162,26 @@ const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 
-async function loginAttemptKey(request, identifier) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+function rateLimitClientKey(env, request) {
+  if (env.TESTING === '1') {
+    return request.headers.get('X-Test-Client') || request.headers.get('CF-Connecting-IP') || 'test-client';
+  }
+  return request.headers.get('CF-Connecting-IP') || 'unknown';
+}
+
+async function loginAttemptKey(request, identifier, env) {
+  const ip = rateLimitClientKey(env, request);
   return digest(`${ip}| ${identifier}`);
 }
 
 async function isRateLimited(env, request, identifier) {
-  const key = await loginAttemptKey(request, identifier);
+  const key = await loginAttemptKey(request, identifier, env);
   const row = await env.DB.prepare('SELECT blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   return Boolean(row?.blocked_until && Date.parse(row.blocked_until) > Date.now());
 }
 
 async function recordFailedAttempt(env, request, identifier) {
-  const key = await loginAttemptKey(request, identifier);
+  const key = await loginAttemptKey(request, identifier, env);
   const now = Date.now();
   const row = await env.DB.prepare('SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   if (row?.blocked_until && Date.parse(row.blocked_until) > now) return false;
@@ -162,6 +196,16 @@ async function recordFailedAttempt(env, request, identifier) {
     window_started_at=excluded.window_started_at, blocked_until=excluded.blocked_until`)
     .bind(key, attempts, inWindow ? row.window_started_at : new Date(now).toISOString(), blocked).run();
   return !blocked;
+}
+
+export async function allowRateLimitedAction(env, request, bindingName, scope, fallbackIdentifier) {
+  const limiter = env[bindingName];
+  if (limiter?.limit) {
+    const ip = rateLimitClientKey(env, request);
+    const result = await limiter.limit({ key: scope + ':' + ip });
+    return Boolean(result?.success);
+  }
+  return recordFailedAttempt(env, request, fallbackIdentifier);
 }
 
 async function awardAchievements(env, playerId) {
@@ -269,18 +313,54 @@ function normalizeGuestProgress(value) {
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile')) return null;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile') && path !== '/api/owner/email-vault-migration') return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
+
+  if (path === '/api/owner/email-vault-migration') {
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+    if (request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+      return json({ error: 'origin_not_allowed' }, 403);
+    }
+    const owner = await currentPlayer(request, env);
+    if (!owner) return json({ error: 'not_signed_in' }, 401);
+    const permission = await env.DB.prepare('SELECT 1 AS allowed FROM owner_roles WHERE player_id=?').bind(owner.id).first();
+    if (!permission) return json({ error: 'owner_access_required' }, 403);
+    if (!env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
+    let data;
+    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: 'invalid_request' }, 400);
+    if (data.confirm !== 'TA-TE-EMAIL-VAULT-MIGRATION') return json({ error: 'migration_confirmation_required' }, 400);
+    try {
+      if (data.action === 'prepare') return json(await prepareLegacyEmailBatch(env, data.limit));
+      if (data.action === 'verify') return json(await verifyLegacyEmailVault(env));
+      if (data.action === 'finalize') {
+        if (data.finalizeConfirm !== 'CLEAR-PLAINTEXT-EMAILS') return json({ error: 'finalize_confirmation_required' }, 400);
+        return json(await finalizeLegacyEmailVault(env));
+      }
+      return json({ error: 'migration_action_invalid' }, 400);
+    } catch (error) {
+      const message = String(error?.message || 'email_migration_failed');
+      const status = message.includes('not_configured') ? 503 : 409;
+      return json({ error: message.split(':')[0] }, status);
+    }
+  }
+
 
 
   if(path==='/api/auth/verify-email'&&request.method==='POST') {
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const token=String(data.token||'');
     if(!/^[a-f0-9]{64}$/.test(token))return json({error:'verification_invalid'},400);
     const tokenHash=await digest(token);
-    const challenge=await env.DB.prepare("SELECT player_id,email FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
+    const challenge=await env.DB.prepare("SELECT player_id,email,email_ciphertext,email_lookup_hash FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
     if(!challenge)return json({error:'verification_invalid'},400);
-    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND email=?").bind(challenge.player_id,challenge.email).run();
+    const challengeEmail = challenge.email_ciphertext
+      ? await decryptEmail(env, challenge.email_ciphertext, 'email_challenges:' + tokenHash)
+      : challenge.email;
+    const challengeLookup = challenge.email_lookup_hash || await emailLookupHash(env, challengeEmail);
+    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email_lookup_hash IS NULL AND email=?))")
+      .bind(challenge.player_id,challengeLookup,challengeEmail).run();
     if(!updated.meta?.changes)return json({error:'verification_invalid'},400);
     await env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id).run();
     return json({ok:true});
@@ -295,6 +375,7 @@ export async function handleAccountApi(request, env) {
       const result=await createEmailChallenge(env,player,'verify',url.origin);
       if(result.sent)return json({ok:true,sent:true});
       if(result.reason==='not_configured')return json({error:'email_service_unavailable'},503);
+      if(result.reason==='email_security_unavailable')return json({error:'email_security_unavailable'},503);
       if(result.reason==='rate_limited')return json({error:'email_rate_limited'},429);
       return json({error:'email_delivery_failed'},503);
     }catch(error){
@@ -303,12 +384,51 @@ export async function handleAccountApi(request, env) {
     }
   }
 
+  if(path==='/api/auth/email/update'&&request.method==='POST') {
+    const player=await currentPlayer(request,env);
+    if(!player)return json({error:'not_signed_in'},401);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const email=cleanName(data.email);
+    const password=String(data.password||'');
+    if(!email||!validEmail(email))return json({error:'email_invalid'},400);
+    if(email===player.email)return json({error:'email_unchanged'},400);
+    if(password.length<10||password.length>128)return json({error:'reauthentication_required'},401);
+    const reauthIdentifier='email-update:'+player.username;
+    if(await isRateLimited(env,request,reauthIdentifier))return json({error:'rate_limited'},429);
+    const credentials=await env.DB.prepare('SELECT password_hash,password_salt FROM players WHERE id=?').bind(player.id).first();
+    const candidate=credentials?await passwordHash(password,credentials.password_salt):'';
+    if(!credentials||!safeEqual(candidate,credentials.password_hash)){
+      if(!await recordFailedAttempt(env,request,reauthIdentifier))return json({error:'rate_limited'},429);
+      return json({error:'credentials_invalid'},401);
+    }
+    await clearLoginAttempts(env,request,reauthIdentifier);
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
+    const emailHash=await emailLookupHash(env,email);
+    const existing=await env.DB.prepare('SELECT id FROM players WHERE ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)) AND id<>?').bind(emailHash,email,player.id).first();
+    if(existing)return json({error:'account_exists'},409);
+    const emailCiphertext=await encryptEmail(env,email,'players:'+player.id);
+    const updated=await env.DB.prepare("UPDATE players SET email=NULL,email_ciphertext=?,email_lookup_hash=?,email_key_version=1,email_verified=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(emailCiphertext,emailHash,player.id).run();
+    if(!updated.meta?.changes)return json({error:'email_update_failed'},409);
+    const challengeResult=await createEmailChallenge(env,{id:player.id,username:player.username,email},'verify',url.origin);
+    if(!challengeResult.sent){
+      return json({ok:true,verificationSent:false,reason:challengeResult.reason||'delivery_failed'});
+    }
+    return json({ok:true,verificationSent:true,user:{id:player.id,username:player.username,email,emailVerified:false}});
+  }
+
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
-    if(!env.GMAIL_CLIENT_ID||!env.GMAIL_CLIENT_SECRET||!env.GMAIL_REFRESH_TOKEN||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
+    if(!isEmailConfigured(env)) return json({error:'email_service_unavailable'},503);
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
+    if (!await allowRateLimitedAction(env, request, 'PASSWORD_RESET_LIMITER', 'password-reset', 'password-reset')) {
+      return json({ error: 'request_rate_limited' }, 429, { 'Retry-After': '60' });
+    }
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
     if(!validEmail(email)||!email)return json({error:'email_invalid'},400);
-    const player=await env.DB.prepare('SELECT id,username,email FROM players WHERE email=? AND email_verified=1').bind(email).first();
+    const emailHash=await emailLookupHash(env,email);
+    const row=await env.DB.prepare('SELECT id,username,email,email_ciphertext,email_lookup_hash FROM players WHERE email_verified=1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?))').bind(emailHash,email).first();
+    const player=row ? { ...row, email: await playerEmail(env,row) } : null;
     if(player){
       try{await createEmailChallenge(env,player,'recovery',url.origin);}
       catch(error){console.warn('Password recovery delivery failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
@@ -343,20 +463,29 @@ export async function handleAccountApi(request, env) {
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
     const guestProgress = data.guestProgress == null ? null : normalizeGuestProgress(data.guestProgress);
     if (data.guestProgress != null && !guestProgress) return json({ error: 'guest_progress_invalid' }, 400);
-    const registrationKey = 'register:' + username;
+    const registrationKey = 'registration';
     let stage = 'rate_limit_check';
     try {
-      if (await isRateLimited(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
+      if (!await allowRateLimitedAction(env, request, 'REGISTRATION_LIMITER', 'registration', registrationKey)) {
+        return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+      }
       stage = 'id_generation';
       const id = crypto.randomUUID();
       const salt = randomToken(16);
       const hash = await passwordHash(password, salt, (nextStage) => { stage = nextStage; });
       stage = 'database_insert';
       try {
+        if (email && !env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
+        const emailHash = email ? await emailLookupHash(env,email) : null;
+        if (email) {
+          const existingEmail = await env.DB.prepare('SELECT id FROM players WHERE (email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)').bind(emailHash,email).first();
+          if (existingEmail) return json({ error: 'account_exists' }, 409);
+        }
+        const emailCiphertext = email ? await encryptEmail(env,email,'players:'+id) : null;
         const initial = guestProgress || { unlockedStage: 1, rhythmPoints: 0, settings: {}, planets: [] };
         const statements = [
-          env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
-            .bind(id, username, email || null, hash, salt),
+          env.DB.prepare('INSERT INTO players (id, username, email, email_ciphertext, email_lookup_hash, email_key_version, password_hash, password_salt) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)')
+            .bind(id, username, emailCiphertext, emailHash, email ? 1 : null, hash, salt),
           env.DB.prepare('INSERT INTO player_progress (player_id, unlocked_stage, rhythm_points, settings_json) VALUES (?, ?, ?, ?)')
             .bind(id, initial.unlockedStage, initial.rhythmPoints, JSON.stringify(initial.settings)),
         ];
@@ -368,7 +497,6 @@ export async function handleAccountApi(request, env) {
         await env.DB.batch(statements);
       } catch (error) {
         if (String(error?.message || '').includes('UNIQUE constraint failed')) {
-          if (!await recordFailedAttempt(env, request, registrationKey)) return json({ error: 'rate_limited' }, 429);
           return json({ error: 'account_exists' }, 409);
         }
         throw error;
@@ -381,14 +509,12 @@ export async function handleAccountApi(request, env) {
           console.warn('Guest-import achievement bookkeeping failed', { errorName: error instanceof Error ? error.name : 'UnknownError' });
         }
       }
-      stage = 'clear_rate_limit';
-      await clearLoginAttempts(env, request, registrationKey);
       stage = 'session_creation';
       const cookie = await startSession(request, env, id);
       stage = 'progress_snapshot';
       const progress = await progressSnapshot(env, id);
       let emailVerificationSent=false;
-      let emailServiceConfigured=Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM);
+      let emailServiceConfigured=isEmailConfigured(env);
       if(email&&emailServiceConfigured){
         try{emailVerificationSent=(await createEmailChallenge(env,{id,username,email},'verify',url.origin)).sent;}
         catch(error){console.warn('Registration verification email failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
@@ -407,9 +533,11 @@ export async function handleAccountApi(request, env) {
     const identifier = cleanName(data.identifier);
     const password = String(data.password || '');
     if (!identifier || password.length > 128) return json({ error: 'credentials_invalid' }, 400);
+    if (identifier.includes('@') && validEmail(identifier) && !env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
     if (await isRateLimited(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
-    const player = await env.DB.prepare('SELECT id, username, email, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email = ? AND email_verified = 1)')
-      .bind(identifier, identifier).first();
+    const identifierEmailHash = identifier.includes('@') && validEmail(identifier) ? await emailLookupHash(env,identifier) : null;
+    const player = await env.DB.prepare('SELECT id, username, email, email_ciphertext, email_lookup_hash, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email_verified = 1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)))')
+      .bind(identifier, identifierEmailHash, identifier).first();
     const salt = player?.password_salt || 'ta-te-dummy-salt';
     const hash = await passwordHash(password, salt);
     if (!player || !safeEqual(hash, player.password_hash)) {
@@ -418,13 +546,13 @@ export async function handleAccountApi(request, env) {
     }
     await clearLoginAttempts(env, request, identifier);
     const cookie = await startSession(request, env, player.id);
-    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
+    return json({ user: { id: player.id, username: player.username, email: await playerEmail(env,player), emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
   }
 
   if (path === '/api/auth/me' && request.method === 'GET') {
     const player = await currentPlayer(request, env);
     if (!player) return json({ user: null });
-    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
+    return json({ user: { id: player.id, username: player.username, email: await playerEmail(env,player), emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
   }
 
   if (path === '/api/profile/username' && request.method === 'POST') {
@@ -610,4 +738,20 @@ export async function handleAccountApi(request, env) {
   }
 
   return json({ error: 'not_found' }, 404);
+}
+
+
+export async function purgeExpiredAccountData(env) {
+  const now = new Date().toISOString();
+  const oldAttempts = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM email_challenges WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('DELETE FROM login_attempts WHERE window_started_at <= ? AND (blocked_until IS NULL OR blocked_until <= ?)').bind(oldAttempts, now),
+  ]);
+  return {
+    sessions: results[0]?.meta?.changes || 0,
+    emailChallenges: results[1]?.meta?.changes || 0,
+    loginAttempts: results[2]?.meta?.changes || 0,
+  };
 }

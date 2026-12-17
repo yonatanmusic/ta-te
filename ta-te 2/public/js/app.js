@@ -1,12 +1,12 @@
-import { t, lang, setLang, store } from './i18n.js?v=22';
+import { t, lang, setLang, store } from './i18n.js?v=23';
 import { h, button, cellBlock, cellName } from './ui.js';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
-import { play } from './audio.js';
-import { practice } from './practice.js?v=23';
+import { play } from './audio.js?v=25';
+import { practice } from './practice.js?v=25';
 import { battle } from './battle.js?v=20';
 import { galaxy } from './galaxy.js?v=20';
-import { accountPage } from './account.js?v=22';
+import { accountPage } from './account.js?v=24';
 import { shopPage } from './shop.js?v=20';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';

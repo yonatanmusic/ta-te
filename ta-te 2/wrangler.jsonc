@@ -2,8 +2,38 @@
   "name": "ta-te",
   "main": "src/worker.js",
   "compatibility_date": "2026-09-01",
+  "vars": {
+    "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
+    "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
+    "SUPABASE_BUCKET": "student-recordings",
+    "VAPID_PUBLIC_KEY": "BHm01XV0LtraWSBixqoPwOOFKlDm3G44a-48wTvQa54pPTYBN2Ip19NvD6sY5g7_YHJ8yT6qFjKd9NTWCp_zrzQ",
+    "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
+  },
+  "triggers": {
+    "crons": [
+      "0 3 * * *"
+    ]
+  },
+  "ratelimits": [
+    {
+      "name": "ROOM_CREATE_LIMITER",
+      "namespace_id": "73420117",
+      "simple": { "limit": 6, "period": 60 }
+    },
+    {
+      "name": "PASSWORD_RESET_LIMITER",
+      "namespace_id": "73420118",
+      "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      "name": "REGISTRATION_LIMITER",
+      "namespace_id": "73420119",
+      "simple": { "limit": 5, "period": 60 }
+    }
+  ],
   "observability": {
     "enabled": true,
+    "redact_query_string": true,
     "logs": {
       "invocation_logs": false,
       "head_sampling_rate": 1
@@ -42,6 +72,31 @@
     }
   ],
   "previews": {
+    "vars": {
+      "GMAIL_FROM": "tate.netpage@gmail.com",
+      "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
+      "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
+      "SUPABASE_BUCKET": "student-recordings-preview",
+      "VAPID_PUBLIC_KEY": "BEwJiYvBwSJoYS6hTT0lzYpF-ekSQ5WMIpY6G4tsIuqtkGXmdkhCnSQLscIyhTuYutBx0VLiA_zr0wR0EXaVq_Q",
+      "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
+    },
+    "ratelimits": [
+      {
+        "name": "ROOM_CREATE_LIMITER",
+        "namespace_id": "73420117",
+        "simple": { "limit": 6, "period": 60 }
+      },
+      {
+        "name": "PASSWORD_RESET_LIMITER",
+        "namespace_id": "73420118",
+        "simple": { "limit": 5, "period": 60 }
+      },
+      {
+        "name": "REGISTRATION_LIMITER",
+        "namespace_id": "73420119",
+        "simple": { "limit": 5, "period": 60 }
+      }
+    ],
     "durable_objects": {
       "bindings": [
         {

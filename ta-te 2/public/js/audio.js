@@ -111,8 +111,13 @@ export async function openMic(onLevel) {
     const chunks = [];
     let recorder;
     if (window.MediaRecorder) {
-      recorder = new MediaRecorder(stream);
-      recorder.ondataavailable = (e) => chunks.push(e.data);
+      const preferredType = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4']
+        .find((type) => MediaRecorder.isTypeSupported?.(type));
+      const options = { audioBitsPerSecond: 32000 };
+      if (preferredType) options.mimeType = preferredType;
+      try { recorder = new MediaRecorder(stream, options); }
+      catch { recorder = new MediaRecorder(stream); }
+      recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
       recorder.start();
     }
     const release = () => {
@@ -125,9 +130,10 @@ export async function openMic(onLevel) {
           await new Promise((done) => { recorder.onstop = done; recorder.stop(); });
         }
         release();
-        const url = chunks.length
-          ? URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType })) : null;
-        return { frames, url };
+        const blob = chunks.length
+          ? new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || 'audio/webm' }) : null;
+        const url = blob ? URL.createObjectURL(blob) : null;
+        return { frames, url, blob };
       },
       cancel() { if (recorder?.state === 'recording') recorder.stop(); release(); },
     };
