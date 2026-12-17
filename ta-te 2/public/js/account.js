@@ -312,6 +312,7 @@ export function accountPage(root) {
       verificationAction,
       pushSettingsPanel(),
       h('h3', {}, t('profileDetails')), displayNameForm, usernameForm, h('h3', {}, t('accountEmailSection')), emailForm, verificationAction, passwordResetButton,
+      h('p',{class:'account-help account-legal-link'},h('a',{href:'/legal.html'},t('termsPrivacy'))),
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
         h('div', {}, h('strong', {}, String((progress?.planets || []).reduce((n, p) => n + p.stars, 0))), h('span', {}, t('starsTotal'))),
