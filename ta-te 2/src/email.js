@@ -75,20 +75,75 @@ class SmtpChannel {
   }
 }
 
-export function isGmailConfigured(env) {
+function oauthConfigured(env) {
+  return Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM);
+}
+
+function smtpConfigured(env) {
   const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
   return Boolean(username && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM);
 }
 
-export async function sendGmail(env, { to, subject, text }, socketConnector) {
-  const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
-  const password = env.GMAIL_SMTP_APP_PASSWORD || '';
-  const from = env.GMAIL_FROM || username;
+export function isGmailConfigured(env) {
+  return oauthConfigured(env) || smtpConfigured(env);
+}
+
+function mimeMessage({ to, from, subject, text }) {
+  const encodedSubject = '=?UTF-8?B?' + base64Utf8(safeHeader(subject)) + '?=';
+  return [
+    'From: <' + from + '>',
+    'To: <' + to + '>',
+    'Subject: ' + encodedSubject,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(base64Utf8(text)),
+  ].join('\r\n');
+}
+
+async function sendGmailOAuth(env, message, fetcher) {
+  const tokenResponse = await fetcher('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: env.GMAIL_CLIENT_ID,
+      client_secret: env.GMAIL_CLIENT_SECRET,
+      refresh_token: env.GMAIL_REFRESH_TOKEN,
+      grant_type: 'refresh_token',
+    }),
+  });
+  const tokenPayload = await tokenResponse.json().catch(() => null);
+  if (!tokenResponse.ok || !tokenPayload?.access_token) throw new Error('gmail_oauth_token_failed');
+
+  const raw = base64Utf8(mimeMessage(message))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  const sentResponse = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + tokenPayload.access_token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ raw }),
+  });
+  const sentPayload = await sentResponse.json().catch(() => null);
+  if (!sentResponse.ok) throw new Error('gmail_oauth_send_failed');
+  return { sent: true, id: sentPayload?.id || null };
+}
+
+export async function sendGmail(env, { to, subject, text }, socketConnector, fetcher = fetch) {
+  const from = env.GMAIL_FROM || env.GMAIL_SMTP_USER || '';
   if (!isGmailConfigured(env)) return { sent: false, reason: 'not_configured' };
-  if (![to, from, username].every((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '')))) {
+  if (![to, from].every((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '')))) {
     throw new Error('gmail_address_invalid');
   }
+  if (oauthConfigured(env)) {
+    return sendGmailOAuth(env, { to, from, subject, text }, fetcher);
+  }
 
+  const username = env.GMAIL_SMTP_USER || from;
+  const password = env.GMAIL_SMTP_APP_PASSWORD || '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)) throw new Error('gmail_address_invalid');
   const connector = socketConnector || (await import('cloudflare:sockets')).connect;
   let socket;
   const channelRef = { current: null };
@@ -108,18 +163,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector) {
     await channel.command('RCPT TO:<' + to + '>', [250, 251]);
     await channel.command('DATA', [354]);
 
-    const encodedSubject = '=?UTF-8?B?' + base64Utf8(safeHeader(subject)) + '?=';
-    const message = [
-      'From: <' + from + '>',
-      'To: <' + to + '>',
-      'Subject: ' + encodedSubject,
-      'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=UTF-8',
-      'Content-Transfer-Encoding: base64',
-      '',
-      wrapBase64(base64Utf8(text)),
-    ].join('\r\n');
-    await channel.write(message + '\r\n.\r\n');
+    await channel.write(mimeMessage({ to, from, subject, text }) + '\r\n.\r\n');
     const accepted = await channel.response();
     if (accepted.code !== 250) throw new Error('gmail_smtp_rejected');
     await channel.command('QUIT', [221]);
