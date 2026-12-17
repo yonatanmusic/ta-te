@@ -19,7 +19,7 @@ async function currentPlayer(request,env){
 function originAllowed(request){const origin=request.headers.get('Origin');return !origin||origin===new URL(request.url).origin;}
 export async function readBody(request,maxBytes=16000){
  const declared=request.headers.get('Content-Length');
- if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>maxBytes))throw new Error('too_large');
+ if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>maxBytes))throw new Error('too_large');
  const reader=request.body?.getReader();
  if(!reader)throw new Error('invalid_body');
  const chunks=[];let total=0;
