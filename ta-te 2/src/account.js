@@ -198,7 +198,7 @@ async function recordFailedAttempt(env, request, identifier) {
   return !blocked;
 }
 
-async function allowRateLimitedAction(env, request, bindingName, scope, fallbackIdentifier) {
+export async function allowRateLimitedAction(env, request, bindingName, scope, fallbackIdentifier) {
   const limiter = env[bindingName];
   if (limiter?.limit) {
     const ip = rateLimitClientKey(env, request);
