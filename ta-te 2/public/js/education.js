@@ -229,6 +229,43 @@ async function load(){
     ?tr('Encrypted email storage is configured.','אחסון כתובות דוא״ל מוצפן מוגדר.')
     :tr('Email encryption is not configured in this environment.','הצפנת דוא״ל אינה מוגדרת בסביבה זו.')));
    if(emailStatus.recipient)emailCard.append(el('p',{className:'education-muted'},emailStatus.recipient+' · '+(emailStatus.recipientVerified?tr('Verified','מאומתת'):tr('Not verified','לא אומתה'))));
+   const vaultProgress=owner.emailVaultMigration;
+   if(emailStatus.emailVaultConfigured){
+    if(vaultProgress){
+     emailCard.append(el('p',{className:'education-muted'},tr('Email encryption batch: ','אצוות הצפנת דוא״ל: ')+vaultProgress.preparedPlayers+' '+tr('accounts and ','חשבונות ו-')+vaultProgress.preparedChallenges+' '+tr('verification records. Remaining: ','רשומות אימות. נותרו: ')+vaultProgress.playersRemaining+' / '+vaultProgress.challengesRemaining+'.'));
+    }
+    const vaultRequest=(actionName,extra={})=>api('/api/owner/email-vault-migration',{action:actionName,confirm:'TA-TE-EMAIL-VAULT-MIGRATION',...extra});
+    if(!vaultProgress||!vaultProgress.complete){
+     emailCard.append(action(tr('Process next email-encryption batch','עיבוד אצוות הצפנת הדוא״ל הבאה'),async()=>{
+      try{
+       const result=await vaultRequest('prepare',{limit:50});
+       emailCard.append(statusBox(tr('Batch processed. Remaining records: ','האצווה עובדה. רשומות שנותרו: ')+result.playersRemaining+' / '+result.challengesRemaining+'.'));
+      }catch(error){emailCard.append(statusBox(fail(error)));}
+     }));
+    }
+    if(vaultProgress?.complete){
+     emailCard.append(action(tr('Verify encrypted email addresses','אימות כתובות הדוא״ל המוצפנות'),async()=>{
+      try{
+       const result=await vaultRequest('verify');
+       if(!result.valid){
+        emailCard.append(statusBox(tr('Verification failed: ','האימות נכשל: ')+result.reason));
+        return;
+       }
+       emailCard.append(statusBox(tr('Verified ','אומתו ')+result.playersChecked+' '+tr('accounts and ','חשבונות ו-')+result.challengesChecked+' '+tr('email challenges. Plaintext remaining: ','אתגרי דוא״ל. טקסט גלוי שנותר: ')+result.plaintextPlayerEmails+' / '+result.plaintextChallengeEmails+'.'));
+       if(result.valid){
+        emailCard.append(action(tr('Clear plaintext email values','ניקוי כתובות הדוא״ל הגלויות'),async()=>{
+         if(!confirm(tr('This re-verifies every encrypted email and then clears the plaintext email columns. Continue?','פעולה זו תאמת מחדש את כל כתובות הדוא״ל המוצפנות ואז תנקה את עמודות הדוא״ל הגלויות. להמשיך?')))return;
+         try{
+          const finalized=await vaultRequest('finalize',{finalizeConfirm:'CLEAR-PLAINTEXT-EMAILS'});
+          emailCard.append(statusBox(tr('Plaintext cleared. Accounts updated: ','הטקסט הגלוי נוקה. חשבונות שעודכנו: ')+finalized.finalizedPlayers+'; '+tr('email challenges updated: ','אתגרי דוא״ל שעודכנו: ')+finalized.finalizedChallenges+'.'));
+          load();
+         }catch(error){emailCard.append(statusBox(fail(error)));}
+        }));
+       }
+      }catch(error){emailCard.append(statusBox(fail(error)));}
+     }));
+    }
+   }
    if(emailStatus.configured&&emailStatus.emailVaultConfigured&&emailStatus.recipientVerified){
     emailCard.append(action(tr('Send a test email','שליחת הודעת בדיקה'),async()=>{
      try{
