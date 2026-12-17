@@ -607,7 +607,14 @@ describe("registration rate limiting", () => {
 
 describe("scheduled account data cleanup", () => {
   it("removes expired sessions and email challenges but retains current records", async () => {
-    const player = await register("cleanup");
+    const username = "cleanup_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+    const created = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.90", "X-Test-Client": "cleanup-test-client" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(created.status).toBe(201);
+    const player = (await created.json()).user;
     const expired = new Date(Date.now() - 60_000).toISOString();
     const future = new Date(Date.now() + 60 * 60_000).toISOString();
     const expiredSession = "a".repeat(64);
