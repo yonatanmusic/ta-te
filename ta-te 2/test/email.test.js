@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { sendGmail, isGmailConfigured } from '../src/email.js';
+import { sendGmail, isGmailConfigured, sendResend, sendEmail, isEmailConfigured } from '../src/email.js';
 
 function fakeSmtp() {
   const commands = [];
@@ -132,5 +132,91 @@ describe('Gmail OAuth email sender', () => {
     await expect(sendGmail(oauthEnv, {
       to: 'learner@example.com', subject: 'Test', text: 'Test',
     }, undefined, fetcher)).rejects.toThrow('gmail_oauth_token_failed');
+  });
+});
+
+
+describe('Resend transactional email sender', () => {
+  const resendEnv = {
+    RESEND_API_KEY: 're_test_api_key',
+    RESEND_FROM: 'Ta-Te <notifications@tatemusic.dpdns.org>',
+    RESEND_REPLY_TO: 'tate.netpage@gmail.com',
+  };
+
+  it('recognizes a configured Resend sender without requiring Gmail credentials', () => {
+    expect(isEmailConfigured(resendEnv)).toBe(true);
+    expect(isEmailConfigured({})).toBe(false);
+  });
+
+  it('sends a plain-text transactional email through the Resend API', async () => {
+    const fetcher = vi.fn(async (url, options) => {
+      expect(url).toBe('https://api.resend.com/emails');
+      expect(options.method).toBe('POST');
+      expect(options.headers.Authorization).toBe('Bearer re_test_api_key');
+      const payload = JSON.parse(options.body);
+      expect(payload).toEqual({
+        from: 'Ta-Te <notifications@tatemusic.dpdns.org>',
+        to: ['learner@example.com'],
+        subject: 'Verify your Ta-Te email',
+        text: 'Open this verification link.',
+        reply_to: 'tate.netpage@gmail.com',
+      });
+      return new Response(JSON.stringify({ id: 'resend-email-id' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const result = await sendResend(resendEnv, {
+      to: 'learner@example.com',
+      subject: 'Verify your Ta-Te email',
+      text: 'Open this verification link.',
+    }, fetcher);
+
+    expect(result).toEqual({ sent: true, id: 'resend-email-id' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not expose provider response details when Resend rejects a message', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      message: 'Sensitive provider diagnostic',
+    }), { status: 422 }));
+    await expect(sendResend(resendEnv, {
+      to: 'learner@example.com', subject: 'Test', text: 'Test',
+    }, fetcher)).rejects.toThrow('resend_send_failed');
+  });
+
+  it('prefers Resend when configured and leaves Gmail unused', async () => {
+    const connector = vi.fn();
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ id: 'resend-id' }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    }));
+    const result = await sendEmail(resendEnv, {
+      to: 'learner@example.com', subject: 'Test', text: 'Test',
+    }, connector, fetcher);
+    expect(result).toEqual({ sent: true, id: 'resend-id' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(connector).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the existing Gmail OAuth sender when Resend is not configured', async () => {
+    const calls = [];
+    const fetcher = vi.fn(async (url) => {
+      calls.push(url);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return new Response(JSON.stringify({ access_token: 'short-lived-token' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ id: 'gmail-fallback-id' }), { status: 200 });
+    });
+    const result = await sendEmail({
+      GMAIL_CLIENT_ID: 'client-id',
+      GMAIL_CLIENT_SECRET: 'client-secret',
+      GMAIL_REFRESH_TOKEN: 'refresh-token',
+      GMAIL_FROM: 'tate.netpage@gmail.com',
+    }, { to: 'learner@example.com', subject: 'Test', text: 'Test' }, undefined, fetcher);
+    expect(result).toEqual({ sent: true, id: 'gmail-fallback-id' });
+    expect(calls).toEqual([
+      'https://oauth2.googleapis.com/token',
+      'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+    ]);
   });
 });
