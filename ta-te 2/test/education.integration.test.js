@@ -261,6 +261,42 @@ describe("owner, classes, and rhythm assignments",()=>{
    expect([...new Uint8Array(await teacherAudio.arrayBuffer())]).toEqual([1,2,3]);
    const outsiderAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:outsider.cookie}}),storageEnv);
    expect(outsiderAudio.status).toBe(403);
+
+   // A different student in the same class must not gain access just by knowing the recording ID.
+   const secondStudent=await register("student");
+   const secondJoin=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:secondStudent.cookie},body:json({code:klass.joinCode})});
+   expect(secondJoin.status).toBe(201);
+   const secondRequestId=(await secondJoin.json()).request.id;
+   const secondApproved=await api("/api/classes/"+klass.id+"/requests",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({requestId:secondRequestId,decision:"approve"})});
+   expect(secondApproved.status).toBe(200);
+   const crossStudentAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:secondStudent.cookie}}),storageEnv);
+   expect(crossStudentAudio.status).toBe(403);
+
+   // The student can still retrieve their own recording.
+   const ownAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:student.cookie}}),storageEnv);
+   expect(ownAudio.status).toBe(200);
+   expect(ownAudio.headers.get("Cache-Control")).toBe("private, no-store");
+
+   // Removing a teacher's class assignment revokes recording access immediately.
+   await env.DB.prepare("UPDATE class_teachers SET status='inactive' WHERE class_id=? AND teacher_id=?").bind(klass.id,teacher.user.id).run();
+   const formerTeacherAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:teacher.cookie}}),storageEnv);
+   expect(formerTeacherAudio.status).toBe(403);
+
+   // Owner access is explicit and remains separate from ordinary teacher membership.
+   const owner=await register("owner");
+   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+   const ownerAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:owner.cookie}}),storageEnv);
+   expect(ownerAudio.status).toBe(200);
+
+   // No session is never sufficient, even if the recording identifier is known.
+   const anonymousAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId),storageEnv);
+   expect(anonymousAudio.status).toBe(401);
+
+   // A non-member cannot upload to the assignment, and the request never reaches Storage.
+   const storageCallsBefore=calls.length;
+   const outsiderUpload=await handleEducationApi(new Request("https://ta-te.test/api/assignments/"+assignmentId+"/recordings",{method:"POST",headers:{"Content-Type":"audio/webm",Cookie:outsider.cookie},body:new Uint8Array([4,5,6])}),storageEnv);
+   expect(outsiderUpload.status).toBe(403);
+   expect(calls).toHaveLength(storageCallsBefore);
   } finally {
    vi.unstubAllGlobals();
   }
