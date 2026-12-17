@@ -1,4 +1,5 @@
 import { sendGmail } from './email.js';
+import { decryptEmail, emailLookupHash, encryptEmail, playerEmail } from './email-vault.js';
 
 const SESSION_DAYS = 30;
 // Cloudflare Workers Web Crypto rejects PBKDF2 derivations above 100,000 iterations.
@@ -83,10 +84,10 @@ const result = (r) => r?.results || [];
 async function currentPlayer(request, env) {
   const token = cookieToken(request);
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  const row = await env.DB.prepare(`SELECT p.id, p.username, p.email, p.email_verified
+  const row = await env.DB.prepare(`SELECT p.id, p.username, p.email, p.email_ciphertext, p.email_lookup_hash, p.email_verified
     FROM sessions s JOIN players p ON p.id = s.player_id
     WHERE s.token_hash = ? AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(await digest(token)).first();
-  return row || null;
+  return row ? { ...row, email: await playerEmail(env, row) } : null;
 }
 
 
@@ -102,9 +103,12 @@ async function createEmailChallenge(env, player, purpose, origin) {
   const token = randomToken(32);
   const tokenHash = await digest(token);
   const expires = new Date(Date.now()+maxAge).toISOString();
+  const emailCiphertext = await encryptEmail(env, player.email, 'email_challenges:' + tokenHash);
+  const emailHash = await emailLookupHash(env, player.email);
   await env.DB.batch([
     env.DB.prepare("UPDATE email_challenges SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE player_id=? AND purpose=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(player.id,purpose),
-    env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,?,?)').bind(tokenHash,player.id,player.email,purpose,expires),
+    env.DB.prepare('INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,?,?,?,?,1)')
+      .bind(tokenHash,player.id,purpose,expires,emailCiphertext,emailHash),
   ]);
   const link = purpose === 'verify'
     ? origin + '/?verify=' + encodeURIComponent(token) + '#account'
@@ -278,9 +282,14 @@ export async function handleAccountApi(request, env) {
     const token=String(data.token||'');
     if(!/^[a-f0-9]{64}$/.test(token))return json({error:'verification_invalid'},400);
     const tokenHash=await digest(token);
-    const challenge=await env.DB.prepare("SELECT player_id,email FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
+    const challenge=await env.DB.prepare("SELECT player_id,email,email_ciphertext,email_lookup_hash FROM email_challenges WHERE token_hash=? AND purpose='verify' AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(tokenHash).first();
     if(!challenge)return json({error:'verification_invalid'},400);
-    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND email=?").bind(challenge.player_id,challenge.email).run();
+    const challengeEmail = challenge.email_ciphertext
+      ? await decryptEmail(env, challenge.email_ciphertext, 'email_challenges:' + tokenHash)
+      : challenge.email;
+    const challengeLookup = challenge.email_lookup_hash || await emailLookupHash(env, challengeEmail);
+    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email_lookup_hash IS NULL AND email=?))")
+      .bind(challenge.player_id,challengeLookup,challengeEmail).run();
     if(!updated.meta?.changes)return json({error:'verification_invalid'},400);
     await env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id).run();
     return json({ok:true});
@@ -310,9 +319,13 @@ export async function handleAccountApi(request, env) {
     const email=cleanName(data.email);
     if(!email||!validEmail(email))return json({error:'email_invalid'},400);
     if(email===player.email)return json({error:'email_unchanged'},400);
-    const existing=await env.DB.prepare('SELECT id FROM players WHERE email=? AND id<>?').bind(email,player.id).first();
+    if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
+    const emailHash=await emailLookupHash(env,email);
+    const existing=await env.DB.prepare('SELECT id FROM players WHERE ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)) AND id<>?').bind(emailHash,email,player.id).first();
     if(existing)return json({error:'account_exists'},409);
-    const updated=await env.DB.prepare("UPDATE players SET email=?,email_verified=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(email,player.id).run();
+    const emailCiphertext=await encryptEmail(env,email,'players:'+player.id);
+    const updated=await env.DB.prepare("UPDATE players SET email=NULL,email_ciphertext=?,email_lookup_hash=?,email_key_version=1,email_verified=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(emailCiphertext,emailHash,player.id).run();
     if(!updated.meta?.changes)return json({error:'email_update_failed'},409);
     const challengeResult=await createEmailChallenge(env,{id:player.id,username:player.username,email},'verify',url.origin);
     if(!challengeResult.sent){
@@ -326,7 +339,9 @@ export async function handleAccountApi(request, env) {
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
     if(!validEmail(email)||!email)return json({error:'email_invalid'},400);
-    const player=await env.DB.prepare('SELECT id,username,email FROM players WHERE email=? AND email_verified=1').bind(email).first();
+    const emailHash=await emailLookupHash(env,email);
+    const row=await env.DB.prepare('SELECT id,username,email,email_ciphertext,email_lookup_hash FROM players WHERE email_verified=1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?))').bind(emailHash,email).first();
+    const player=row ? { ...row, email: await playerEmail(env,row) } : null;
     if(player){
       try{await createEmailChallenge(env,player,'recovery',url.origin);}
       catch(error){console.warn('Password recovery delivery failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
@@ -371,10 +386,17 @@ export async function handleAccountApi(request, env) {
       const hash = await passwordHash(password, salt, (nextStage) => { stage = nextStage; });
       stage = 'database_insert';
       try {
+        if (email && !env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
+        const emailHash = email ? await emailLookupHash(env,email) : null;
+        if (email) {
+          const existingEmail = await env.DB.prepare('SELECT id FROM players WHERE (email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)').bind(emailHash,email).first();
+          if (existingEmail) return json({ error: 'account_exists' }, 409);
+        }
+        const emailCiphertext = email ? await encryptEmail(env,email,'players:'+id) : null;
         const initial = guestProgress || { unlockedStage: 1, rhythmPoints: 0, settings: {}, planets: [] };
         const statements = [
-          env.DB.prepare('INSERT INTO players (id, username, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)')
-            .bind(id, username, email || null, hash, salt),
+          env.DB.prepare('INSERT INTO players (id, username, email, email_ciphertext, email_lookup_hash, email_key_version, password_hash, password_salt) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)')
+            .bind(id, username, emailCiphertext, emailHash, email ? 1 : null, hash, salt),
           env.DB.prepare('INSERT INTO player_progress (player_id, unlocked_stage, rhythm_points, settings_json) VALUES (?, ?, ?, ?)')
             .bind(id, initial.unlockedStage, initial.rhythmPoints, JSON.stringify(initial.settings)),
         ];
@@ -426,8 +448,9 @@ export async function handleAccountApi(request, env) {
     const password = String(data.password || '');
     if (!identifier || password.length > 128) return json({ error: 'credentials_invalid' }, 400);
     if (await isRateLimited(env, request, identifier)) return json({ error: 'rate_limited' }, 429);
-    const player = await env.DB.prepare('SELECT id, username, email, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email = ? AND email_verified = 1)')
-      .bind(identifier, identifier).first();
+    const identifierEmailHash = identifier.includes('@') && validEmail(identifier) ? await emailLookupHash(env,identifier) : null;
+    const player = await env.DB.prepare('SELECT id, username, email, email_ciphertext, email_lookup_hash, email_verified, password_hash, password_salt FROM players WHERE username = ? OR (email_verified = 1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)))')
+      .bind(identifier, identifierEmailHash, identifier).first();
     const salt = player?.password_salt || 'ta-te-dummy-salt';
     const hash = await passwordHash(password, salt);
     if (!player || !safeEqual(hash, player.password_hash)) {
@@ -436,13 +459,13 @@ export async function handleAccountApi(request, env) {
     }
     await clearLoginAttempts(env, request, identifier);
     const cookie = await startSession(request, env, player.id);
-    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
+    return json({ user: { id: player.id, username: player.username, email: await playerEmail(env,player), emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) }, 200, { 'Set-Cookie': cookie });
   }
 
   if (path === '/api/auth/me' && request.method === 'GET') {
     const player = await currentPlayer(request, env);
     if (!player) return json({ user: null });
-    return json({ user: { id: player.id, username: player.username, email: player.email, emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
+    return json({ user: { id: player.id, username: player.username, email: await playerEmail(env,player), emailVerified: Boolean(player.email_verified) }, progress: await progressSnapshot(env, player.id) });
   }
 
   if (path === '/api/profile/username' && request.method === 'POST') {
