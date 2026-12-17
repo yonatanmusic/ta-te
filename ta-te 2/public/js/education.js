@@ -1,5 +1,5 @@
 import { CELLS, slots, WORDS } from './rhythm.js';
-import { t, lang, setLang, store } from './i18n.js?v=22';
+import { t, lang, setLang, store } from './i18n.js?v=23';
 import { logo } from './logo.js';
 import { pushSettingsPanel } from './push.js?v=1';
 const top=document.querySelector('#top');
