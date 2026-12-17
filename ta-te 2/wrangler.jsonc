@@ -30,11 +30,6 @@
       "name": "REGISTRATION_LIMITER",
       "namespace_id": "73420119",
       "simple": { "limit": 5, "period": 60 }
-    },
-    {
-      "name": "REGISTRATION_LIMITER",
-      "namespace_id": "73420119",
-      "simple": { "limit": 5, "period": 60 }
     }
   ],
   "observability": {
@@ -95,6 +90,11 @@
       {
         "name": "PASSWORD_RESET_LIMITER",
         "namespace_id": "73420118",
+        "simple": { "limit": 5, "period": 60 }
+      },
+      {
+        "name": "REGISTRATION_LIMITER",
+        "namespace_id": "73420119",
         "simple": { "limit": 5, "period": 60 }
       }
     ],
