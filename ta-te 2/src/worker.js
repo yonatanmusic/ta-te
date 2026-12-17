@@ -9,7 +9,31 @@ import { purgeExpiredRecordings } from './recordings.js';
 import { handlePushApi } from './push.js';
 
 const MAX_PLAYERS = 60;
-const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
+const BASE_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=()',
+};
+function withSecurityHeaders(response, request) {
+  if (response.webSocket || response.status === 101) return response;
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  if (new URL(request.url).protocol === 'https:' && !headers.has('Strict-Transport-Security')) {
+    headers.set('Strict-Transport-Security', 'max-age=31536000');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+const json = (data, status = 200, headers = {}) => Response.json(data, {
+  status,
+  headers: { 'Cache-Control': 'private, no-store', ...BASE_SECURITY_HEADERS, ...headers },
+});
 async function readBoundedJson(request, maxBytes = 4096) {
   const declaredLength = Number(request.headers.get('Content-Length') || 0);
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) throw new Error('too_large');
@@ -48,11 +72,11 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const pushResponse = await handlePushApi(request, env);
-    if (pushResponse) return pushResponse;
+    if (pushResponse) return withSecurityHeaders(pushResponse, request);
     const educationResponse = await handleEducationApi(request, env, ctx);
-    if (educationResponse) return educationResponse;
+    if (educationResponse) return withSecurityHeaders(educationResponse, request);
     const accountResponse = await handleAccountApi(request, env);
-    if (accountResponse) return accountResponse;
+    if (accountResponse) return withSecurityHeaders(accountResponse, request);
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       let settings;
       try { settings = await readBoundedJson(request, 4096); }
@@ -73,9 +97,9 @@ export default {
       return json({ error: 'busy' }, 503);
     }
     const found = url.pathname.match(/^\/api\/rooms\/(\d{4})(\/ws)?$/);
-    if (found) return env.ROOMS.get(env.ROOMS.idFromName(found[1])).fetch(request);
+    if (found) return withSecurityHeaders(await env.ROOMS.get(env.ROOMS.idFromName(found[1])).fetch(request), request);
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
-    return env.ASSETS.fetch(request);
+    return withSecurityHeaders(await env.ASSETS.fetch(request), request);
   },
 };
 
