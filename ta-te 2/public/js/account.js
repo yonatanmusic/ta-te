@@ -226,17 +226,21 @@ export function accountPage(root) {
         },'quiet'))
       : null;
     const emailInput = h('input', { name: 'email', type: 'email', required: true, maxlength: '254', autocomplete: 'email', value: user.email || '' });
+    const emailPasswordInput = h('input', { name: 'currentPassword', type: 'password', required: true, maxlength: '128', autocomplete: 'current-password' });
     const emailForm = h('form', { class: 'account-form', onsubmit: async (event) => {
       event.preventDefault(); if (busy) return;
-      const email = String(new FormData(emailForm).get('email') || '').trim();
+      const formData = new FormData(emailForm);
+      const email = String(formData.get('email') || '').trim();
+      const password = String(formData.get('currentPassword') || '');
       busy = true;
       try {
-        const changed = await request('/api/auth/email/update', { email });
+        const changed = await request('/api/auth/email/update', { email, password });
         user = changed.user || { ...user, email, emailVerified: false };
         message = changed.verificationSent ? t('accountVerificationSent') : t('accountEmailAddedNoDelivery');
       } catch (error) { message = errorText(error); }
       finally { busy = false; render(); }
     } }, h('label', {}, t('email'), emailInput),
+      h('label', {}, t('password'), emailPasswordInput),
       button(busy ? t('pleaseWait') : t('accountSaveEmail'), () => {}, 'primary', { type: 'submit', disabled: busy }));
     const passwordResetButton = button(busy ? t('pleaseWait') : t('accountChangePasswordByEmail'), async () => {
       if (busy) return;
