@@ -79,9 +79,13 @@ function oauthConfigured(env) {
   return Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN && env.GMAIL_FROM);
 }
 
+function smtpAppPassword(env) {
+  return env.GMAIL_SMTP_APP_PASSWORD || env.GMAIL_SMTP_APP_PASWORD || '';
+}
+
 function smtpConfigured(env) {
   const username = env.GMAIL_SMTP_USER || env.GMAIL_FROM || '';
-  return Boolean(username && env.GMAIL_SMTP_APP_PASSWORD && env.GMAIL_FROM);
+  return Boolean(username && smtpAppPassword(env) && env.GMAIL_FROM);
 }
 
 export function isGmailConfigured(env) {
@@ -150,7 +154,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector, fet
   }
 
   const username = env.GMAIL_SMTP_USER || from;
-  const password = env.GMAIL_SMTP_APP_PASSWORD || '';
+  const password = smtpAppPassword(env);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)) throw new Error('gmail_address_invalid');
   const connector = socketConnector || (await import('cloudflare:sockets')).connect;
   let socket;
