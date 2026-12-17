@@ -165,6 +165,11 @@ export async function prepareLegacyEmailBatch(env, requestedLimit = 50) {
   };
 }
 
+// Shared helper for the owner dashboard's small, repeatable migration batches.
+export async function migrateLegacyEmailBatch(env, requestedLimit = 50) {
+  return prepareLegacyEmailBatch(env, requestedLimit);
+}
+
 /**
  * Stage 2: independently decrypt and authenticate every email-bearing row.
  * Finalization refuses to run if any row fails or if the dataset exceeds the
@@ -234,11 +239,13 @@ export async function finalizeLegacyEmailVault(env) {
       AND email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL AND email_key_version=1`),
   ]);
   const after = await verifyLegacyEmailVault(env);
-  if (!after.valid) throw new Error('email_migration_post_finalize_verification_failed');
+  if (!after.valid || after.plaintextPlayerEmails !== 0 || after.plaintextChallengeEmails !== 0) {
+    throw new Error('email_migration_post_finalize_verification_failed');
+  }
   return {
     finalizedPlayers: Number(results[0]?.meta?.changes || 0),
     finalizedChallenges: Number(results[1]?.meta?.changes || 0),
     verification: after,
-    plaintextRetained: false,
+    plaintextRetained: after.plaintextPlayerEmails > 0 || after.plaintextChallengeEmails > 0,
   };
 }
