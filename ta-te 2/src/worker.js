@@ -21,7 +21,7 @@ function withSecurityHeaders(response, request) {
   for (const [name, value] of Object.entries(BASE_SECURITY_HEADERS)) {
     if (!headers.has(name)) headers.set(name, value);
   }
-  if (new URL(request.url).protocol === 'https:' && !headers.has('Strict-Transport-Security')) {
+  if (!headers.has('Strict-Transport-Security')) {
     headers.set('Strict-Transport-Security', 'max-age=31536000');
   }
   return new Response(response.body, {
