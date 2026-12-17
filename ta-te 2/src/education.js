@@ -190,7 +190,8 @@ export async function handleEducationApi(request,env,ctx) {
     const recipientRow=await env.DB.prepare('SELECT id,email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?').bind(player.id).first();
     const recipient=await playerEmail(env,recipientRow);
     return json({
-      configured:Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM&&env.EMAIL_VAULT_KEY),
+      configured:Boolean(env.GMAIL_CLIENT_ID&&env.GMAIL_CLIENT_SECRET&&env.GMAIL_REFRESH_TOKEN&&env.GMAIL_FROM),
+      emailVaultConfigured:Boolean(env.EMAIL_VAULT_KEY),
       sender:env.GMAIL_FROM||null,
       recipient:recipient||null,
       recipientVerified:Boolean(recipientRow?.email_verified),
