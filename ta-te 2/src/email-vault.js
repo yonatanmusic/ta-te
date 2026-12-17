@@ -76,47 +76,169 @@ export async function playerEmail(env, row) {
   return row.email || null;
 }
 
-export async function migrateLegacyEmailBatch(env, limit = 50) {
-  if (!env.EMAIL_VAULT_KEY) throw new Error('email_vault_not_configured');
-  const duplicate = await env.DB.prepare(`SELECT lower(trim(email)) AS normalized, COUNT(*) AS n
+
+const migrationLimit = (value) => Math.max(1, Math.min(50, Number.isInteger(Number(value)) ? Number(value) : 50));
+
+async function assertNoDuplicatePlayerEmails(env) {
+  const duplicatePlaintext = await env.DB.prepare(`SELECT lower(trim(email)) AS normalized, COUNT(*) AS n
     FROM players WHERE email IS NOT NULL AND trim(email)<>'' GROUP BY lower(trim(email)) HAVING COUNT(*)>1 LIMIT 1`).first();
-  if (duplicate) throw new Error('email_migration_duplicate');
-  const players = await env.DB.prepare(`SELECT id,email,email_ciphertext,email_lookup_hash FROM players
-    WHERE email IS NOT NULL OR (email_ciphertext IS NOT NULL AND email_lookup_hash IS NULL) LIMIT ?`).bind(limit).all();
-  const challenges = await env.DB.prepare(`SELECT token_hash,email,email_ciphertext,email_lookup_hash FROM email_challenges
-    WHERE email IS NOT NULL OR (email_ciphertext IS NOT NULL AND email_lookup_hash IS NULL) LIMIT ?`).bind(limit).all();
+  if (duplicatePlaintext) throw new Error('email_migration_duplicate');
+  const duplicateHashes = await env.DB.prepare(`SELECT email_lookup_hash, COUNT(*) AS n FROM players
+    WHERE email_lookup_hash IS NOT NULL GROUP BY email_lookup_hash HAVING COUNT(*)>1 LIMIT 1`).first();
+  if (duplicateHashes) throw new Error('email_migration_duplicate');
+}
+
+async function migrationRows(env, limit) {
+  const [players, challenges] = await Promise.all([
+    env.DB.prepare(`SELECT id,email,email_ciphertext,email_lookup_hash,email_key_version FROM players
+      WHERE (email IS NOT NULL OR email_ciphertext IS NOT NULL)
+      AND (email_ciphertext IS NULL OR email_lookup_hash IS NULL OR email_key_version IS NULL)
+      LIMIT ?`).bind(limit).all(),
+    env.DB.prepare(`SELECT token_hash,email,email_ciphertext,email_lookup_hash,email_key_version FROM email_challenges
+      WHERE (email IS NOT NULL OR email_ciphertext IS NOT NULL)
+      AND (email_ciphertext IS NULL OR email_lookup_hash IS NULL OR email_key_version IS NULL)
+      LIMIT ?`).bind(limit).all(),
+  ]);
+  return { players: players.results || [], challenges: challenges.results || [] };
+}
+
+/**
+ * Stage 1: populate ciphertext and keyed lookup hashes while retaining every
+ * legacy plaintext value. Repeated calls are safe and process at most 50 rows
+ * per table.
+ */
+export async function prepareLegacyEmailBatch(env, requestedLimit = 50) {
+  if (!env.EMAIL_VAULT_KEY) throw new Error('email_vault_not_configured');
+  await emailLookupHash(env, 'vault-preflight@example.invalid');
+  await assertNoDuplicatePlayerEmails(env);
+  const { players, challenges } = await migrationRows(env, migrationLimit(requestedLimit));
   const statements = [];
-  for (const row of players.results || []) {
+
+  for (const row of players) {
+    if (row.email_key_version != null && Number(row.email_key_version) !== 1) throw new Error('email_migration_version_unsupported');
     const email = row.email ? normalizeEmail(row.email) : await decryptEmail(env, row.email_ciphertext, 'players:' + row.id);
+    if (!email) throw new Error('email_migration_record_invalid');
+    if (row.email_ciphertext) {
+      const decrypted = await decryptEmail(env, row.email_ciphertext, 'players:' + row.id);
+      if (decrypted !== email) throw new Error('email_migration_integrity_check_failed');
+    }
+    const expectedHash = await emailLookupHash(env, email);
+    if (row.email_lookup_hash && row.email_lookup_hash !== expectedHash) throw new Error('email_migration_integrity_check_failed');
     const ciphertext = row.email_ciphertext || await encryptEmail(env, email, 'players:' + row.id);
-    const lookup = row.email_lookup_hash || await emailLookupHash(env, email);
-    if (row.email_ciphertext && row.email && await decryptEmail(env, row.email_ciphertext, 'players:' + row.id) !== normalizeEmail(row.email)) {
-      throw new Error('email_migration_integrity_check_failed');
-    }
-    statements.push(env.DB.prepare(`UPDATE players SET email=NULL,email_ciphertext=?,email_lookup_hash=?,email_key_version=1
-      WHERE id=?`).bind(ciphertext, lookup, row.id));
+    statements.push(env.DB.prepare(`UPDATE players SET email_ciphertext=?,email_lookup_hash=?,email_key_version=1
+      WHERE id=?`).bind(ciphertext, expectedHash, row.id));
   }
-  for (const row of challenges.results || []) {
-    const ciphertext = row.email_ciphertext || await encryptEmail(env, row.email, 'email_challenges:' + row.token_hash);
-    const lookup = row.email_lookup_hash || await emailLookupHash(env, row.email || await decryptEmail(env, row.email_ciphertext, 'email_challenges:' + row.token_hash));
-    if (row.email_ciphertext && row.email && await decryptEmail(env, row.email_ciphertext, 'email_challenges:' + row.token_hash) !== normalizeEmail(row.email)) {
-      throw new Error('email_migration_integrity_check_failed');
+
+  for (const row of challenges) {
+    if (row.email_key_version != null && Number(row.email_key_version) !== 1) throw new Error('email_migration_version_unsupported');
+    const email = row.email ? normalizeEmail(row.email) : await decryptEmail(env, row.email_ciphertext, 'email_challenges:' + row.token_hash);
+    if (!email) throw new Error('email_migration_record_invalid');
+    if (row.email_ciphertext) {
+      const decrypted = await decryptEmail(env, row.email_ciphertext, 'email_challenges:' + row.token_hash);
+      if (decrypted !== email) throw new Error('email_migration_integrity_check_failed');
     }
-    statements.push(env.DB.prepare(`UPDATE email_challenges SET email=NULL,email_ciphertext=?,email_lookup_hash=?,email_key_version=1
-      WHERE token_hash=?`).bind(ciphertext, lookup, row.token_hash));
+    const expectedHash = await emailLookupHash(env, email);
+    if (row.email_lookup_hash && row.email_lookup_hash !== expectedHash) throw new Error('email_migration_integrity_check_failed');
+    const ciphertext = row.email_ciphertext || await encryptEmail(env, email, 'email_challenges:' + row.token_hash);
+    statements.push(env.DB.prepare(`UPDATE email_challenges SET email_ciphertext=?,email_lookup_hash=?,email_key_version=1
+      WHERE token_hash=?`).bind(ciphertext, expectedHash, row.token_hash));
   }
+
   if (statements.length) await env.DB.batch(statements);
-  const [remainingPlayers, remainingChallenges, encryptedPlayers, encryptedChallenges] = await Promise.all([
-    env.DB.prepare('SELECT COUNT(*) AS n FROM players WHERE email IS NOT NULL').first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM email_challenges WHERE email IS NOT NULL').first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM players WHERE email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL').first(),
-    env.DB.prepare('SELECT COUNT(*) AS n FROM email_challenges WHERE email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL').first(),
+  const [playersRemaining, challengesRemaining, playersEncrypted, challengesEncrypted] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM players WHERE (email IS NOT NULL OR email_ciphertext IS NOT NULL)
+      AND (email_ciphertext IS NULL OR email_lookup_hash IS NULL OR email_key_version IS NULL)`).first(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM email_challenges WHERE (email IS NOT NULL OR email_ciphertext IS NOT NULL)
+      AND (email_ciphertext IS NULL OR email_lookup_hash IS NULL OR email_key_version IS NULL)`).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM players WHERE email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL AND email_key_version=1').first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM email_challenges WHERE email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL AND email_key_version=1').first(),
   ]);
   return {
-    playersEncrypted: Number(encryptedPlayers?.n || 0),
-    challengesEncrypted: Number(encryptedChallenges?.n || 0),
-    playersRemaining: Number(remainingPlayers?.n || 0),
-    challengesRemaining: Number(remainingChallenges?.n || 0),
-    complete: Number(remainingPlayers?.n || 0) === 0 && Number(remainingChallenges?.n || 0) === 0,
+    preparedPlayers: players.length,
+    preparedChallenges: challenges.length,
+    playersRemaining: Number(playersRemaining?.n || 0),
+    challengesRemaining: Number(challengesRemaining?.n || 0),
+    playersEncrypted: Number(playersEncrypted?.n || 0),
+    challengesEncrypted: Number(challengesEncrypted?.n || 0),
+    complete: Number(playersRemaining?.n || 0) === 0 && Number(challengesRemaining?.n || 0) === 0,
+    plaintextRetained: true,
+  };
+}
+
+/**
+ * Stage 2: independently decrypt and authenticate every email-bearing row.
+ * Finalization refuses to run if any row fails or if the dataset exceeds the
+ * bounded verification ceiling.
+ */
+export async function verifyLegacyEmailVault(env) {
+  if (!env.EMAIL_VAULT_KEY) throw new Error('email_vault_not_configured');
+  const [playersResult, challengesResult] = await Promise.all([
+    env.DB.prepare('SELECT id,email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE email IS NOT NULL OR email_ciphertext IS NOT NULL').all(),
+    env.DB.prepare('SELECT token_hash,email,email_ciphertext,email_lookup_hash,email_key_version FROM email_challenges WHERE email IS NOT NULL OR email_ciphertext IS NOT NULL').all(),
+  ]);
+  const players = playersResult.results || [];
+  const challenges = challengesResult.results || [];
+  if (players.length + challenges.length > 1000) {
+    return { valid: false, reason: 'verification_dataset_too_large', playersChecked: 0, challengesChecked: 0 };
+  }
+  const seenEmails = new Set();
+  const seenHashes = new Set();
+  for (const row of players) {
+    if (!row.email_ciphertext || !row.email_lookup_hash || Number(row.email_key_version) !== 1) {
+      return { valid: false, reason: 'player_encryption_missing', playersChecked: 0, challengesChecked: 0 };
+    }
+    const decrypted = await decryptEmail(env, row.email_ciphertext, 'players:' + row.id);
+    const expectedHash = await emailLookupHash(env, decrypted);
+    if (row.email && normalizeEmail(row.email) !== decrypted) {
+      return { valid: false, reason: 'player_plaintext_mismatch', playersChecked: 0, challengesChecked: 0 };
+    }
+    if (row.email_lookup_hash !== expectedHash || seenEmails.has(decrypted) || seenHashes.has(row.email_lookup_hash)) {
+      return { valid: false, reason: 'player_lookup_integrity_failed', playersChecked: 0, challengesChecked: 0 };
+    }
+    seenEmails.add(decrypted);
+    seenHashes.add(row.email_lookup_hash);
+  }
+  for (const row of challenges) {
+    if (!row.email_ciphertext || !row.email_lookup_hash || Number(row.email_key_version) !== 1) {
+      return { valid: false, reason: 'challenge_encryption_missing', playersChecked: players.length, challengesChecked: 0 };
+    }
+    const decrypted = await decryptEmail(env, row.email_ciphertext, 'email_challenges:' + row.token_hash);
+    const expectedHash = await emailLookupHash(env, decrypted);
+    if (row.email && normalizeEmail(row.email) !== decrypted) {
+      return { valid: false, reason: 'challenge_plaintext_mismatch', playersChecked: players.length, challengesChecked: 0 };
+    }
+    if (row.email_lookup_hash !== expectedHash) {
+      return { valid: false, reason: 'challenge_lookup_integrity_failed', playersChecked: players.length, challengesChecked: 0 };
+    }
+  }
+  return {
+    valid: true,
+    playersChecked: players.length,
+    challengesChecked: challenges.length,
+    plaintextPlayerEmails: players.filter((row) => row.email != null).length,
+    plaintextChallengeEmails: challenges.filter((row) => row.email != null).length,
+  };
+}
+
+/**
+ * Stage 3: repeat the full cryptographic verification immediately before the
+ * two clearing statements. Plaintext is cleared only after every row passes.
+ */
+export async function finalizeLegacyEmailVault(env) {
+  const verification = await verifyLegacyEmailVault(env);
+  if (!verification.valid) throw new Error('email_migration_verification_failed:' + verification.reason);
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE players SET email=NULL WHERE email IS NOT NULL
+      AND email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL AND email_key_version=1`),
+    env.DB.prepare(`UPDATE email_challenges SET email=NULL WHERE email IS NOT NULL
+      AND email_ciphertext IS NOT NULL AND email_lookup_hash IS NOT NULL AND email_key_version=1`),
+  ]);
+  const after = await verifyLegacyEmailVault(env);
+  if (!after.valid) throw new Error('email_migration_post_finalize_verification_failed');
+  return {
+    finalizedPlayers: Number(results[0]?.meta?.changes || 0),
+    finalizedChallenges: Number(results[1]?.meta?.changes || 0),
+    verification: after,
+    plaintextRetained: false,
   };
 }
