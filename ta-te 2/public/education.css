@@ -81,3 +81,11 @@
 .recording-review-row audio{display:block;width:min(100%,380px);max-width:100%;min-width:0}
 .recording-share{display:grid;gap:4px;margin-top:12px;max-width:100%}
 .recording-share .note{margin:4px 0}
+
+.education-stats-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 16px}
+.education-stats-strip>div{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-bottom:1px solid color-mix(in srgb,var(--ink) 16%,transparent)}
+.education-stats-strip strong{font-size:1.55rem;line-height:1.1}
+.education-stats-strip span{font-size:.82rem;color:var(--soft)}
+.account-verification-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.account-verification-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:9px 16px;border-radius:999px;text-decoration:none}
+@media(max-width:560px){.account-verification-actions{display:grid;grid-template-columns:1fr 1fr}}
