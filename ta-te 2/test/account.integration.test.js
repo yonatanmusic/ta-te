@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
 import { decryptEmail, migrateLegacyEmailBatch } from "../src/email-vault.js";
+import { handleAccountApi } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
 const api = (path, options = {}) => exports.default.fetch("https://ta-te.test" + path, options);
@@ -536,4 +537,35 @@ describe("Ta-Te account and progression API", () => {
   });
 
 
+});
+
+
+describe("email vault configuration safeguards", () => {
+  it("returns a clear unavailable response for email login when the vault key is missing", async () => {
+    const noVaultEnv = Object.assign(Object.create(env), { EMAIL_VAULT_KEY: undefined });
+    const response = await handleAccountApi(new Request("https://ta-te.test/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ identifier: "learner@example.com", password: "correct-horse-battery" }),
+    }), noVaultEnv);
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("email_security_unavailable");
+  });
+
+  it("does not start password recovery when the vault key is missing", async () => {
+    const noVaultEnv = Object.assign(Object.create(env), {
+      EMAIL_VAULT_KEY: undefined,
+      GMAIL_CLIENT_ID: "client-id",
+      GMAIL_CLIENT_SECRET: "client-secret",
+      GMAIL_REFRESH_TOKEN: "refresh-token",
+      GMAIL_FROM: "tate.netpage@gmail.com",
+    });
+    const response = await handleAccountApi(new Request("https://ta-te.test/api/auth/password-reset/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ email: "learner@example.com" }),
+    }), noVaultEnv);
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toBe("email_security_unavailable");
+  });
 });
