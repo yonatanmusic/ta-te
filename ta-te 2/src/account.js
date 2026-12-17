@@ -347,6 +347,11 @@ export async function handleAccountApi(request, env) {
 
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
     if(!env.GMAIL_SMTP_APP_PASSWORD||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
+    if (env.PASSWORD_RESET_LIMITER?.limit) {
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const limited = await env.PASSWORD_RESET_LIMITER.limit({ key: 'password-reset:' + ip });
+      if (!limited.success) return json({ error: 'request_rate_limited' }, 429, { 'Retry-After': '60' });
+    }
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
     if(!validEmail(email)||!email)return json({error:'email_invalid'},400);
