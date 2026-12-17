@@ -328,6 +328,7 @@ export async function handleAccountApi(request, env) {
     if (!env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
     let data;
     try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: 'invalid_request' }, 400);
     if (data.confirm !== 'TA-TE-EMAIL-VAULT-MIGRATION') return json({ error: 'migration_confirmation_required' }, 400);
     try {
       if (data.action === 'prepare') return json(await prepareLegacyEmailBatch(env, data.limit));
