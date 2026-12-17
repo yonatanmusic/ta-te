@@ -1,5 +1,6 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail, isGmailConfigured } from './email.js';
+import { allowRateLimitedAction } from './account.js';
 import { playerEmail, migrateLegacyEmailBatch } from './email-vault.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 import { sendPushToPlayers } from './push.js';
@@ -106,7 +107,7 @@ function validPattern(pattern,meter,bars) {
   const ticks=pattern.reduce((sum,id)=>sum+CELLS[id].len,0);
   return ticks===barTicks(meter)*bars;
 }
-export async function handleEducationApi(request,env,ctx) {
+export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) {
   const path=new URL(request.url).pathname;
   if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')&&!path.startsWith('/api/recordings')) return null;
   if(request.method!=='GET') {
@@ -183,6 +184,27 @@ export async function handleEducationApi(request,env,ctx) {
     ]);
     if(!Number(result?.[0]?.meta?.changes||0)) return json({error:'last_owner_required'},409);
     return json({ok:true});
+  }
+
+  if(path==='/api/owner/email-test'&&request.method==='POST') {
+    if(request.headers.get('Origin')!==new URL(request.url).origin || request.headers.get('Sec-Fetch-Site')==='cross-site') return json({error:'origin_not_allowed'},403);
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    if(!env.EMAIL_VAULT_KEY) return json({error:'email_security_unavailable'},503);
+    if(!isGmailConfigured(env)) return json({error:'email_service_unavailable'},503);
+    if(!player.email || !player.email_verified) return json({error:'verified_email_required'},409);
+    if(!await allowRateLimitedAction(env,request,'EMAIL_TEST_LIMITER','owner-email-test','owner-email-test:'+player.id)) return json({error:'rate_limited'},429);
+    try {
+      const result=await emailSender(env,{
+        to:player.email,
+        subject:'Ta-Te email delivery test',
+        text:'This is a test message from Ta-Te. Your configured Gmail email-delivery connection is working.',
+      });
+      if(!result?.sent) return json({error:'email_test_failed'},503);
+      return json({ok:true});
+    } catch(error) {
+      console.warn('Owner email test failed',{errorName:error instanceof Error?error.name:'UnknownError'});
+      return json({error:'email_test_failed'},503);
+    }
   }
 
   if(path==='/api/owner/email-status'&&request.method==='GET') {
