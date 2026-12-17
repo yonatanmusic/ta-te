@@ -317,8 +317,19 @@ export async function handleAccountApi(request, env) {
     if(!player)return json({error:'not_signed_in'},401);
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const email=cleanName(data.email);
+    const password=String(data.password||'');
     if(!email||!validEmail(email))return json({error:'email_invalid'},400);
     if(email===player.email)return json({error:'email_unchanged'},400);
+    if(password.length<10||password.length>128)return json({error:'reauthentication_required'},401);
+    const reauthIdentifier='email-update:'+player.username;
+    if(await isRateLimited(env,request,reauthIdentifier))return json({error:'rate_limited'},429);
+    const credentials=await env.DB.prepare('SELECT password_hash,password_salt FROM players WHERE id=?').bind(player.id).first();
+    const candidate=credentials?await passwordHash(password,credentials.password_salt):'';
+    if(!credentials||!safeEqual(candidate,credentials.password_hash)){
+      if(!await recordFailedAttempt(env,request,reauthIdentifier))return json({error:'rate_limited'},429);
+      return json({error:'credentials_invalid'},401);
+    }
+    await clearLoginAttempts(env,request,reauthIdentifier);
     if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     const emailHash=await emailLookupHash(env,email);
     const existing=await env.DB.prepare('SELECT id FROM players WHERE ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)) AND id<>?').bind(emailHash,email,player.id).first();
