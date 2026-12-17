@@ -9,7 +9,7 @@ import { purgeExpiredRecordings } from './recordings.js';
 import { handlePushApi } from './push.js';
 
 const MAX_PLAYERS = 60;
-const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 async function readBoundedJson(request, maxBytes = 4096) {
   const declaredLength = Number(request.headers.get('Content-Length') || 0);
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) throw new Error('too_large');
