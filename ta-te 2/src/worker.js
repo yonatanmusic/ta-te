@@ -9,7 +9,36 @@ import { purgeExpiredRecordings } from './recordings.js';
 import { handlePushApi } from './push.js';
 
 const MAX_PLAYERS = 60;
-const json = (data, status = 200) => Response.json(data, { status });
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+async function readBoundedJson(request, maxBytes = 4096) {
+  const declaredLength = Number(request.headers.get('Content-Length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) throw new Error('too_large');
+  const reader = request.body?.getReader();
+  if (!reader) return {};
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('too_large');
+    }
+    chunks.push(value);
+  }
+  if (!total) return {};
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function allowLimitedRequest(binding, request, scope) {
+  if (!binding?.limit) return true;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const result = await binding.limit({ key: scope + ':' + ip });
+  return Boolean(result?.success);
+}
 const randomHex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default {
@@ -25,7 +54,17 @@ export default {
     const accountResponse = await handleAccountApi(request, env);
     if (accountResponse) return accountResponse;
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      const settings = (await request.json().catch(() => null)) || {};
+      let settings;
+      try { settings = await readBoundedJson(request, 4096); }
+      catch (error) { return json({ error: error?.message === 'too_large' ? 'request_too_large' : 'invalid_request' }, error?.message === 'too_large' ? 413 : 400); }
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return json({ error: 'invalid_request' }, 400);
+      const allowedTypes = new Set(['say', 'match', 'build']);
+      if (settings.types !== undefined && (!Array.isArray(settings.types) || settings.types.length > 3 || settings.types.some((type) => !allowedTypes.has(type)))) {
+        return json({ error: 'room_settings_invalid' }, 400);
+      }
+      if (!await allowLimitedRequest(env.ROOM_CREATE_LIMITER, request, 'room-create')) {
+        return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
+      }
       for (let i = 0; i < 20; i++) {
         const code = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
         const token = await env.ROOMS.get(env.ROOMS.idFromName(code)).create(settings);
