@@ -70,7 +70,7 @@ describe("Ta-Te account and progression API", () => {
     expect(accepted.status).toBe(200);
     const stored = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_verified FROM players WHERE id=?").bind(player.id).first();
     expect(stored.email).toBeNull();
-    expect(stored.email_ciphertext).toMatch(/^v1\\./);
+    expect(stored.email_ciphertext).toMatch(/^v1\./);
     expect(stored.email_lookup_hash).toBeTruthy();
     expect(stored.email_verified).toBe(0);
   });
