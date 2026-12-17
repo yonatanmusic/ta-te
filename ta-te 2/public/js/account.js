@@ -225,6 +225,29 @@ export function accountPage(root) {
           finally{busy=false;render();}
         },'quiet'))
       : null;
+    const emailInput = h('input', { name: 'email', type: 'email', required: true, maxlength: '254', autocomplete: 'email', value: user.email || '' });
+    const emailForm = h('form', { class: 'account-form', onsubmit: async (event) => {
+      event.preventDefault(); if (busy) return;
+      const email = String(new FormData(emailForm).get('email') || '').trim();
+      busy = true;
+      try {
+        const changed = await request('/api/auth/email/update', { email });
+        user = changed.user || { ...user, email, emailVerified: false };
+        message = changed.verificationSent ? t('accountVerificationSent') : t('accountEmailAddedNoDelivery');
+      } catch (error) { message = errorText(error); }
+      finally { busy = false; render(); }
+    } }, h('label', {}, t('email'), emailInput),
+      button(busy ? t('pleaseWait') : t('accountSaveEmail'), () => {}, 'primary', { type: 'submit', disabled: busy }));
+    const passwordResetButton = button(busy ? t('pleaseWait') : t('accountChangePasswordByEmail'), async () => {
+      if (busy) return;
+      if (!user.email || !user.emailVerified) { message = t('accountVerifyEmailForReset'); render(); return; }
+      busy = true;
+      try {
+        await request('/api/auth/password-reset/request', { email: user.email });
+        message = t('accountResetRequestSent');
+      } catch (error) { message = errorText(error); }
+      finally { busy = false; render(); }
+    }, 'quiet');
     const teaItems = (progress?.teas || []).map((id) => h('li', {}, teaName(id)));
     const achievements = (progress?.achievements || []).map((item) => {
       const name = ACHIEVEMENTS[item.id];
@@ -277,7 +300,7 @@ export function accountPage(root) {
         }, 'quiet')),
       verificationAction,
       pushSettingsPanel(),
-      h('h3', {}, t('profileDetails')), displayNameForm, usernameForm,
+      h('h3', {}, t('profileDetails')), displayNameForm, usernameForm, h('h3', {}, t('accountEmailSection')), emailForm, passwordResetButton,
       h('div', { class: 'account-stats' },
         h('div', {}, h('strong', {}, String(progress?.rhythmPoints || 0)), h('span', {}, t('rhythmPoints'))),
         h('div', {}, h('strong', {}, String((progress?.planets || []).reduce((n, p) => n + p.stars, 0))), h('span', {}, t('starsTotal'))),
