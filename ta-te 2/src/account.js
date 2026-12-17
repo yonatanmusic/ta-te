@@ -162,19 +162,26 @@ const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 
-async function loginAttemptKey(request, identifier) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+function rateLimitClientKey(env, request) {
+  if (env.TESTING === '1') {
+    return request.headers.get('X-Test-Client') || request.headers.get('CF-Connecting-IP') || 'test-client';
+  }
+  return request.headers.get('CF-Connecting-IP') || 'unknown';
+}
+
+async function loginAttemptKey(request, identifier, env) {
+  const ip = rateLimitClientKey(env, request);
   return digest(`${ip}| ${identifier}`);
 }
 
 async function isRateLimited(env, request, identifier) {
-  const key = await loginAttemptKey(request, identifier);
+  const key = await loginAttemptKey(request, identifier, env);
   const row = await env.DB.prepare('SELECT blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   return Boolean(row?.blocked_until && Date.parse(row.blocked_until) > Date.now());
 }
 
 async function recordFailedAttempt(env, request, identifier) {
-  const key = await loginAttemptKey(request, identifier);
+  const key = await loginAttemptKey(request, identifier, env);
   const now = Date.now();
   const row = await env.DB.prepare('SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE attempt_key = ?').bind(key).first();
   if (row?.blocked_until && Date.parse(row.blocked_until) > now) return false;
@@ -194,7 +201,7 @@ async function recordFailedAttempt(env, request, identifier) {
 async function allowRateLimitedAction(env, request, bindingName, scope, fallbackIdentifier) {
   const limiter = env[bindingName];
   if (limiter?.limit) {
-    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const ip = rateLimitClientKey(env, request);
     const result = await limiter.limit({ key: scope + ':' + ip });
     return Boolean(result?.success);
   }
