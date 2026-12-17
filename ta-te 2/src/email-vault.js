@@ -11,9 +11,10 @@ const fromBase64Url = (value) => {
 async function deriveKeys(env) {
   const encoded = env.EMAIL_VAULT_KEY;
   if (typeof encoded !== 'string' || !encoded.trim()) throw new Error('email_vault_not_configured');
-  let raw;
-  try { raw = fromBase64Url(encoded.trim()); } catch { throw new Error('email_vault_key_invalid'); }
-  if (raw.byteLength !== 32) throw new Error('email_vault_key_invalid');
+  const raw = encoderLabel(encoded.trim());
+  // Use a password-manager-generated random secret (at least 32 bytes); HKDF
+  // derives separate encryption and lookup keys from this root value.
+  if (raw.byteLength < 32) throw new Error('email_vault_key_invalid');
   const root = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
   const salt = encoderLabel('ta-te-email-vault-v1');
   const encryptionKey = await crypto.subtle.deriveKey(
