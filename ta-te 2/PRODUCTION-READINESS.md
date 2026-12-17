@@ -31,6 +31,8 @@ Production currently lacks:
 
 The Production email columns are still plaintext. Migration `0010_email_vault.sql` adds the encrypted fields and rebuilds `email_challenges`, copying its existing fields. The application then encrypts legacy email values in batches. Keep the existing plaintext fallback until the migration process has verified every row; do not manually clear the legacy fields.
 
+The Preview database currently has one player email encrypted with a lookup hash and no remaining plaintext player email; it has no email-challenge rows. Production still has two plaintext email addresses and has not yet run this migration.
+
 ### Read-only baseline counts
 
 | Production data | Count |
@@ -89,6 +91,7 @@ Never pair the Preview public key with a different private key.
 - Gmail OAuth and SMTP transports share one readiness check; email verification, password recovery, and Owner alerts use it.
 - Email-dependent routes return a clear service-unavailable response if the email-vault key is absent rather than failing during key derivation.
 - Push request bodies are bounded while streaming, including requests without a `Content-Length` header.
+- The daily scheduled task also removes expired sessions and email challenges, plus stale login-attempt rows, without touching active records.
 - Account registration is rate-limited by source client, with a D1 fallback if the Cloudflare limiter binding is unavailable.
 - Baseline security response headers include HSTS, nosniff, clickjacking protection, a strict referrer policy, and a permissions policy that still permits microphone use for practice recordings.
 - Analytics coverage includes account activity, registrations, practice activity, assignments, classes, recordings, and teacher views.
