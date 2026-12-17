@@ -88,6 +88,14 @@ export function isGmailConfigured(env) {
   return oauthConfigured(env) || smtpConfigured(env);
 }
 
+function resendConfigured(env) {
+  return Boolean(env.RESEND_API_KEY && env.RESEND_FROM);
+}
+
+export function isEmailConfigured(env) {
+  return resendConfigured(env) || isGmailConfigured(env);
+}
+
 function mimeMessage({ to, from, subject, text }) {
   const encodedSubject = '=?UTF-8?B?' + base64Utf8(safeHeader(subject)) + '?=';
   return [
@@ -175,4 +183,39 @@ export async function sendGmail(env, { to, subject, text }, socketConnector, fet
     if (channelRef.current) await channelRef.current.close();
     try { await socket?.close(); } catch {}
   }
+}
+
+
+export async function sendResend(env, { to, subject, text }, fetcher = fetch) {
+  if (!resendConfigured(env)) return { sent: false, reason: 'not_configured' };
+  const recipient = String(to || '').trim();
+  const from = String(env.RESEND_FROM || '').trim();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient) ||
+      !from || from.length > 320 || /[\\r\\n\\0]/.test(from)) {
+    throw new Error('resend_address_invalid');
+  }
+  const payload = { from, to: [recipient], subject: safeHeader(subject), text: String(text ?? '') };
+  if (env.RESEND_REPLY_TO) {
+    const replyTo = String(env.RESEND_REPLY_TO).trim();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(replyTo) || /[\\r\\n\\0]/.test(replyTo)) {
+      throw new Error('resend_reply_to_invalid');
+    }
+    payload.reply_to = replyTo;
+  }
+  const response = await fetcher('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + env.RESEND_API_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.id) throw new Error('resend_send_failed');
+  return { sent: true, id: result.id };
+}
+
+export async function sendEmail(env, message, socketConnector, fetcher = fetch) {
+  if (resendConfigured(env)) return sendResend(env, message, fetcher);
+  return sendGmail(env, message, socketConnector, fetcher);
 }
