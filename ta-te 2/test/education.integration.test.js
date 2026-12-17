@@ -278,7 +278,7 @@ describe("owner, classes, and rhythm assignments",()=>{
    expect(ownAudio.headers.get("Cache-Control")).toBe("private, no-store");
 
    // Removing a teacher's class assignment revokes recording access immediately.
-   await env.DB.prepare("UPDATE class_teachers SET status='inactive' WHERE class_id=? AND teacher_id=?").bind(klass.id,teacher.user.id).run();
+   await env.DB.prepare("DELETE FROM class_teachers WHERE class_id=? AND teacher_id=?").bind(klass.id,teacher.user.id).run();
    const formerTeacherAudio=await handleEducationApi(new Request("https://ta-te.test/api/recordings/"+recordingId,{headers:{Cookie:teacher.cookie}}),storageEnv);
    expect(formerTeacherAudio.status).toBe(403);
 
