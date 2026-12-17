@@ -41,6 +41,16 @@ describe('Gmail SMTP email sender', () => {
     expect(connector).not.toHaveBeenCalled();
   });
 
+  it('accepts the legacy misspelled SMTP secret binding', async () => {
+    const smtp=fakeSmtp();
+    const result=await sendGmail({
+      GMAIL_SMTP_USER:'tate.netpage@gmail.com',
+      GMAIL_SMTP_APP_PASWORD:'abcd efgh ijkl mnop',
+      GMAIL_FROM:'tate.netpage@gmail.com',
+    }, {to:'learner@example.com',subject:'Test',text:'Test'}, smtp.connector);
+    expect(result).toEqual({sent:true,id:null});
+  });
+
   it('authenticates to smtp.gmail.com over implicit TLS and submits a MIME message', async () => {
     const smtp=fakeSmtp();
     const result=await sendGmail({
@@ -84,11 +94,16 @@ describe('Gmail OAuth email sender', () => {
     GMAIL_FROM: 'tate.netpage@gmail.com',
   };
 
-  it('recognizes OAuth and SMTP configurations using the same readiness logic', () => {
+  it('recognizes OAuth and both current and legacy SMTP configurations', () => {
     expect(isGmailConfigured(oauthEnv)).toBe(true);
     expect(isGmailConfigured({
       GMAIL_SMTP_USER: 'tate.netpage@gmail.com',
       GMAIL_SMTP_APP_PASSWORD: 'app-password',
+      GMAIL_FROM: 'tate.netpage@gmail.com',
+    })).toBe(true);
+    expect(isGmailConfigured({
+      GMAIL_SMTP_USER: 'tate.netpage@gmail.com',
+      GMAIL_SMTP_APP_PASWORD: 'legacy-app-password',
       GMAIL_FROM: 'tate.netpage@gmail.com',
     })).toBe(true);
     expect(isGmailConfigured({})).toBe(false);
