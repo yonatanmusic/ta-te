@@ -368,7 +368,7 @@ export async function handleAccountApi(request, env) {
   }
 
   if(path==='/api/auth/password-reset/request'&&request.method==='POST') {
-    if(!env.GMAIL_SMTP_APP_PASSWORD||!env.GMAIL_FROM) return json({error:'email_service_unavailable'},503);
+    if(!isGmailConfigured(env)) return json({error:'email_service_unavailable'},503);
     if (env.PASSWORD_RESET_LIMITER?.limit) {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const limited = await env.PASSWORD_RESET_LIMITER.limit({ key: 'password-reset:' + ip });
@@ -466,7 +466,7 @@ export async function handleAccountApi(request, env) {
       stage = 'progress_snapshot';
       const progress = await progressSnapshot(env, id);
       let emailVerificationSent=false;
-      let emailServiceConfigured=Boolean(env.GMAIL_SMTP_APP_PASSWORD&&env.GMAIL_FROM);
+      let emailServiceConfigured=isGmailConfigured(env);
       if(email&&emailServiceConfigured){
         try{emailVerificationSent=(await createEmailChallenge(env,{id,username,email},'verify',url.origin)).sent;}
         catch(error){console.warn('Registration verification email failed',{errorName:error instanceof Error?error.name:'UnknownError'});}
