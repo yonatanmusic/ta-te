@@ -152,8 +152,8 @@ async function createEmailChallenge(env, player, purpose, origin) {
         '',
         'Ta-Te',
         origin,
-      ].join('\\n')
-    : 'Hello ' + player.username + ',\\n\\nA password reset was requested for your Ta-Te account. Choose a new password here:\\n' + link + '\\n\\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
+      ].join('\n')
+    : 'Hello ' + player.username + ',\n\nA password reset was requested for your Ta-Te account. Choose a new password here:\n' + link + '\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
   const result = await sendEmail(env,{to:player.email,subject,text:message});
   return result.sent ? {sent:true} : result;
 }
