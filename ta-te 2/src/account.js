@@ -136,10 +136,24 @@ async function createEmailChallenge(env, player, purpose, origin) {
   const link = purpose === 'verify'
     ? origin + '/?verify=' + encodeURIComponent(token) + '#account'
     : origin + '/?reset=' + encodeURIComponent(token) + '#account';
-  const subject = purpose === 'verify' ? 'Verify your Ta-Te email' : 'Reset your Ta-Te password';
+  const subject = purpose === 'verify' ? 'Confirm your Ta-Te email address' : 'Reset your Ta-Te password';
   const message = purpose === 'verify'
-    ? 'Hello ' + player.username + ',\n\nPlease verify your Ta-Te email address by opening this link:\n' + link + '\n\nThis link expires in 24 hours. If you did not create this account, you can ignore this message.'
-    : 'Hello ' + player.username + ',\n\nA password reset was requested for your Ta-Te account. Choose a new password here:\n' + link + '\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
+    ? [
+        'Hello ' + player.username + ',',
+        '',
+        'You asked to use this email address with your Ta-Te account.',
+        'To confirm that you can receive account messages, open the link below:',
+        '',
+        link,
+        '',
+        'This one-time link expires in 24 hours.',
+        '',
+        'If you did not create a Ta-Te account or add this email address, you can ignore this message. Your account will not be changed unless the link is opened.',
+        '',
+        'Ta-Te',
+        origin,
+      ].join('\\n')
+    : 'Hello ' + player.username + ',\\n\\nA password reset was requested for your Ta-Te account. Choose a new password here:\\n' + link + '\\n\\nThis link expires in 30 minutes. If you did not request this, you can ignore this message.';
   const result = await sendEmail(env,{to:player.email,subject,text:message});
   return result.sent ? {sent:true} : result;
 }
