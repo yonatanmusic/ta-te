@@ -66,6 +66,7 @@ describe('Gmail SMTP email sender', () => {
     expect(transcript).toContain(btoa('tate.netpage@gmail.com'));
     expect(transcript).toContain(btoa('abcdefghijklmnop'));
     expect(transcript).toContain('MAIL FROM:<tate.netpage@gmail.com>');
+    expect(transcript).toContain('From: Ta-Te <tate.netpage@gmail.com>');
     expect(transcript).toContain('RCPT TO:<learner@example.com>');
     expect(transcript).toContain('Subject: =?UTF-8?B?');
     expect(transcript).toContain(btoa('Open this verification link.'));
@@ -138,6 +139,7 @@ describe('Gmail OAuth email sender', () => {
     const raw = JSON.parse(calls[1].options.body).raw;
     const decoded = Buffer.from(raw, 'base64url').toString('utf8');
     expect(decoded).toContain('To: <learner@example.com>');
+    expect(decoded).toContain('From: Ta-Te <tate.netpage@gmail.com>');
     expect(decoded).toContain('Subject: =?UTF-8?B?');
     expect(decoded).toContain(btoa('Open this verification link.'));
   });
