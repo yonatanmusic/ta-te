@@ -5,9 +5,11 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 ## Release status
 
-**The Production backup and migration rehearsal gates have now passed.** The supplied backup was verified against live Production data, and an anonymized full-data copy was successfully executed in disposable Cloudflare D1. Production itself has not yet been migrated. Preview data must never be copied into Production.
+**The Production backup, migration rehearsal, and email-vault migration gates have passed.** Migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied to Production on 17 December 2026. The application-level email-vault prepare / verify / finalize process was completed on 18 December 2026.
 
-The latest application-code commit is `c2008a38ca5416836836b765048218bfc1b47eeb`. Subsequent branch commits update the readiness document and the bilingual legal-page contact wording. Cloudflare Preview successfully built and deployed the application-code commit: 8 test files and 51 tests passed. Preview uses its separate D1 database and private recordings bucket.
+A fresh read-only Production query confirms that all three player email addresses are stored encrypted with lookup hashes and that no plaintext player or challenge email values remain. There are currently no email challenges. The current Production Worker deployment is version `6e457b94-9184-4a8f-ae1b-b182a4e2f887`, receiving 100% of traffic.
+
+Preview continues to use its separate D1 database and private recordings bucket. Preview data must never be copied into Production.
 
 ## Production D1 baseline
 
@@ -21,39 +23,31 @@ Applied migrations:
 - `0005_owner_management_notifications.sql`
 - `0006_assignment_attempts.sql`
 - `0007_stage_progress_events.sql`
+- `0008_student_recordings.sql`
+- `0009_push_subscriptions.sql`
+- `0010_email_vault.sql`
 
-Migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` are not yet applied to Production.
-
-### Fresh read-only row counts
+### Fresh read-only row counts (18 December 2026)
 
 | Production data | Count |
 |---|---:|
 | Player accounts | 3 |
 | Sessions | 3 |
 | Player progress records | 3 |
-| Player email addresses | 3 |
-| Verified email addresses | 1 |
+| Encrypted player email addresses | 3 |
+| Plaintext player email addresses | 0 |
+| Verified email addresses | 2 |
 | Email challenges | 0 |
+| Plaintext challenge email addresses | 0 |
 | Owner roles | 1 |
 | Teacher roles | 0 |
 | Classes / memberships / assignments | 0 |
 | Assignment attempts | 0 |
 | Stage progress events | 0 |
 
-The previous version of this document incorrectly listed 2 accounts and 2 sessions. These figures have been corrected from live D1 queries. Capture a new baseline immediately before migration and compare it after every migration/deployment step. Preserve all Production account, session, and progress rows. Do not import Preview users, progress, assignments, recordings, or subscriptions.
+The Production schema includes the encrypted-email fields on `players` and `email_challenges`, plus the `student_recordings` and `push_subscriptions` tables. The three existing player emails were encrypted and verified; plaintext clearing completed successfully. Do not rerun the legacy migration or clear plaintext values again. Preserve all Production account, session, and progress rows.
 
-Production currently lacks:
-
-- `student_recordings`
-- `push_subscriptions`
-- `players.email_ciphertext`
-- `players.email_lookup_hash`
-- `players.email_key_version`
-- The corresponding encrypted-email columns on `email_challenges`
-
-The three existing player email values remain plaintext. Migration `0010` adds encrypted fields and rebuilds `email_challenges`; the application must then encrypt and verify all legacy values in small batches. Keep plaintext until the full cryptographic verification passes. The application finalization step must report zero plaintext rows after clearing.
-
-Preview is a separate D1 database and currently has 1 player, 2 sessions, and 1 progress record. Those records are disposable and must not be copied to Production. Preview recordings now use a separate private Supabase bucket, `student-recordings-preview`, with the same 20 MB limit and accepted audio types as Production. Both buckets were verified empty at the time of this audit.
+Preview is a separate D1 database and currently has its own test data. Do not import Preview users, progress, assignments, recordings, or subscriptions into Production. Preview recordings use the separate private Supabase bucket `student-recordings-preview`; Production uses `student-recordings`.
 
 ## Production backup status
 
@@ -67,7 +61,7 @@ The live Production data matched the supplied backup exactly at the time of the 
 
 The feature-branch migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied successfully in order to a disposable D1 database built from the existing base migrations. The new recording and push tables, their indexes, and the encrypted-email columns were verified.
 
-A separate synthetic-data test verified that migration 0010 preserves existing player and email-challenge rows and their legacy plaintext values. This is intentional: schema migration does **not** encrypt or clear the old values. After Production deployment, the application-level prepare / verify / finalize sequence must encrypt every email, verify the ciphertext and lookup hashes, and only then clear plaintext. Do not consider email migration complete until post-finalization verification reports zero plaintext player and challenge emails.
+A synthetic-data test confirmed that migration 0010 preserves existing player and email-challenge rows and their legacy plaintext values at schema-migration time. Production deployment was followed by the application-level encryption workflow. The final live read-only check confirms three encrypted player email records, zero plaintext player emails, zero email challenges, and zero plaintext challenge emails. This migration is complete; do not repeat it.
 
 ## Production Worker configuration
 
@@ -84,26 +78,27 @@ The current Worker settings list these secret names (values were not read):
 - `GMAIL_SMTP_APP_PASWORD` (legacy misspelled name)
 - `SUPABASE_SECRET_KEY`
 
-The Production public VAPID key and subject are also configured. The public key differs from the Preview public key, so the two environments are separated. The existence of the Gmail OAuth secrets does not prove which OAuth scopes the refresh token has or that a real send succeeds. Do not remove the legacy SMTP secret until a real email test succeeds through the intended Gmail API path.
+The Production public VAPID key and subject are configured and differ from Preview. The three Worker rate-limit bindings for registration, password reset, and room creation are present. The owner email-test action has its own D1 fallback rate limit.
 
-The Production Worker settings did not list the rate-limit bindings defined in the feature-branch Wrangler configuration. The application has D1 fallback logic, but confirm the actual deployed limiter behavior during Preview testing and after the eventual release.
+The actual daily cleanup schedule `0 3 * * *` is configured on the Production Worker. Query-string redaction is enabled. Workers Logs are enabled with invocation logs disabled; Traces are currently disabled. Compatibility date is `2026-09-01`.
 
-The feature-branch Wrangler config no longer declares `GMAIL_FROM` as a top-level plain-text variable, preserving the existing Production secret binding. The Preview-specific sender variable remains configured.
+The existence of Gmail OAuth secret bindings does not prove the refresh token's granted scope, consent-screen publishing state, or successful delivery. Do not remove the legacy SMTP secret until a real email test succeeds through the intended Gmail API path.
 
 ## Live configuration drift
 
-- Cron schedule list is currently empty. The feature branch expects a daily `0 3 * * *` cleanup trigger.
-- `redact_query_string` is currently `false`, while the feature-branch config specifies `true`.
-- Production compatibility date is `2026-09-01`, matching the feature branch.
-- Production currently has HSTS and the isolated Production VAPID configuration from earlier separately authorized changes.
+The live Production settings now match the important intended configuration: the daily cleanup cron is present, query-string redaction is enabled, and the registration / password-reset / room-creation rate-limit bindings are attached.
 
-The currently deployed Production Worker does not yet contain the feature-branch recording, push API, email-vault migration route, or scheduled cleanup handler. Do not add the cron schedule before deploying code that implements the scheduled handler.
+Workers Traces are disabled. This is not blocking the current email work; review trace contents and potential personal-data exposure before enabling them.
 
 ## Gmail OAuth readiness
 
-Production currently has the Gmail OAuth secret names configured, but secret values are not readable through the Cloudflare management API. The actual granted scope and OAuth consent-screen publishing state therefore remain unverified.
+Production already has the Gmail OAuth secret bindings `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_FROM`. The application code exchanges the refresh token for a short-lived access token and sends through the Gmail API. When all OAuth bindings are present, OAuth is preferred over SMTP.
 
-The Worker uses the Gmail API sender and should use only `https://www.googleapis.com/auth/gmail.send`. The Worker does not implement a browser-based Google OAuth authorization/callback route; it consumes a pre-provisioned refresh token from the `GMAIL_REFRESH_TOKEN` secret. OAuth consent and refresh-token provisioning therefore happen outside Ta-Te, and the token's actual granted scope must be checked in the Google account/project that issued it. Google classifies `gmail.send` as a sensitive scope. An external OAuth consent screen left in Testing issues refresh tokens that expire after 7 days for Gmail scopes; Google also recommends separate OAuth projects for testing and production. Before relying on Production email delivery, verify the production project, scope, domain ownership, branding, and sensitive-scope verification in Google Cloud Console. The Owner-only test-email action can then test the live Production OAuth path without exposing credentials.
+Cloudflare exposes the secret names but not their values, so the actual refresh-token scope and validity cannot be read here. The required application scope is `https://www.googleapis.com/auth/gmail.send`; confirm that this is the only Gmail scope granted unless another is genuinely needed. The Owner-only `/api/owner/email-test` action sends to the signed-in Owner's own verified address and exercises the configured Gmail path. It cannot run until that account's email is verified.
+
+Check the Google Auth Platform consent-screen publishing status. For an external app left in Testing, Google says refresh tokens for Gmail scopes expire after 7 days. A small private group may qualify for Google's personal-use exception to full app verification, but the Testing-mode refresh-token limit still matters. Confirm the production project, test-user list if still in Testing, branding, privacy-policy links, and authorized-domain ownership in Google Cloud Console. Domain ownership for the app's homepage, privacy policy, and terms must be verified through Search Console before any required Google OAuth review. Keep the app limited to the minimum `gmail.send` scope.
+
+The secret values and refresh token must never be pasted into chat or committed to GitHub. The real Owner test-email action is the remaining practical check of the OAuth connection and delivery.
 
 ## Feature-branch hardening
 
@@ -125,18 +120,19 @@ Additional fixes now being tested:
 - Tests cover recording cleanup behavior and the email-vault migration paths.
 - The Privacy Policy now accurately says privacy requests are handled through the contact email; there is no in-app privacy-request form or dedicated push alert at present.
 - The Owner dashboard now has a rate-limited test-email action that sends only to the signed-in Owner's own verified address. In Production it will exercise the configured Gmail OAuth path when the OAuth secrets are present; the Preview environment uses its separate SMTP test secret.
+- PR #41 adds automatic one-click email verification, original-tab refresh via BroadcastChannel with a storage-event fallback, a return-to-account link, and clearer transactional email wording plus a Ta-Te sender display name.
 
 ## Remaining release gates
 
-1. Recheck Production counts and record stable account/progress identifiers immediately before migration; the supplied backup currently matches the live rows exactly.
-3. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
-4. Verify the Gmail OAuth refresh token's actual granted scope and complete a real delivery test using the Owner-only test-email action after Production deployment. CI and Preview SMTP tests do not prove that the Production OAuth refresh token is valid or that messages reach the inbox.
-5. Verify `tatemusic.dpdns.org` in Google's Search Console and add it as the OAuth authorized domain. Google requires ownership verification for the domains used by the app homepage, privacy policy, terms, and OAuth redirect/origin settings. The current Public Suffix List explicitly lists `dpdns.org` as a public suffix, so `tatemusic.dpdns.org` is itself the top private domain; Google ownership verification and OAuth brand review are still required.
-6. Confirm the legal operator/database-controller identity and appropriate contact disclosures before publishing the final policies. A parent/guardian or appropriate adult should help determine the responsible operator and required disclosures.
-7. Review and apply migrations `0008`, `0009`, and `0010` to Production in order only after the backup rehearsal passes. Do not copy Preview rows.
-8. Run the email-vault prepare batches, verify every row, and only then finalize. Never manually clear plaintext or rotate the Production key after ciphertext exists without a planned re-encryption.
-9. Deploy the reviewed Worker and matching assets; then configure the daily cron schedule and verify all live endpoints and cleanup behavior. Review query-string redaction and limiter configuration against the intended production settings.
-10. Recheck all Production account/session/progress counts and identifiers after deployment. Do not delete Preview data or objects until Production is stable and the relevant Preview-only storage paths have been identified.
+1. Merge and deploy the reviewed email-verification changes after the pull-request checks and Cloudflare preview build pass. Confirm the new Production Worker version and assets are live.
+2. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
+3. Verify the Google OAuth consent-screen project and granted `gmail.send` scope. Confirm the publishing status will not cause a 7-day refresh-token expiry. After the Owner verifies their email, use the Owner dashboard's test-email action to test the real Production Gmail API path.
+4. After the new verification flow is deployed, test it in two tabs: open Gmail from the original Ta-Te account tab, open the verification link, confirm the original tab updates, and confirm the success page's return link works as a fallback.
+5. Inspect the delivered verification message in Gmail using **Show original** and confirm SPF, DKIM, and DMARC pass. If Gmail places a legitimate message in Spam, mark it Not spam. Better wording and a recognizable sender help, but inbox placement cannot be guaranteed by code alone.
+6. Have an appropriate adult review the legal operator / database-controller identity and the published privacy and terms disclosures before inviting additional users. The current policies do not substitute for confirming who is responsible for the service.
+7. Recheck Production account, session, progress, and email-encryption counts after the new deployment. Do not delete Preview data or objects until Production is stable and Preview-only storage paths have been identified.
+
+Production migrations 0008–0010 and the email-vault migration are complete. Do not repeat those steps or copy Preview rows into Production.
 
 ## Change-control note
 
