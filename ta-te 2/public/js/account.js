@@ -136,6 +136,7 @@ export function accountPage(root) {
         verificationStarted = true;
         busy = true;
         message = t('pleaseWait');
+        status.textContent = message;
         request('/api/auth/verify-email', { token: verifyToken }).then(() => {
           verifyToken = '';
           verificationComplete = true;
