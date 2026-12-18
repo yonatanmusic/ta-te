@@ -276,6 +276,8 @@ async function load(){
      }
     }));
    }
+   // Keep the security-sensitive email setup controls near the top of the Owner dashboard.
+   sections.push(emailCard);
    const apps=card(tr('Teacher applications','בקשות הרשאה להוראה'));
    if(!owner.applications.length)apps.append(el('p',{},tr('No pending applications.','אין בקשות ממתינות.')));
    for(const a of owner.applications){
@@ -296,7 +298,7 @@ async function load(){
    }
    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
-   sections.push(el('div',{className:'education-grid'},ownerManagement,notificationCard,emailCard));
+   sections.push(el('div',{className:'education-grid'},ownerManagement,notificationCard));
   }
   if(me.isTeacher){
    const create=card(tr('Create a class','יצירת כיתה'));
