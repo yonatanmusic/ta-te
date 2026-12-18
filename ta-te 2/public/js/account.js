@@ -112,6 +112,11 @@ export function accountPage(root) {
   const query = new URLSearchParams(location.search);
   let resetToken = query.get('reset') || '';
   let verifyToken = query.get('verify') || '';
+  let verificationComplete = false;
+  let verificationStarted = false;
+  let disposed = false;
+  let refreshInFlight = false;
+  let verificationChannel = null;
   if(query.get('verified')==='1') message=t('accountEmailVerified');
   else if(query.get('verification')==='invalid') message=t('accountVerificationInvalid');
 
@@ -119,18 +124,46 @@ export function accountPage(root) {
     const title = h('h1', {}, t('account'));
     const status = h('p', { class: 'account-message', 'aria-live': 'polite' }, message);
 
-    if (verifyToken) {
-      const confirmVerification=button(busy?t('pleaseWait'):t('accountVerifyEmail'),async()=>{
-        if(busy)return;busy=true;
-        try{
-          await request('/api/auth/verify-email',{token:verifyToken});
-          verifyToken='';const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('verify');history.replaceState({},'',cleanUrl.pathname+cleanUrl.hash);
-          if(user)user.emailVerified=true;
-          message=t('accountEmailVerified');
-        }catch(error){message=errorText(error);}
-        finally{busy=false;render();}
-      },'primary',{disabled:busy});
-      root.replaceChildren(title,h('section',{class:'panel account-panel'},h('h2',{},t('accountVerifyEmail')),h('p',{class:'account-help'},t('accountVerifyPrompt')),confirmVerification,status));
+    if (verifyToken || verificationComplete) {
+      const returnToAccount = verificationComplete
+        ? h('a', { href: '/#account', class: 'btn quiet' }, t('account'))
+        : null;
+      root.replaceChildren(title, h('section', { class: 'panel account-panel' },
+        h('h2', {}, t('accountVerifyEmail')),
+        status,
+        returnToAccount));
+      if (verifyToken && !verificationStarted) {
+        verificationStarted = true;
+        busy = true;
+        message = t('pleaseWait');
+        status.textContent = message;
+        request('/api/auth/verify-email', { token: verifyToken }).then(() => {
+          verifyToken = '';
+          verificationComplete = true;
+          if (user) user.emailVerified = true;
+          message = t('accountEmailVerified');
+          const cleanUrl = new URL(location.href);
+          cleanUrl.searchParams.delete('verify');
+          history.replaceState({}, '', cleanUrl.pathname + cleanUrl.hash);
+          try {
+            const channel = new BroadcastChannel('ta-te-account');
+            channel.postMessage({ type: 'email-verified' });
+            channel.close();
+          } catch { /* BroadcastChannel is not available in every browser. */ }
+          try {
+            localStorage.setItem('ta-te:email-verified', Date.now() + ':' + crypto.randomUUID());
+          } catch { /* Storage may be unavailable in private browsing. */ }
+        }).catch(error => {
+          verifyToken = '';
+          const cleanUrl = new URL(location.href);
+          cleanUrl.searchParams.delete('verify');
+          history.replaceState({}, '', cleanUrl.pathname + cleanUrl.hash);
+          message = errorText(error);
+        }).finally(() => {
+          busy = false;
+          render();
+        });
+      }
       return;
     }
     if (resetToken) {
@@ -322,7 +355,47 @@ export function accountPage(root) {
       status));
   };
 
-  root.replaceChildren(h('p', {}, t('pleaseWait')));
+  const refreshAccount = async () => {
+    if (disposed || refreshInFlight || document.visibilityState === 'hidden') return;
+    refreshInFlight = true;
+    try {
+      const payload = await request('/api/auth/me');
+      if (disposed) return;
+      user = payload.user;
+      progress = payload.progress || null;
+      if (user?.id) {
+        store.setProfileScope(`account:${user.id}`);
+        if (progress) syncLocal(progress);
+        if (user.emailVerified) message = t('accountEmailVerified');
+      } else {
+        store.setProfileScope('guest');
+      }
+      render();
+    } catch { /* Keep the current account view if a background refresh fails. */ }
+    finally { refreshInFlight = false; }
+  };
+  const onVerificationMessage = event => {
+    if (event.data?.type === 'email-verified') refreshAccount();
+  };
+  const onStorage = event => {
+    if (event.key === 'ta-te:email-verified') refreshAccount();
+  };
+  const onFocus = () => refreshAccount();
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') refreshAccount();
+  };
+  try {
+    if ('BroadcastChannel' in window) {
+      verificationChannel = new BroadcastChannel('ta-te-account');
+      verificationChannel.addEventListener('message', onVerificationMessage);
+    }
+  } catch { verificationChannel = null; }
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('focus', onFocus);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  if (verifyToken) render();
+  else root.replaceChildren(h('p', {}, t('pleaseWait')));
   request('/api/auth/me').then(async (payload) => {
     user = payload.user;
     if (user?.id) store.setProfileScope(`account:${user.id}`);
@@ -334,5 +407,11 @@ export function accountPage(root) {
     }
     render();
   }).catch(() => { message = t('accountOffline'); render(); });
-  return () => {};
+  return () => {
+    disposed = true;
+    verificationChannel?.close();
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('focus', onFocus);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
 }

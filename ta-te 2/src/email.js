@@ -103,7 +103,7 @@ export function isEmailConfigured(env) {
 function mimeMessage({ to, from, subject, text }) {
   const encodedSubject = '=?UTF-8?B?' + base64Utf8(safeHeader(subject)) + '?=';
   return [
-    'From: <' + from + '>',
+    'From: Ta-Te <' + from + '>',
     'To: <' + to + '>',
     'Subject: ' + encodedSubject,
     'MIME-Version: 1.0',

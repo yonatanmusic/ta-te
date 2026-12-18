@@ -547,6 +547,9 @@ describe("Ta-Te account and progression API", () => {
       .bind(await hashToken(verifyToken), payload.user.id, email, new Date(Date.now()+86400000).toISOString()).run();
     const verify = await api("/api/auth/verify-email",{method:"POST",headers:{"Content-Type":"application/json"},body:json({token:verifyToken})});
     expect(verify.status).toBe(200);
+    const reusedVerify = await api("/api/auth/verify-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: json({ token: verifyToken }) });
+    expect(reusedVerify.status).toBe(400);
+    expect((await reusedVerify.json()).error).toBe("verification_invalid");
     const player = await env.DB.prepare("SELECT email_verified FROM players WHERE id=?").bind(payload.user.id).first();
     expect(player.email_verified).toBe(1);
     const emailLogin = await api("/api/auth/login", {
