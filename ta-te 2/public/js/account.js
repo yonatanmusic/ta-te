@@ -394,7 +394,8 @@ export function accountPage(root) {
   window.addEventListener('focus', onFocus);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  root.replaceChildren(h('p', {}, t('pleaseWait')));
+  if (verifyToken) render();
+  else root.replaceChildren(h('p', {}, t('pleaseWait')));
   request('/api/auth/me').then(async (payload) => {
     user = payload.user;
     if (user?.id) store.setProfileScope(`account:${user.id}`);
