@@ -51,12 +51,15 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install project dependencies (including the pinned Wrangler range)
+        working-directory: "ta-te 2"
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
       - name: Validate deployment package
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: "c22e2e2186c33f01d578f0c0af2add22"
-          wranglerVersion: "4.173.1"
           workingDirectory: "ta-te 2"
           command: deploy --dry-run
 
@@ -76,11 +79,14 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install project dependencies (including the pinned Wrangler range)
+        working-directory: "ta-te 2"
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
       - name: Deploy existing Production Worker
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: "c22e2e2186c33f01d578f0c0af2add22"
-          wranglerVersion: "4.173.1"
           workingDirectory: "ta-te 2"
           command: deploy
