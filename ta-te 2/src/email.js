@@ -157,7 +157,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector, fet
 
   const username = env.GMAIL_SMTP_USER || from;
   const password = smtpAppPassword(env);
-  if ( !validAddress(username)) throw new Error('gmail_address_invalid');
+  if (!validAddress(username)) throw new Error('gmail_address_invalid');
   const connector = socketConnector || (await import('cloudflare:sockets')).connect;
   let socket;
   const channelRef = { current: null };
