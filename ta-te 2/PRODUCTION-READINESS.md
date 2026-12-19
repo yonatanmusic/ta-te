@@ -7,7 +7,7 @@ Scope: current Production Worker settings and source, Production and Preview D1 
 
 **The Production backup, migration rehearsal, and email-vault migration gates have passed.** Migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied to Production on 17 December 2026. Migration `0011_owner_account_deletion.sql` was applied successfully on 19 December 2026; the `owner_account_deletion_challenges` table is present in Production. The application-level email-vault prepare / verify / finalize process was completed on 18 December 2026.
 
-A fresh read-only Production query confirms that all three player email addresses are stored encrypted with lookup hashes and that no plaintext player or challenge email values remain. There are currently no email challenges. The current Production Worker deployment is version `6e457b94-9184-4a8f-ae1b-b182a4e2f887`, receiving 100% of traffic.
+A fresh read-only Production query confirms that all three player email addresses are stored encrypted with lookup hashes and that no plaintext player or challenge email values remain. There are currently no email challenges. The current Production Worker version observed after PR #47 is `648bf80c-2fff-4edb-97cc-8cd44e7a586e`, receiving 100% of traffic.
 
 Preview continues to use its separate D1 database and private recordings bucket. Preview data must never be copied into Production.
 
