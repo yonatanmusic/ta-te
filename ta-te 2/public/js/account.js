@@ -1,5 +1,5 @@
 import { t, lang, store } from './i18n.js?v=24';
-import { h, button } from './ui.js';
+import { h, button, notifyError } from './ui.js?v=2';
 import { teaName } from './galaxy.js?v=20';
 import { pushSettingsPanel } from './push.js';
 
@@ -99,7 +99,8 @@ function errorText(error) {
     recovery_invalid: 'accountResetInvalid',
     verification_invalid: 'accountVerificationInvalid',
   };
-  return t(messages[error.message] || 'accountRequestFailed');
+  notifyError(t(messages[error.message] || 'accountRequestFailed'));
+  return '';
 }
 
 export function accountPage(root) {
