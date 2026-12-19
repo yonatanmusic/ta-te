@@ -155,7 +155,7 @@ export function practice(root, mode, assignment = null) {
       let reward = { earned: 0, capped: false };
       if (requestedReward) {
         try { reward = await earnPracticePoints(requestedReward); }
-        catch { /* A reward-service hiccup must not discard a scored assignment repetition. */ }
+        catch { notifyError(t('practiceRpTryAgain')); /* A reward-service hiccup must not discard a scored assignment repetition. */ }
       }
       let assignmentStatus = null;
       if (assignment) {
@@ -171,7 +171,9 @@ export function practice(root, mode, assignment = null) {
               ? `Assignment completed! ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions.`
               : `Assignment progress: ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions. ${progress.successful ? 'This repetition counts.' : 'Earn at least 2 stars for a successful repetition.'}`);
         } catch {
-          assignmentStatus = h('p', { class: 'note', role: 'status' }, 'Your result could not be synced to the assignment. Please check your connection and try again.');
+          const syncError = 'Your result could not be synced to the assignment. Please check your connection and try again.';
+          notifyError(syncError);
+          assignmentStatus = h('p', { class: 'note', role: 'status' }, syncError);
         }
       }
       result.replaceChildren(
