@@ -373,8 +373,14 @@ export async function handleAccountApi(request, env) {
       ? await decryptEmail(env, challenge.email_ciphertext, 'email_challenges:' + tokenHash)
       : challenge.email;
     const challengeLookup = challenge.email_lookup_hash || await emailLookupHash(env, challengeEmail);
-    const updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email_lookup_hash IS NULL AND email=?))")
-      .bind(challenge.player_id,challengeLookup,challengeEmail).run();
+    let updated;
+    try {
+      updated=await env.DB.prepare("UPDATE players SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email_lookup_hash IS NULL AND email=?)) AND NOT EXISTS (SELECT 1 FROM players AS existing WHERE existing.id<>players.id AND existing.email_verified=1 AND ((existing.email_lookup_hash=? AND existing.email_lookup_hash IS NOT NULL) OR (existing.email IS NOT NULL AND existing.email=?)))")
+        .bind(challenge.player_id,challengeLookup,challengeEmail,challengeLookup,challengeEmail).run();
+    } catch(error) {
+      if(String(error?.message||'').includes('UNIQUE constraint failed')) return json({error:'verification_invalid'},409);
+      throw error;
+    }
     if(!updated.meta?.changes)return json({error:'verification_invalid'},400);
     await env.DB.prepare("DELETE FROM email_challenges WHERE player_id=? AND purpose='verify'").bind(challenge.player_id).run();
     return json({ok:true});
@@ -418,7 +424,7 @@ export async function handleAccountApi(request, env) {
     await clearLoginAttempts(env,request,reauthIdentifier);
     if(!env.EMAIL_VAULT_KEY)return json({error:'email_security_unavailable'},503);
     const emailHash=await emailLookupHash(env,email);
-    const existing=await env.DB.prepare('SELECT id FROM players WHERE ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)) AND id<>?').bind(emailHash,email,player.id).first();
+    const existing=await env.DB.prepare('SELECT id FROM players WHERE email_verified=1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)) AND id<>?').bind(emailHash,email,player.id).first();
     if(existing)return json({error:'account_exists'},409);
     const emailCiphertext=await encryptEmail(env,email,'players:'+player.id);
     const updated=await env.DB.prepare("UPDATE players SET email=NULL,email_ciphertext=?,email_lookup_hash=?,email_key_version=1,email_verified=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
@@ -495,7 +501,7 @@ export async function handleAccountApi(request, env) {
         if (email && !env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
         const emailHash = email ? await emailLookupHash(env,email) : null;
         if (email) {
-          const existingEmail = await env.DB.prepare('SELECT id FROM players WHERE (email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?)').bind(emailHash,email).first();
+          const existingEmail = await env.DB.prepare('SELECT id FROM players WHERE email_verified=1 AND ((email_lookup_hash=? AND email_lookup_hash IS NOT NULL) OR (email IS NOT NULL AND email=?))').bind(emailHash,email).first();
           if (existingEmail) return json({ error: 'account_exists' }, 409);
         }
         const emailCiphertext = email ? await encryptEmail(env,email,'players:'+id) : null;
