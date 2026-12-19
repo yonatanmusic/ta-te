@@ -6,6 +6,15 @@ import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 const json = (value) => JSON.stringify(value);
 let testRegistrationIp = 1;
 const api = (path, options = {}) => {
+  if (path === "/api/auth/register" && typeof options.body === "string") {
+    try {
+      const payload = JSON.parse(options.body);
+      payload.termsAccepted = true;
+      payload.privacyAcknowledged = true;
+      payload.agePermissionConfirmed = true;
+      options = { ...options, body: json(payload) };
+    } catch { /* Preserve malformed test payloads unchanged. */ }
+  }
   if (path === "/api/auth/register" && !new Headers(options.headers || {}).has("CF-Connecting-IP")) {
     const headers = new Headers(options.headers || {});
     headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp);
@@ -14,6 +23,30 @@ const api = (path, options = {}) => {
   }
   return exports.default.fetch("https://ta-te.test" + path, options);
 };
+
+describe("Ta-Te legal registration acknowledgements", () => {
+  it("rejects registration without acknowledgements and stores the accepted document versions", async () => {
+    const username = "legal_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const missing = await exports.default.fetch("https://ta-te.test/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.240", "X-Test-Client": "legal-missing" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({ error: "legal_acceptance_required" });
+
+    const created = await api("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.241", "X-Test-Client": "legal-accepted" },
+      body: json({ username, password: "Rhythm-Tea-2026!" }),
+    });
+    expect(created.status).toBe(201);
+    const { user } = await created.json();
+    const acceptance = await env.DB.prepare("SELECT terms_version, privacy_version, age_permission_confirmed, accepted_at FROM account_legal_acceptances WHERE player_id=?").bind(user.id).first();
+    expect(acceptance).toMatchObject({ terms_version: "2026-12-19", privacy_version: "2026-12-19", age_permission_confirmed: 1 });
+    expect(acceptance.accepted_at).toBeTruthy();
+  });
+});
 
 describe("Ta-Te account and progression API", () => {
   it("stages, verifies, and only then finalizes legacy email encryption for owners", async () => {
