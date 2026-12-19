@@ -64,7 +64,7 @@ const errorMessage={
  username_invalid:'Enter a valid username (3–20 letters, numbers, _ or -).'
 };
 function fail(error){const message=errorMessage[error.message]||error.message.replaceAll('_',' ');notifyError(message);return '';}
-function statusBox(message){return message?el('p',{className:'education-notice','aria-live':'polite'},message):el('span',{'aria-hidden':'true'});
+function statusBox(message){return message?el('p',{className:'education-notice','aria-live':'polite'},message):el('span',{'aria-hidden':'true'});}
 function renderClasses(classes,isTeacher){
  const wrap=el('div',{className:'education-list'});
  for(const c of classes){
