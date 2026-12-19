@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { sendGmail, isGmailConfigured, sendResend, sendEmail, isEmailConfigured } from '../src/email.js';
+import { validEmail } from '../src/account.js';
 
 function fakeSmtp() {
   const commands = [];
@@ -235,5 +236,34 @@ describe('Resend transactional email sender', () => {
       'https://oauth2.googleapis.com/token',
       'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
     ]);
+  });
+});
+
+
+describe('account email validation', () => {
+  it('accepts ordinary email addresses and common plus-addressing', () => {
+    expect(validEmail('student@example.com')).toBe(true);
+    expect(validEmail('first.last+ta-te@example.co.il')).toBe(true);
+    expect(validEmail('name_123@sub.example.org')).toBe(true);
+    expect(validEmail('')).toBe(true);
+  });
+
+  it('rejects header injection, address lists, display-name wrappers, and malformed domains', () => {
+    for (const value of [
+      'student@example.com\\r\\nBcc:attacker@example.com',
+      'student@example.com,attacker@example.com',
+      'Ta-Te <student@example.com>',
+      'student;attacker@example.com',
+      '"student"@example.com',
+      'student@[127.0.0.1]',
+      'student@example',
+      'student@-example.com',
+      'student@example-.com',
+      'student@example..com',
+    ]) expect(validEmail(value)).toBe(false);
+  });
+
+  it('rejects addresses longer than the email field limit', () => {
+    expect(validEmail('a'.repeat(245) + '@example.com')).toBe(false);
   });
 });
