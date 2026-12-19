@@ -393,3 +393,24 @@ describe("owner account deletion",()=>{
   expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
  });
 });
+
+
+describe("class-code guessing protection", () => {
+  it("rate-limits repeated class-code guesses for one signed-in account", async () => {
+    const student = await register("guess");
+    const attempt = () => api("/api/classes/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: student.cookie },
+      body: json({ code: "ABCDEFGH" }),
+    });
+    for (let index = 0; index < 10; index++) {
+      const response = await attempt();
+      expect(response.status).toBe(404);
+      expect((await response.json()).error).toBe("class_not_found_or_closed");
+    }
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBe("120");
+    expect((await blocked.json()).error).toBe("join_request_rate_limited");
+  });
+});
