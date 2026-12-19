@@ -35,7 +35,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const forbidden=await api("/api/owner/overview",{headers:{Cookie:student.cookie}});
   expect(forbidden.status).toBe(403);
   const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
-  expect(overview.emailVaultMigration?.complete).toBe(true);
+  expect(overview).not.toHaveProperty("emailVaultMigration");
   expect(overview.applications).toHaveLength(1);
   expect(overview.applications[0].username).toBe(teacher.user.username);
   expect(overview.users.length).toBeGreaterThanOrEqual(4);
