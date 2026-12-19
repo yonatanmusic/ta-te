@@ -346,6 +346,11 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .account-help { color: var(--soft); font-size: .9rem; }
 .guest-import-option { display: flex !important; align-items: flex-start; gap: .55rem; font-weight: 400 !important; font-size: .88rem; line-height: 1.35; }
 .guest-import-option input { width: auto; flex: none; margin-top: .2rem; }
+.legal-consent-option { display:flex !important; grid-template-columns:auto 1fr; align-items:flex-start; gap:.55rem !important; font-size:.86rem; line-height:1.45; font-weight:400 !important; }
+.legal-consent-option input { width:1rem; height:1rem; flex:none; margin:.18rem 0 0; accent-color:var(--accent,#6b5cff); }
+.legal-consent-option span { min-width:0; }
+.legal-consent-link { display:inline-block; margin-inline:.12rem; padding:.04rem .42rem; border:1px solid currentColor; border-radius:999px; font-size:.82rem; font-weight:700; text-decoration:none; white-space:nowrap; }
+.legal-consent-link:hover { text-decoration:underline; }
 .account-message { color: var(--soft); font-weight: 600; }
 .account-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .account-heading h2 { margin: 0; }
