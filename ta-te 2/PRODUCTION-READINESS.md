@@ -1,13 +1,13 @@
 # Ta-Te Production readiness
 
-Audit date: 18 December 2026  
+Audit date: 19 December 2026  
 Scope: current Production Worker settings and source, Production and Preview D1 schemas/counts, and the feature branch. Production database rows and Worker code were not changed during this audit.
 
 ## Release status
 
-**The Production backup, migration rehearsal, and email-vault migration gates have passed.** Migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied to Production on 17 December 2026. The application-level email-vault prepare / verify / finalize process was completed on 18 December 2026.
+**The Production backup, migration rehearsal, and email-vault migration gates have passed.** Migrations `0008_student_recordings.sql`, `0009_push_subscriptions.sql`, and `0010_email_vault.sql` were applied to Production on 17 December 2026. Migration `0011_owner_account_deletion.sql` was applied successfully on 19 December 2026; the `owner_account_deletion_challenges` table is present in Production. The application-level email-vault prepare / verify / finalize process was completed on 18 December 2026.
 
-A fresh read-only Production query confirms that all three player email addresses are stored encrypted with lookup hashes and that no plaintext player or challenge email values remain. There are currently no email challenges. The current Production Worker deployment is version `6e457b94-9184-4a8f-ae1b-b182a4e2f887`, receiving 100% of traffic.
+A fresh read-only Production query confirms that all three player email addresses are stored encrypted with lookup hashes and that no plaintext player or challenge email values remain. There are currently no email challenges. The current Production Worker version observed after PR #47 is `648bf80c-2fff-4edb-97cc-8cd44e7a586e`, receiving 100% of traffic.
 
 Preview continues to use its separate D1 database and private recordings bucket. Preview data must never be copied into Production.
 
@@ -26,6 +26,7 @@ Applied migrations:
 - `0008_student_recordings.sql`
 - `0009_push_subscriptions.sql`
 - `0010_email_vault.sql`
+- `0011_owner_account_deletion.sql`
 
 ### Fresh read-only row counts (18 December 2026)
 
@@ -122,17 +123,24 @@ Additional fixes now being tested:
 - The Owner dashboard now has a rate-limited test-email action that sends only to the signed-in Owner's own verified address. In Production it will exercise the configured Gmail OAuth path when the OAuth secrets are present; the Preview environment uses its separate SMTP test secret.
 - PR #41 adds automatic one-click email verification, original-tab refresh via BroadcastChannel with a storage-event fallback, a return-to-account link, and clearer transactional email wording plus a Ta-Te sender display name.
 
+## Current deployment update (19 December 2026)
+
+- PR #46 (icon and push setup) is merged.
+- PR #47 (Owner account deletion) is merged and deployed. Production migration `0011_owner_account_deletion.sql` is applied and the challenge table is present. No real account was deleted.
+- The Production Worker is receiving 100% of traffic on the post-#47 version.
+- PR #45 is still open and conflicts with newer main-branch changes. Its policy text and documentation are being refreshed on a new branch; do not merge the stale branch as-is.
+
 ## Remaining release gates
 
-1. Merge and deploy the reviewed email-verification changes after the pull-request checks and Cloudflare preview build pass. Confirm the new Production Worker version and assets are live.
-2. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions, and PWA install/refresh.
-3. Verify the Google OAuth consent-screen project and granted `gmail.send` scope. Confirm the publishing status will not cause a 7-day refresh-token expiry. After the Owner verifies their email, use the Owner dashboard's test-email action to test the real Production Gmail API path.
-4. After the new verification flow is deployed, test it in two tabs: open Gmail from the original Ta-Te account tab, open the verification link, confirm the original tab updates, and confirm the success page's return link works as a fallback.
-5. Inspect the delivered verification message in Gmail using **Show original** and confirm SPF, DKIM, and DMARC pass. If Gmail places a legitimate message in Spam, mark it Not spam. Better wording and a recognizable sender help, but inbox placement cannot be guaranteed by code alone.
-6. Have an appropriate adult review the legal operator / database-controller identity and the published privacy and terms disclosures before inviting additional users. The current policies do not substitute for confirming who is responsible for the service.
-7. Recheck Production account, session, progress, and email-encryption counts after the new deployment. Do not delete Preview data or objects until Production is stable and Preview-only storage paths have been identified.
+1. Complete a Preview end-to-end rehearsal of the Owner deletion workflow using synthetic accounts and recordings. Pay special attention to the fact that deleting a teacher-created class/assignment can remove other students' memberships, assignment data and recordings, and that current code deletes Owner audit rows involving the target.
+2. Finish Preview end-to-end testing: registration/login, progress save/load, password recovery, email verification, Owner dashboard, classes/assignments, recording upload/playback/expiry, push subscriptions and PWA install/refresh.
+3. Verify the Google OAuth project, exact granted `gmail.send` scope, branding, privacy/terms URLs and verified authorized domain in Google Auth Platform. Do not publish until these are checked. Cloudflare secret names do not prove which scopes the existing refresh token has.
+4. After an appropriate adult has reviewed the legal disclosures and service operator/controller identity, update and merge the refreshed policy/docs PR.
+5. After OAuth settings are checked, reauthorize the dedicated service Gmail account if needed, then test the Owner-only email-test action on Production using the Owner's own verified address. Confirm the delivered message's SPF, DKIM and DMARC results using Gmail **Show original**.
+6. Have the ethical-hacker reviewer assess Preview only, under written scope, using synthetic accounts and recordings. Fix and retest any findings before inviting additional users.
+7. Recheck Production account, session, progress and email-encryption counts after any further deployment. Preserve Production rows; do not copy Preview data into Production or clean Preview until its assets are identified.
 
-Production migrations 0008–0010 and the email-vault migration are complete. Do not repeat those steps or copy Preview rows into Production.
+Production migrations 0008–0011 and the email-vault migration are complete. Do not repeat those steps or copy Preview rows into Production.
 
 ## Change-control note
 
