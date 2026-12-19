@@ -119,3 +119,14 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.account-delete-dialog{width:min(620px,calc(100% - 28px));max-height:min(85vh,760px);overflow:auto;border:1px solid color-mix(in srgb,var(--ink) 22%,transparent);border-radius:18px;padding:22px;background:var(--card);color:var(--ink);box-shadow:0 20px 70px #0008}
+.account-delete-dialog::backdrop{background:#08051acc}
+.account-delete-dialog h2{margin-top:0}
+.account-delete-dialog ul{padding-inline-start:1.4rem}
+.account-delete-dialog li{margin:.45rem 0}
+.account-delete-dialog .account-delete-ack{display:flex;align-items:flex-start;gap:9px;margin:14px 0;font-weight:600}
+.account-delete-dialog .account-delete-ack input{width:1.15rem;height:1.15rem;flex:none;margin-top:.2rem}
+.account-delete-dialog button:disabled{opacity:.4;cursor:not-allowed}
+.account-delete-dialog .education-actions{justify-content:flex-end}
+.account-delete-dialog button:last-child{background:#a52b35;border-color:#a52b35;color:#fff}
