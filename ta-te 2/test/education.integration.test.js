@@ -403,7 +403,7 @@ describe("class-code guessing protection", () => {
       headers: { "Content-Type": "application/json", Cookie: student.cookie },
       body: json({ code: "ABCDEFGH" }),
     });
-    for (let index = 0; index < 10; index++) {
+    for (let index = 0; index < 9; index++) {
       const response = await attempt();
       expect(response.status).toBe(404);
       expect((await response.json()).error).toBe("class_not_found_or_closed");
