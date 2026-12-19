@@ -1,5 +1,5 @@
 const encoder = new TextEncoder();
-const json = (data, status = 200) => Response.json(data, { status });
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const toB64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const fromB64 = (value) => {
   const raw=String(value||'').replace(/-/g,'+').replace(/_/g,'/');
