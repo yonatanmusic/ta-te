@@ -18,7 +18,8 @@ const api = (path, options = {}) => {
   if (path === "/api/auth/register" && !new Headers(options.headers || {}).has("CF-Connecting-IP")) {
     const headers = new Headers(options.headers || {});
     headers.set("CF-Connecting-IP", "192.0.2." + testRegistrationIp);
-    headers.set("X-Test-Client", "account-registration-" + testRegistrationIp++);
+    testRegistrationIp++;
+    headers.set("CF-Connecting-IP", "192.0.2." + (testRegistrationIp + 10));
     options = { ...options, headers };
   }
   return exports.default.fetch("https://ta-te.test" + path, options);
