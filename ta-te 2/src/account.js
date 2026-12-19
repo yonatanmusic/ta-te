@@ -177,10 +177,8 @@ const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 
-function rateLimitClientKey(env, request) {
-  if (env.TESTING === '1' && env.ENVIRONMENT === 'test') {
-    return request.headers.get('X-Test-Client') || request.headers.get('CF-Connecting-IP') || 'test-client';
-  }
+function rateLimitClientKey(_env, request) {
+  // Never trust a caller-controlled test header or a TESTING flag for rate-limit identity.
   return request.headers.get('CF-Connecting-IP') || 'unknown';
 }
 
