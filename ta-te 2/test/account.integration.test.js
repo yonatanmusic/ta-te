@@ -710,10 +710,10 @@ describe("unverified email ownership", () => {
       body: json({ username, email, password: "Rhythm-Tea-2026!" }),
     });
 
-    const first = await registerWithEmail("claimfirst_" + suffix);
+    const first = await registerWithEmail("cf_" + suffix);
     expect(first.status).toBe(201);
     const firstUser = (await first.json()).user;
-    const second = await registerWithEmail("claimsecond_" + suffix);
+    const second = await registerWithEmail("cs_" + suffix);
     expect(second.status).toBe(201);
     const secondUser = (await second.json()).user;
 
