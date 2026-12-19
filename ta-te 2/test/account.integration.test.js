@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
-import { decryptEmail } from "../src/email-vault.js";
+import { decryptEmail, prepareLegacyEmailBatch, verifyLegacyEmailVault, finalizeLegacyEmailVault } from "../src/email-vault.js";
 import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
@@ -65,42 +65,32 @@ describe("Ta-Te account and progression API", () => {
     await env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at) VALUES (?,?,?,'verify',?)")
       .bind(tokenHash, player.id, email, expiresAt).run();
 
-    const missingOrigin = await api("/api/owner/email-vault-migration", {
-      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
-      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", action: "prepare" }),
-    });
-    expect(missingOrigin.status).toBe(403);
-
-    const callMigration = (payload) => api("/api/owner/email-vault-migration", {
+    // The one-time migration remains covered directly, but is no longer exposed
+    // as a public Owner API or triggered by dashboard page loads.
+    expect((await api("/api/owner/email-vault-migration", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie, Origin: "https://ta-te.test" },
-      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", ...payload }),
-    });
+      body: json({ confirm: "TA-TE-EMAIL-VAULT-MIGRATION", action: "prepare" }),
+    })).status).toBe(404);
 
-    expect((await callMigration({ action: "prepare" })).status).toBe(403);
-    await env.DB.prepare("INSERT INTO owner_roles (player_id) VALUES (?)").bind(player.id).run();
-
-    const prepared = await callMigration({ action: "prepare", limit: 50 });
-    expect(prepared.status).toBe(200);
-    expect((await prepared.json()).complete).toBe(true);
+    const prepared = await prepareLegacyEmailBatch(env, 50);
+    expect(prepared.complete).toBe(true);
     const beforeFinalize = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
     expect(beforeFinalize.email).toBe(email);
-    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\./);
+    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\\./);
     expect(beforeFinalize.email_lookup_hash).toBeTruthy();
     expect(beforeFinalize.email_key_version).toBe(1);
 
-    const verified = await callMigration({ action: "verify" });
-    expect(verified.status).toBe(200);
-    expect((await verified.json()).valid).toBe(true);
+    const verified = await verifyLegacyEmailVault(env);
+    expect(verified.valid).toBe(true);
 
-    const blockedFinalize = await callMigration({ action: "finalize" });
-    expect(blockedFinalize.status).toBe(400);
-    const finalized = await callMigration({ action: "finalize", finalizeConfirm: "CLEAR-PLAINTEXT-EMAILS" });
-    expect(finalized.status).toBe(200);
-    const finalizedBody = await finalized.json();
-    expect(finalizedBody.plaintextRetained).toBe(false);
-    expect(finalizedBody.verification.plaintextPlayerEmails).toBe(0);
-    expect(finalizedBody.verification.plaintextChallengeEmails).toBe(0);
+    const blockedFinalize = await finalizeLegacyEmailVault(env, false);
+    expect(blockedFinalize).toEqual(expect.objectContaining({ finalized: false }));
+
+    const finalized = await finalizeLegacyEmailVault(env, true);
+    expect(finalized.plaintextRetained).toBe(false);
+    expect(finalized.verification.plaintextPlayerEmails).toBe(0);
+    expect(finalized.verification.plaintextChallengeEmails).toBe(0);
 
     const storedPlayer = await env.DB.prepare("SELECT id,username,email,email_verified,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
     expect(storedPlayer.username).toBe(username);
