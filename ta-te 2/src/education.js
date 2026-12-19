@@ -186,7 +186,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) 
     return json({ok:true});
   }
 
-  const deletionChallengeMatch=path.match(/^\\/api\\/owner\\/accounts\\/([a-f0-9-]{36})\\/deletion-challenge$/);
+  const deletionChallengeMatch=path.match(/^\/api\/owner\/accounts\/([a-f0-9-]{36})\/deletion-challenge$/);
   if(deletionChallengeMatch&&request.method==='POST') {
     if(request.headers.get('Origin')!==new URL(request.url).origin || request.headers.get('Sec-Fetch-Site')==='cross-site') return json({error:'origin_not_allowed'},403);
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
@@ -203,7 +203,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) 
       env.DB.prepare(`SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)`).bind(targetId,targetId,targetId).first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM class_teacher_invites WHERE invited_by=?').bind(targetId).first(),
     ]);
-    const challenge=token(32).toLowerCase();
+    const challenge=token(32);
     const challengeHash=await digest(challenge);
     const expiresAt=new Date(Date.now()+10*60*1000).toISOString();
     await env.DB.prepare('INSERT INTO owner_account_deletion_challenges (token_hash,actor_player_id,target_player_id,target_username,expires_at) VALUES (?,?,?,?,?)')
@@ -219,7 +219,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) 
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const challenge=String(data.challenge||'');
     const username=String(data.username||'');
-    if(!/^[a-f0-9]{64}$/.test(challenge)||username.length<3||username.length>20) return json({error:'deletion_confirmation_invalid'},400);
+    if(!/^[A-HJ-NP-Z2-9]{32}$/.test(challenge)||username.length<3||username.length>20) return json({error:'deletion_confirmation_invalid'},400);
     const challengeHash=await digest(challenge);
     const pending=await env.DB.prepare(`SELECT token_hash,target_player_id,target_username FROM owner_account_deletion_challenges
       WHERE token_hash=? AND actor_player_id=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(challengeHash,player.id).first();
