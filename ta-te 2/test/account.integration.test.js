@@ -28,7 +28,7 @@ describe("Ta-Te legal registration acknowledgements", () => {
     const username = "legal_" + crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const missing = await exports.default.fetch("https://ta-te.test/api/auth/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.240", "X-Test-Client": "legal-missing" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.240" },
       body: json({ username, password: "Rhythm-Tea-2026!" }),
     });
     expect(missing.status).toBe(400);
@@ -36,7 +36,7 @@ describe("Ta-Te legal registration acknowledgements", () => {
 
     const created = await api("/api/auth/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.241", "X-Test-Client": "legal-accepted" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.241" },
       body: json({ username, password: "Rhythm-Tea-2026!" }),
     });
     expect(created.status).toBe(201);
@@ -639,7 +639,7 @@ describe("registration rate limiting", () => {
     for (let i = 0; i < 11; i++) {
       const response = await api("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip, "X-Test-Client": "registration-limit-test" },
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
         body: json({
           username: "limited_" + i + "_" + crypto.randomUUID().replaceAll("-", "").slice(0, 5),
           password: "Rhythm-Tea-2026!",
