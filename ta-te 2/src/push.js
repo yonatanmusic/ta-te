@@ -89,9 +89,9 @@ export async function sendPushToPlayers(env,playerIds,payload){
  if(!ids.length)return {sent:0,failed:0,configured:true};
  const placeholders=ids.map(()=>'?').join(',');
  const rows=await env.DB.prepare('SELECT endpoint_hash,endpoint,p256dh,auth FROM push_subscriptions WHERE player_id IN ('+placeholders+')').bind(...ids).all();
- let sent=0,failed=0;
- await Promise.all((rows.results||[]).map(async row=>{try{const status=await sendOne(env,row,payload);if(status==='sent')sent++;}catch{failed++;}}));
- return {sent,failed,configured:true};
+ let sent=0,failed=0;const errors=[];
+ await Promise.all((rows.results||[]).map(async row=>{try{const status=await sendOne(env,row,payload);if(status==='sent')sent++;}catch(error){failed++;if(errors.length<3)errors.push(error instanceof Error?error.message:'push_send_failed');}}));
+ return {sent,failed,errors,configured:true};
 }
 export async function handlePushApi(request,env){
  const path=new URL(request.url).pathname;
@@ -122,9 +122,11 @@ export async function handlePushApi(request,env){
   return json({ok:true});
  }
  if(path==='/api/push/test'&&request.method==='POST'){
+  const existing=await env.DB.prepare('SELECT COUNT(*) AS count FROM push_subscriptions WHERE player_id=?').bind(player.id).first();
+  if(!Number(existing?.count||0))return json({error:'push_subscription_missing'},409);
   const result=await sendPushToPlayers(env,[player.id],{title:'Ta-Te notification test',body:'Push notifications are connected to this device.',url:'/education.html',tag:'ta-te-test'});
   if(!result.configured)return json({error:'push_not_configured'},503);
-  if(!result.sent)return json({error:'push_delivery_failed',failed:result.failed},502);
+  if(!result.sent)return json({error:'push_delivery_failed',reason:result.errors?.[0]||'no_delivery_confirmed',failed:result.failed},502);
   return json({ok:true,sent:result.sent});
  }
  return json({error:'not_found'},404);
