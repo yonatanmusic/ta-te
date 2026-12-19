@@ -107,7 +107,7 @@ function validPattern(pattern,meter,bars) {
   const ticks=pattern.reduce((sum,id)=>sum+CELLS[id].len,0);
   return ticks===barTicks(meter)*bars;
 }
-export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) {
+export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,recordingDeleter=deleteStudentRecording) {
   const path=new URL(request.url).pathname;
   if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')&&!path.startsWith('/api/recordings')) return null;
   if(request.method!=='GET') {
@@ -235,9 +235,8 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) 
       WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)
       OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?) ORDER BY storage_path`)
       .bind(target.id,target.id,target.id).all()).results||[];
-    if(recordings.length&&!env.SUPABASE_SECRET_KEY) return json({error:'recording_storage_not_configured'},503);
     try {
-      for(const recording of recordings) await deleteStudentRecording(env,recording.storage_path);
+      for(const recording of recordings) await recordingDeleter(env,recording.storage_path);
     } catch(error) {
       console.warn('Owner account deletion stopped during recording cleanup',{errorName:error instanceof Error?error.name:'UnknownError'});
       return json({error:'recording_cleanup_failed'},503);
