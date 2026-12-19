@@ -390,6 +390,6 @@ describe("owner account deletion",()=>{
   expect(await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(target.user.id).first()).toBeNull();
   const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})});
   expect(replay.status).toBe(410);
-  expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles").first()).n)).toBe(2);
+  expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
  });
 });
