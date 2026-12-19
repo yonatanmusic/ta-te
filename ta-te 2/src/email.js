@@ -1,4 +1,6 @@
 const encoder = new TextEncoder();
+const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const validAddress = (value) => typeof value === 'string' && value.length <= 254 && EMAIL_PATTERN.test(value);
 
 function base64Utf8(value) {
   const bytes = encoder.encode(String(value ?? ''));
