@@ -40,7 +40,7 @@ export function notifyError(message) {
   }, 3000);
 }
 
-export const button = (label, onclick, kind = '', extra = {})
+export const button = (label, onclick, kind = '', extra = {}) =>
   h('button', { type: 'button', class: `btn ${kind}`, onclick, ...extra }, label);
 
 export function cellBlock(id, words = true) {
