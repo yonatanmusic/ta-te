@@ -704,14 +704,21 @@ describe("unverified email ownership", () => {
   it("does not let an unverified registration squat on an email address", async () => {
     const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
     const email = "claim-" + suffix + "@example.com";
-    const registerWithEmail = (username) => api("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: json({ username, email, password: "Rhythm-Tea-2026!" }),
+    const accountEnv = Object.assign(Object.create(env), {
+      EMAIL_VAULT_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     });
+    let syntheticIp = 1;
+    const registerWithEmail = (username) => handleAccountApi(new Request("https://ta-te.test/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2." + syntheticIp++ },
+      body: json({
+        username, email, password: "Rhythm-Tea-2026!",
+        termsAccepted: true, privacyAcknowledged: true, agePermissionConfirmed: true,
+      }),
+    }), accountEnv);
 
     const first = await registerWithEmail("cf_" + suffix);
-    if (first.status !== 201) throw new Error("first registration failed: " + JSON.stringify(await first.json()));
+    expect(first.status).toBe(201);
     const firstUser = (await first.json()).user;
     const second = await registerWithEmail("cs_" + suffix);
     expect(second.status).toBe(201);
@@ -732,11 +739,11 @@ describe("unverified email ownership", () => {
         .bind(secondTokenHash, secondUser.id, expiresAt, await encryptEmail(env, email, "email_challenges:" + secondTokenHash), lookupHash),
     ]);
 
-    const verify = (token) => api("/api/auth/verify-email", {
+    const verify = (token) => handleAccountApi(new Request("https://ta-te.test/api/auth/verify-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: json({ token }),
-    });
+    }), accountEnv);
     expect((await verify(firstToken)).status).toBe(200);
     const secondVerification = await verify(secondToken);
     expect(secondVerification.status).toBe(400);
