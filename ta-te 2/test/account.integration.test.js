@@ -77,7 +77,7 @@ describe("Ta-Te account and progression API", () => {
     expect(prepared.complete).toBe(true);
     const beforeFinalize = await env.DB.prepare("SELECT email,email_ciphertext,email_lookup_hash,email_key_version FROM players WHERE id=?").bind(player.id).first();
     expect(beforeFinalize.email).toBe(email);
-    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\\./);
+    expect(beforeFinalize.email_ciphertext).toMatch(/^v1\./);
     expect(beforeFinalize.email_lookup_hash).toBeTruthy();
     expect(beforeFinalize.email_key_version).toBe(1);
 
