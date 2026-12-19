@@ -724,7 +724,7 @@ describe("unverified email ownership", () => {
     expect(second.status).toBe(201);
     const secondUser = (await second.json()).user;
 
-    const lookupHash = await emailLookupHash(env, email);
+    const lookupHash = await emailLookupHash(accountEnv, email);
     const firstToken = "a".repeat(64);
     const secondToken = "b".repeat(64);
     const firstTokenHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(firstToken)))]
@@ -734,7 +734,7 @@ describe("unverified email ownership", () => {
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,'verify',?,?,?,1)")
-        .bind(firstTokenHash, firstUser.id, expiresAt, await encryptEmail(env, email, "email_challenges:" + firstTokenHash), lookupHash),
+        .bind(firstTokenHash, firstUser.id, expiresAt, await encryptEmail(accountEnv, email, "email_challenges:" + firstTokenHash), lookupHash),
       env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,'verify',?,?,?,1)")
         .bind(secondTokenHash, secondUser.id, expiresAt, await encryptEmail(env, email, "email_challenges:" + secondTokenHash), lookupHash),
     ]);
