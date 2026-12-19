@@ -314,7 +314,7 @@ async function load(){
         confirmButton.disabled=true;
         try{
          await api('/api/owner/accounts/delete',{challenge:prepared.challenge,username:usernameInput.value});
-         dialog.close();notifyError(tr('Account deleted.','החשבון נמחק.'));load();
+         dialog.close();load().then(()=>root.prepend(statusBox(tr('Account deleted.','החשבון נמחק.'))));
         }catch(error){confirmButton.disabled=false;message.textContent=fail(error)||tr('Deletion was not completed.','המחיקה לא הושלמה.');}
        });
        confirmButton.disabled=true;
@@ -341,6 +341,7 @@ async function load(){
        dialog.showModal();
       }catch(error){fail(error);}
      });
+     deleteButton.disabled=u.id===me.playerId;
      tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages+'/30'),el('td',{},u.activityCount||0),el('td',{},activityLabel(u.lastActivity)),el('td',{},[u.isOwner?tr('Owner','בעלים'):null,u.isTeacher?tr('Teacher','מורה'):null].filter(Boolean).join(' · ')||tr('Student','תלמיד')),el('td',{},details),el('td',{},deleteButton)));
     }
     table.append(tbody);users.append(table);
