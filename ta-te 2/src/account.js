@@ -508,7 +508,7 @@ export async function handleAccountApi(request, env) {
             .bind(id, username, emailCiphertext, emailHash, email ? 1 : null, hash, salt),
           env.DB.prepare('INSERT INTO player_progress (player_id, unlocked_stage, rhythm_points, settings_json) VALUES (?, ?, ?, ?)')
             .bind(id, initial.unlockedStage, initial.rhythmPoints, JSON.stringify(initial.settings)),
-          env.DB.prepare('INSERT INTO account_legal_acceptances (player_id, terms_version, privacy_version, age_permission_confirmed) VALUES (?, ?, ?, 1)')
+          env.DB.prepare('INSERT INTO account_legal_acceptances (player_id, terms_version, privacy_version, age_or_guardian_confirmed) VALUES (?, ?, ?, 1)')
             .bind(id, TERMS_VERSION, PRIVACY_VERSION),
         ];
         for (const planet of initial.planets) {
