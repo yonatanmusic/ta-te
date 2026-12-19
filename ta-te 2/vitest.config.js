@@ -7,7 +7,7 @@ export default defineConfig({
       const migrations = await readD1Migrations("./migrations");
       return {
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations, EMAIL_VAULT_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", TESTING: "1" } },
+        miniflare: { bindings: { TEST_MIGRATIONS: migrations, EMAIL_VAULT_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", TESTING: "1", ENVIRONMENT: "test" } },
       };
     }),
   ],
