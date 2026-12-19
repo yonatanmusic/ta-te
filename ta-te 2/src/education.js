@@ -203,6 +203,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
       env.DB.prepare(`SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)`).bind(targetId,targetId,targetId).first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM class_teacher_invites WHERE invited_by=?').bind(targetId).first(),
     ]);
+    await env.DB.prepare(`DELETE FROM owner_account_deletion_challenges WHERE expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') OR actor_player_id=?`).bind(player.id).run();
     const challenge=token(32);
     const challengeHash=await digest(challenge);
     const expiresAt=new Date(Date.now()+10*60*1000).toISOString();
