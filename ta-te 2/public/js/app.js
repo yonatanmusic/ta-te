@@ -1,5 +1,5 @@
 import { t, lang, setLang, store } from './i18n.js?v=23';
-import { h, button, cellBlock, cellName } from './ui.js';
+import { h, button, cellBlock, cellName } from './ui.js?v=2';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
 import { play } from './audio.js?v=25';
