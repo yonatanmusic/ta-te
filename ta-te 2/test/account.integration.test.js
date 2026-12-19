@@ -371,7 +371,7 @@ describe("Ta-Te account and progression API", () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: json({ username: "second_" + suffix, password: "Rhythm-Tea-2026!" }),
     });
-    expect(first.status, JSON.stringify(await first.clone().json())).toBe(201);
+    if (first.status !== 201) throw new Error("first registration failed: " + JSON.stringify(await first.json()));
     expect(second.status).toBe(201);
     const firstCookie = first.headers.get("Set-Cookie")?.split(";")[0];
     const secondCookie = second.headers.get("Set-Cookie")?.split(";")[0];
