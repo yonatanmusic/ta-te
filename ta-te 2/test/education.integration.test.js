@@ -8,7 +8,7 @@ const json=value=>JSON.stringify(value);
 let registrationIp=1;
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
- const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp,"CF-Connecting-IP":"203.0.113."+registrationIp++},body:json({username,password:"Rhythm-Tea-2026!",termsAccepted:true,privacyAcknowledged:true,agePermissionConfirmed:true})});
+ const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp++},body:json({username,password:"Rhythm-Tea-2026!",termsAccepted:true,privacyAcknowledged:true,agePermissionConfirmed:true})});
  expect(r.status).toBe(201);
  return {user:(await r.json()).user,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};
 };
