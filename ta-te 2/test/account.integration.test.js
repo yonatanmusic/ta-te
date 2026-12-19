@@ -84,10 +84,7 @@ describe("Ta-Te account and progression API", () => {
     const verified = await verifyLegacyEmailVault(env);
     expect(verified.valid).toBe(true);
 
-    const blockedFinalize = await finalizeLegacyEmailVault(env, false);
-    expect(blockedFinalize).toEqual(expect.objectContaining({ finalized: false }));
-
-    const finalized = await finalizeLegacyEmailVault(env, true);
+    const finalized = await finalizeLegacyEmailVault(env);
     expect(finalized.plaintextRetained).toBe(false);
     expect(finalized.verification.plaintextPlayerEmails).toBe(0);
     expect(finalized.verification.plaintextChallengeEmails).toBe(0);
