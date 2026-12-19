@@ -1,7 +1,7 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail, isGmailConfigured } from './email.js';
 import { allowRateLimitedAction } from './account.js';
-import { playerEmail, migrateLegacyEmailBatch } from './email-vault.js';
+import { playerEmail } from './email-vault.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 import { sendPushToPlayers } from './push.js';
 
@@ -294,12 +294,6 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
 
   if(path==='/api/owner/overview'&&request.method==='GET') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
-    // Idempotently encrypt a small batch of legacy email values while the owner dashboard is used.
-    let emailVaultMigration=null;
-    if(env.EMAIL_VAULT_KEY) {
-      try { emailVaultMigration=await migrateLegacyEmailBatch(env,50); }
-      catch(error) { console.warn('Email vault migration batch failed',{errorName:error instanceof Error?error.name:'UnknownError'}); }
-    }
     const [users,applications,classes,stageRows,stageEvents,assignmentEvents,userActivity,activeUserTimeline,accountCreationTimeline,assignmentSummary,recordingSummary,membershipSummary,emailVerification]=await Promise.all([
       env.DB.prepare(`SELECT p.id,p.username,pp.unlocked_stage,pp.rhythm_points,pp.settings_json,pp.updated_at,
         (SELECT COUNT(*) FROM planet_progress x WHERE x.player_id=p.id AND x.best_stars>0) AS completed_stages,
@@ -352,7 +346,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
     const mappedUsers=rows.map(r=>{let s={};try{s=JSON.parse(r.settings_json||'{}')}catch{};return {id:r.id,username:r.username,displayName:clean(s.name||r.username,30),level:Math.min(8,Math.max(1,Number(s.level||1))),unlockedStage:Number(r.unlocked_stage||1),rhythmPoints:Number(r.rhythm_points||0),completedStages:Number(r.completed_stages||0),totalAttempts:Number(r.total_attempts||0),totalStars:Number(r.total_stars||0),assignmentCompletions:Number(r.assignment_completions||0),activityCount:activityMap.get(r.id)?.count||0,lastActivity:activityMap.get(r.id)?.lastActivity||r.updated_at||null,stageProgress:stageMap.get(r.id)||[],isTeacher:Boolean(r.is_teacher),isOwner:Boolean(r.is_owner),updatedAt:r.updated_at||null};});
     const levelDistribution=Array.from({length:8},(_,i)=>({level:i+1,students:mappedUsers.filter(u=>u.level===i+1).length}));
     const createdByDay=(accountCreationTimeline.results||[]).map(x=>({day:x.day,accounts:Number(x.n)||0}));
-    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),emailVaultMigration,analytics:{
+    return json({users:mappedUsers,applications:applications.results||[],classCount:Number(classes?.n||0),analytics:{
       levelDistribution,progressTimeline:[...trend.values()].sort((a,b)=>a.day.localeCompare(b.day)),
       activeUserTimeline:[...activeByDay.entries()].map(([day,activeUsers])=>({day,activeUsers})).sort((a,b)=>a.day.localeCompare(b.day)),
       accountCreationTimeline:createdByDay,activeUsers30d:mappedUsers.filter(u=>u.activityCount>0&&u.lastActivity&&Date.parse(u.lastActivity)>=Date.now()-30*86400000).length,
@@ -534,6 +528,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
   if(join) {
     let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
     const code=clean(data.code,16).toUpperCase();
+    if(!await allowRateLimitedAction(env,request,'CLASS_CODE_LIMITER','class-code-guess','class-code-guess:'+player.id)) return json({error:'join_request_rate_limited'},429,{'Retry-After':'120'});
     if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return json({error:'class_code_invalid'},400);
     const klass=await env.DB.prepare('SELECT id,name,is_open FROM classes WHERE join_code_hash=?').bind(await digest(code)).first();
     if(!klass||!klass.is_open) return json({error:'class_not_found_or_closed'},404);
