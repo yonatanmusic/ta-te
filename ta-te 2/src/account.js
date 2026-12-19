@@ -100,7 +100,7 @@ const body = async (request) => {
 };
 const cleanName = (value) => String(value || '').trim().toLowerCase();
 const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
-const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^\`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_\`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 export const validEmail = (value) => !value || (value.length <= 254 && EMAIL_PATTERN.test(value));
 const result = (r) => r?.results || [];
 
