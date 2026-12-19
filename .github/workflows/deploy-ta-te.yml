@@ -102,6 +102,14 @@ jobs:
           workingDirectory: "ta-te 2"
           command: whoami
 
+      - name: Apply pending production D1 migrations
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: "c22e2e2186c33f01d578f0c0af2add22"
+          workingDirectory: "ta-te 2"
+          command: d1 migrations apply ta-te-progress --remote
+
       - name: Deploy existing Production Worker
         uses: cloudflare/wrangler-action@v4
         with:

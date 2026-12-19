@@ -6,7 +6,7 @@ import { play } from './audio.js?v=25';
 import { practice } from './practice.js?v=25';
 import { battle } from './battle.js?v=20';
 import { galaxy } from './galaxy.js?v=20';
-import { accountPage } from './account.js?v=25';
+import { accountPage } from './account.js?v=26';
 import { shopPage } from './shop.js?v=20';
 import { STAGES } from './battle-rules.js';
 import { hostSetup, joinSetup, game } from './party.js';

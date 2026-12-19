@@ -1,4 +1,4 @@
-import { t, lang, store } from './i18n.js?v=23';
+import { t, lang, store } from './i18n.js?v=24';
 import { h, button } from './ui.js';
 import { teaName } from './galaxy.js?v=20';
 import { pushSettingsPanel } from './push.js';
@@ -83,6 +83,7 @@ function passwordField(label, input) {
 function errorText(error) {
   const messages = {
     username_invalid: 'accountUsernameInvalid',
+    legal_acceptance_required: 'accountLegalAcceptanceRequired',
     password_invalid: 'accountPasswordInvalid',
     email_invalid: 'accountEmailInvalid',
     account_exists: 'accountExists',
@@ -195,6 +196,11 @@ export function accountPage(root) {
       const username = h('input', { name: 'username', required: true, minlength: '3', maxlength: '20', autocomplete: 'username', placeholder: t('username'), value: formValues.username });
       const email = h('input', { name: 'email', type: 'email', maxlength: '254', autocomplete: 'email', placeholder: t('emailOptional'), value: formValues.email });
       const guestImport = h('label', { class: 'guest-import-option' }, h('input', { type: 'checkbox', name: 'importGuestProgress' }), h('span', {}, t('guestImportLabel')));
+      const legalConsents = mode === 'register' ? [
+        h('label', { class: 'legal-consent-option' }, h('input', { type: 'checkbox', name: 'termsAccepted', required: true }), h('span', {}, t('accountTermsBefore'), h('a', { class: 'legal-consent-link', href: '/terms.html', target: '_blank', rel: 'noopener' }, t('accountTermsLink')))),
+        h('label', { class: 'legal-consent-option' }, h('input', { type: 'checkbox', name: 'privacyAcknowledged', required: true }), h('span', {}, t('accountPrivacyBefore'), h('a', { class: 'legal-consent-link', href: '/privacy.html', target: '_blank', rel: 'noopener' }, t('accountPrivacyLink')))),
+        h('label', { class: 'legal-consent-option' }, h('input', { type: 'checkbox', name: 'agePermissionConfirmed', required: true }), h('span', {}, t('accountGuardianConsent'))),
+      ] : null;
       const password = h('input', { name: 'password', type: 'password', required: true, minlength: '10', maxlength: '128', autocomplete: mode === 'register' ? 'new-password' : 'current-password', placeholder: t('password'), value: formValues.password });
       const identifier = h('input', { name: 'identifier', required: true, autocomplete: 'username', placeholder: t('usernameOrVerifiedEmail'), value: formValues.identifier });
       const form = h('form', { class: 'account-form', onsubmit: async (event) => {
@@ -212,6 +218,9 @@ export function accountPage(root) {
                 username: data.get('username'),
                 email: data.get('email'),
                 password: data.get('password'),
+                termsAccepted: data.get('termsAccepted') === 'on',
+                privacyAcknowledged: data.get('privacyAcknowledged') === 'on',
+                agePermissionConfirmed: data.get('agePermissionConfirmed') === 'on',
                 guestProgress: importingGuest ? guestSnapshot() : undefined,
               })
             : await request('/api/auth/login', { identifier: data.get('identifier'), password: data.get('password') });
@@ -239,6 +248,7 @@ export function accountPage(root) {
         passwordField(t('password'), password),
         h('p', { class: 'account-help' }, mode === 'register' ? t('accountPasswordHelp') : t('accountEmailLoginHelp')),
         mode === 'register' ? guestImport : null,
+        ...(legalConsents || []),
         button(busy ? t('pleaseWait') : t(mode === 'register' ? 'createAccount' : 'signIn'), () => {}, 'primary', { type: 'submit', disabled: busy }));
       root.replaceChildren(title, h('section', { class: 'panel account-panel' },
         h('div', { class: 'account-tabs' },

@@ -172,6 +172,9 @@ async function clearLoginAttempts(env, request, identifier) {
   await env.DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').bind(key).run();
 }
 
+const TERMS_VERSION = '2026-12-19';
+const PRIVACY_VERSION = '2026-12-19';
+
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
@@ -475,6 +478,9 @@ export async function handleAccountApi(request, env) {
     if (!validName(username)) return json({ error: 'username_invalid' }, 400);
     if (password.length < 10 || password.length > 128) return json({ error: 'password_invalid' }, 400);
     if (!validEmail(email)) return json({ error: 'email_invalid' }, 400);
+    if (data.termsAccepted !== true || data.privacyAcknowledged !== true || data.agePermissionConfirmed !== true) {
+      return json({ error: 'legal_acceptance_required' }, 400);
+    }
     const guestProgress = data.guestProgress == null ? null : normalizeGuestProgress(data.guestProgress);
     if (data.guestProgress != null && !guestProgress) return json({ error: 'guest_progress_invalid' }, 400);
     const registrationKey = 'registration';
@@ -502,6 +508,8 @@ export async function handleAccountApi(request, env) {
             .bind(id, username, emailCiphertext, emailHash, email ? 1 : null, hash, salt),
           env.DB.prepare('INSERT INTO player_progress (player_id, unlocked_stage, rhythm_points, settings_json) VALUES (?, ?, ?, ?)')
             .bind(id, initial.unlockedStage, initial.rhythmPoints, JSON.stringify(initial.settings)),
+          env.DB.prepare('INSERT INTO account_legal_acceptances (player_id, terms_version, privacy_version, age_or_guardian_confirmed) VALUES (?, ?, ?, 1)')
+            .bind(id, TERMS_VERSION, PRIVACY_VERSION),
         ];
         for (const planet of initial.planets) {
           statements.push(env.DB.prepare(`INSERT INTO planet_progress (player_id, stage_id, best_stars, attempts, first_blessed_at)
