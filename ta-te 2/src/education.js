@@ -107,7 +107,7 @@ function validPattern(pattern,meter,bars) {
   const ticks=pattern.reduce((sum,id)=>sum+CELLS[id].len,0);
   return ticks===barTicks(meter)*bars;
 }
-export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) {
+export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,recordingDeleter=deleteStudentRecording) {
   const path=new URL(request.url).pathname;
   if(!path.startsWith('/api/education')&&!path.startsWith('/api/owner')&&!path.startsWith('/api/classes')&&!path.startsWith('/api/assignments')&&!path.startsWith('/api/recordings')) return null;
   if(request.method!=='GET') {
@@ -184,6 +184,78 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail) 
     ]);
     if(!Number(result?.[0]?.meta?.changes||0)) return json({error:'last_owner_required'},409);
     return json({ok:true});
+  }
+
+  const deletionChallengeMatch=path.match(/^\/api\/owner\/accounts\/([a-f0-9-]{36})\/deletion-challenge$/);
+  if(deletionChallengeMatch&&request.method==='POST') {
+    if(request.headers.get('Origin')!==new URL(request.url).origin || request.headers.get('Sec-Fetch-Site')==='cross-site') return json({error:'origin_not_allowed'},403);
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    const targetId=deletionChallengeMatch[1];
+    if(targetId===player.id) return json({error:'cannot_delete_signed_in_owner'},409);
+    const target=await env.DB.prepare('SELECT id,username FROM players WHERE id=?').bind(targetId).first();
+    if(!target) return json({error:'account_not_found'},404);
+    const targetIsOwner=Boolean(await isOwner(env,targetId));
+    const ownerCount=await env.DB.prepare('SELECT COUNT(*) AS n FROM owner_roles').first();
+    if(targetIsOwner&&Number(ownerCount?.n||0)<=1) return json({error:'last_owner_required'},409);
+    const [classes,assignments,recordings,invites]=await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) AS n FROM classes WHERE created_by=?').bind(targetId).first(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM class_assignments WHERE created_by=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)').bind(targetId,targetId).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)`).bind(targetId,targetId,targetId).first(),
+      env.DB.prepare('SELECT COUNT(*) AS n FROM class_teacher_invites WHERE invited_by=?').bind(targetId).first(),
+    ]);
+    await env.DB.prepare(`DELETE FROM owner_account_deletion_challenges WHERE expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') OR actor_player_id=?`).bind(player.id).run();
+    const challenge=token(32);
+    const challengeHash=await digest(challenge);
+    const expiresAt=new Date(Date.now()+10*60*1000).toISOString();
+    await env.DB.prepare('INSERT INTO owner_account_deletion_challenges (token_hash,actor_player_id,target_player_id,target_username,expires_at) VALUES (?,?,?,?,?)')
+      .bind(challengeHash,player.id,target.id,target.username,expiresAt).run();
+    return json({challenge,expiresAt,target:{id:target.id,username:target.username,isOwner:targetIsOwner},impact:{
+      classes:Number(classes?.n||0),assignments:Number(assignments?.n||0),recordings:Number(recordings?.n||0),invitations:Number(invites?.n||0)
+    }},201);
+  }
+
+  if(path==='/api/owner/accounts/delete'&&request.method==='POST') {
+    if(request.headers.get('Origin')!==new URL(request.url).origin || request.headers.get('Sec-Fetch-Site')==='cross-site') return json({error:'origin_not_allowed'},403);
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    let data;try{data=await body(request);}catch{return json({error:'invalid_request'},400);}
+    const challenge=String(data.challenge||'');
+    const username=String(data.username||'');
+    if(!/^[A-HJ-NP-Z2-9]{32}$/.test(challenge)||username.length<3||username.length>20) return json({error:'deletion_confirmation_invalid'},400);
+    const challengeHash=await digest(challenge);
+    const pending=await env.DB.prepare(`SELECT token_hash,target_player_id,target_username FROM owner_account_deletion_challenges
+      WHERE token_hash=? AND actor_player_id=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(challengeHash,player.id).first();
+    if(!pending) return json({error:'deletion_challenge_expired'},410);
+    if(username!==pending.target_username) return json({error:'deletion_username_mismatch'},400);
+    const target=await env.DB.prepare('SELECT id,username FROM players WHERE id=?').bind(pending.target_player_id).first();
+    if(!target||target.username!==pending.target_username) return json({error:'account_not_found'},404);
+    if(target.id===player.id) return json({error:'cannot_delete_signed_in_owner'},409);
+    const targetIsOwner=Boolean(await isOwner(env,target.id));
+    const ownerCount=await env.DB.prepare('SELECT COUNT(*) AS n FROM owner_roles').first();
+    if(targetIsOwner&&Number(ownerCount?.n||0)<=1) return json({error:'last_owner_required'},409);
+    const recordings=(await env.DB.prepare(`SELECT id,storage_path FROM student_recordings
+      WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)
+      OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?) ORDER BY storage_path`)
+      .bind(target.id,target.id,target.id).all()).results||[];
+    try {
+      for(const recording of recordings) await recordingDeleter(env,recording.storage_path);
+    } catch(error) {
+      console.warn('Owner account deletion stopped during recording cleanup',{errorName:error instanceof Error?error.name:'UnknownError'});
+      return json({error:'recording_cleanup_failed'},503);
+    }
+    try {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM class_teacher_invites WHERE invited_by=?').bind(target.id),
+        env.DB.prepare('DELETE FROM owner_role_audit WHERE actor_player_id=? OR target_player_id=?').bind(target.id,target.id),
+        env.DB.prepare('DELETE FROM classes WHERE created_by=?').bind(target.id),
+        env.DB.prepare('DELETE FROM class_assignments WHERE created_by=?').bind(target.id),
+        env.DB.prepare('DELETE FROM owner_account_deletion_challenges WHERE target_player_id=? OR token_hash=?').bind(target.id,challengeHash),
+        env.DB.prepare('DELETE FROM players WHERE id=?').bind(target.id),
+      ]);
+    } catch(error) {
+      console.error('Owner account deletion database cleanup failed',{errorName:error instanceof Error?error.name:'UnknownError'});
+      return json({error:'account_deletion_failed'},503);
+    }
+    return json({ok:true,deletedUsername:target.username,recordingsDeleted:recordings.length});
   }
 
   if(path==='/api/owner/email-test'&&request.method==='POST') {

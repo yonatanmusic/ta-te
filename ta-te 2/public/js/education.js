@@ -50,6 +50,13 @@ const errorMessage={
  already_owner:'That account is already an Owner.',
  account_not_found:'No account with that username was found.',
  last_owner_required:'At least one Owner must remain.',
+ cannot_delete_signed_in_owner:'You cannot delete the Owner account you are currently using.',
+ deletion_confirmation_invalid:'The deletion confirmation is invalid. Start again.',
+ deletion_challenge_expired:'The deletion confirmation expired. Start again.',
+ deletion_username_mismatch:'The username does not match. Nothing was deleted.',
+ recording_storage_not_configured:'Recording storage is not configured; the account was not deleted.',
+ recording_cleanup_failed:'Some recordings could not be removed. The account was not deleted; please retry.',
+ account_deletion_failed:'The account could not be fully deleted. Please retry or contact support.',
  owner_not_found:'That account is not an Owner.',
  teacher_access_required:'Teacher permission is required.',
  application_pending:'You already have a pending teacher application.',
@@ -286,18 +293,58 @@ async function load(){
     apps.append(row);
    }
    const users=card(tr('Account activity','פעילות חשבונות'));
-   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Account','חשבון'),tr('Level','רמה'),tr('Stages','שלבים'),tr('Practice events','אירועי תרגול'),tr('Last activity','פעילות אחרונה'),tr('Roles','תפקידים'),tr('Details','פירוט')].map(x=>el('th',{},x)))));
-   const tbody=el('tbody');
-   for(const u of owner.users){
-    const stageTable=el('table',{},el('thead',{},el('tr',{},...[tr('Stage','שלב'),tr('Best stars','כוכבים'),tr('Attempts','ניסיונות')].map(x=>el('th',{},x)))));
-    const stageBody=el('tbody');
-    for(const stage of (u.stageProgress||[]))stageBody.append(el('tr',{},el('td',{},stage.stage),el('td',{},stage.bestStars+'/3'),el('td',{},stage.attempts)));
-    if(!u.stageProgress?.length)stageBody.append(el('tr',{},el('td',{colSpan:'3'},tr('No recorded stage attempts yet.','עדיין אין ניסיונות מתועדים.'))));
-    stageTable.append(stageBody);
-    const details=el('details',{},el('summary',{},tr('View stage breakdown','הצגת פירוט השלבים')),stageTable);
-    tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages+'/30'),el('td',{},u.activityCount||0),el('td',{},activityLabel(u.lastActivity)),el('td',{},[u.isOwner?tr('Owner','בעלים'):null,u.isTeacher?tr('Teacher','מורה'):null].filter(Boolean).join(' · ')||tr('Student','תלמיד')),el('td',{},details)));
-   }
-   table.append(tbody);users.append(table);
+   const table=el('table',{},el('thead',{},el('tr',{},...[tr('Account','חשבון'),tr('Level','רמה'),tr('Stages','שלבים'),tr('Practice events','אירועי תרגול'),tr('Last activity','פעילות אחרונה'),tr('Roles','תפקידים'),tr('Details','פירוט'),tr('Danger zone','פעולות בלתי הפיכות')].map(x=>el('th',{},x)))));
+    const tbody=el('tbody');
+    for(const u of owner.users){
+     const stageTable=el('table',{},el('thead',{},el('tr',{},...[tr('Stage','שלב'),tr('Best stars','כוכבים'),tr('Attempts','ניסיונות')].map(x=>el('th',{},x)))));
+     const stageBody=el('tbody');
+     for(const stage of (u.stageProgress||[]))stageBody.append(el('tr',{},el('td',{},stage.stage),el('td',{},stage.bestStars+'/3'),el('td',{},stage.attempts)));
+     if(!u.stageProgress?.length)stageBody.append(el('tr',{},el('td',{colSpan:'3'},tr('No recorded stage attempts yet.','עדיין אין ניסיונות מתועדים.'))));
+     stageTable.append(stageBody);
+     const details=el('details',{},el('summary',{},tr('View stage breakdown','הצגת פירוט השלבים')),stageTable);
+     const deleteButton=action(tr('Permanently delete','מחיקה לצמיתות'),async()=>{
+      try{
+       const prepared=await api('/api/owner/accounts/'+u.id+'/deletion-challenge',{});
+       const dialog=el('dialog',{className:'account-delete-dialog'});
+       const close=action(tr('Cancel','ביטול'),()=>dialog.close());
+       const usernameInput=el('input',{type:'text',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:u.username,required:true});
+       const acknowledged=el('input',{type:'checkbox'});
+       const message=el('p',{className:'education-notice','aria-live':'polite'});
+       const confirmButton=action(tr('Delete account permanently','מחיקת החשבון לצמיתות'),async()=>{
+        confirmButton.disabled=true;
+        try{
+         await api('/api/owner/accounts/delete',{challenge:prepared.challenge,username:usernameInput.value});
+         dialog.close();load().then(()=>root.prepend(statusBox(tr('Account deleted.','החשבון נמחק.'))));
+        }catch(error){confirmButton.disabled=false;message.textContent=fail(error)||tr('Deletion was not completed.','המחיקה לא הושלמה.');}
+       });
+       confirmButton.disabled=true;
+       const updateConfirm=()=>{confirmButton.disabled=usernameInput.value!==u.username||!acknowledged.checked;};
+       usernameInput.addEventListener('input',updateConfirm);
+       acknowledged.addEventListener('change',updateConfirm);
+       dialog.append(
+        el('h2',{},tr('Permanently delete account?','למחוק את החשבון לצמיתות?')),
+        el('p',{},tr('This cannot be undone. The following related data will also be removed:','אי אפשר לבטל את הפעולה. הנתונים הקשורים הבאים יימחקו גם הם:')),
+        el('ul',{},
+         el('li',{},prepared.impact.classes+' '+tr('classes created by this account (including their class data)','כיתות שנוצרו בחשבון זה (כולל נתוני הכיתה)')),
+         el('li',{},prepared.impact.assignments+' '+tr('assignments created by this account or in its classes','משימות שנוצרו בחשבון זה או בכיתות שלו')),
+         el('li',{},prepared.impact.recordings+' '+tr('recordings affected, including recordings by other students in deleted classes/assignments','הקלטות שיושפעו, כולל הקלטות של תלמידים אחרים בכיתות או במשימות שיימחקו')),
+         el('li',{},prepared.impact.invitations+' '+tr('teacher invitations sent by this account','הזמנות מורים שנשלחו מחשבון זה'))
+        ),
+        el('p',{className:'education-muted'},tr('The account, password, recovery details, sessions, progress, roles, memberships, and related records will also be removed. This confirmation expires in 10 minutes.','החשבון, הסיסמה, פרטי השחזור, ההפעלות, ההתקדמות, התפקידים, החברויות והרשומות הקשורות יימחקו גם הם. אישור המחיקה יפוג בעוד 10 דקות.')),
+        field(tr('Type the exact username to continue: ','יש להקליד את שם המשתמש המדויק כדי להמשיך: ')+u.username,usernameInput),
+        el('label',{className:'account-delete-ack'},acknowledged,tr('I understand that this is permanent and may remove classes, assignments, and recordings belonging to other students.','אני מבין/ה שהפעולה לצמיתות ועלולה למחוק כיתות, משימות והקלטות השייכות גם לתלמידים אחרים.')),
+        message,
+        el('div',{className:'education-actions'},close,confirmButton)
+       );
+       document.body.append(dialog);
+       dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+       dialog.showModal();
+      }catch(error){fail(error);}
+     });
+     deleteButton.disabled=u.id===me.playerId;
+     tbody.append(el('tr',{},el('td',{},u.displayName+' (@'+u.username+')'),el('td',{},u.level),el('td',{},u.completedStages+'/30'),el('td',{},u.activityCount||0),el('td',{},activityLabel(u.lastActivity)),el('td',{},[u.isOwner?tr('Owner','בעלים'):null,u.isTeacher?tr('Teacher','מורה'):null].filter(Boolean).join(' · ')||tr('Student','תלמיד')),el('td',{},details),el('td',{},deleteButton)));
+    }
+    table.append(tbody);users.append(table);
    sections.push(el('div',{className:'education-grid'},apps,users));
    sections.push(el('div',{className:'education-grid'},ownerManagement,notificationCard));
   }
