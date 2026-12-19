@@ -15,6 +15,31 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+// Short-lived, in-app error toasts. Kept separate from browser push notifications.
+export function notifyError(message) {
+  const text = String(message || '').trim();
+  if (!text) return;
+  let host = document.querySelector('.toast-stack');
+  if (!host) {
+    host = document.createElement('div');
+    host.className = 'toast-stack';
+    host.setAttribute('aria-live', 'assertive');
+    host.setAttribute('aria-relevant', 'additions');
+    document.body.append(host);
+  }
+  const toast = document.createElement('div');
+  toast.className = 'error-toast';
+  toast.setAttribute('role', 'alert');
+  toast.textContent = text;
+  host.append(toast);
+  while (host.children.length > 3) host.firstElementChild.remove();
+  requestAnimationFrame(() => toast.classList.add('is-visible'));
+  setTimeout(() => {
+    toast.classList.remove('is-visible');
+    setTimeout(() => toast.remove(), 180);
+  }, 3000);
+}
+
 export const button = (label, onclick, kind = '', extra = {}) =>
   h('button', { type: 'button', class: `btn ${kind}`, onclick, ...extra }, label);
 

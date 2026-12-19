@@ -2,6 +2,7 @@ import { CELLS, slots, WORDS } from './rhythm.js';
 import { t, lang, setLang, store } from './i18n.js?v=23';
 import { logo } from './logo.js';
 import { pushSettingsPanel } from './push.js?v=2';
+import { notifyError } from './ui.js?v=2';
 const top=document.querySelector('#top');
 const theme=()=>document.documentElement.dataset.theme;
 function setTheme(next){document.documentElement.dataset.theme=next;store.set('theme',next);}
@@ -62,8 +63,8 @@ const errorMessage={
  assignment_invalid:'Please check the rhythm, meter, level, and assignment settings.',
  username_invalid:'Enter a valid username (3–20 letters, numbers, _ or -).'
 };
-function fail(error){return errorMessage[error.message]||error.message.replaceAll('_',' ');}
-function statusBox(message){return el('p',{className:'education-notice','aria-live':'polite'},message);}
+function fail(error){const message=errorMessage[error.message]||error.message.replaceAll('_',' ');notifyError(message);return '';}
+function statusBox(message){return message?el('p',{className:'education-notice','aria-live':'polite'},message):el('span',{'aria-hidden':'true'});}
 function renderClasses(classes,isTeacher){
  const wrap=el('div',{className:'education-list'});
  for(const c of classes){

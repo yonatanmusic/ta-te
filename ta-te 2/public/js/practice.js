@@ -3,7 +3,7 @@ import { generate, makeOptions, same, noteList, palette, barTicks, CELLS, METERS
 import { play, openMic, tapSound, audio } from './audio.js?v=25';
 import { detectOnsets, score } from './listen.js';
 import { fits, full } from './slots.js';
-import { h, button, strip, choices, cellBlock, cellName, meterSelect } from './ui.js';
+import { h, button, strip, choices, cellBlock, cellName, meterSelect, notifyError } from './ui.js?v=2';
 
 const PRACTICE_DAILY_CAP = 40;
 async function earnPracticePoints(requested) {
@@ -109,7 +109,8 @@ export function practice(root, mode, assignment = null) {
       if (useMic) {
         let opened;
         try { opened = await openMic(); } catch {
-          result.replaceChildren(h('p', {}, t('noMic')), button(t('withoutMic'), () => begin(false)));
+          notifyError(t('noMic'));
+          result.replaceChildren(button(t('withoutMic'), () => begin(false)));
           return;
         }
         if (mine !== run) { opened.cancel(); return; }
@@ -154,7 +155,7 @@ export function practice(root, mode, assignment = null) {
       let reward = { earned: 0, capped: false };
       if (requestedReward) {
         try { reward = await earnPracticePoints(requestedReward); }
-        catch { /* A reward-service hiccup must not discard a scored assignment repetition. */ }
+        catch { notifyError(t('practiceRpTryAgain')); /* A reward-service hiccup must not discard a scored assignment repetition. */ }
       }
       let assignmentStatus = null;
       if (assignment) {
@@ -170,7 +171,9 @@ export function practice(root, mode, assignment = null) {
               ? `Assignment completed! ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions.`
               : `Assignment progress: ${progress.successfulAttempts}/${progress.targetSuccesses} successful repetitions. ${progress.successful ? 'This repetition counts.' : 'Earn at least 2 stars for a successful repetition.'}`);
         } catch {
-          assignmentStatus = h('p', { class: 'note', role: 'status' }, 'Your result could not be synced to the assignment. Please check your connection and try again.');
+          const syncError = 'Your result could not be synced to the assignment. Please check your connection and try again.';
+          notifyError(syncError);
+          assignmentStatus = h('p', { class: 'note', role: 'status' }, syncError);
         }
       }
       result.replaceChildren(
@@ -210,7 +213,7 @@ export function practice(root, mode, assignment = null) {
         } catch {
           control.disabled = false;
           control.textContent = label;
-          result.append(h('p', { class: 'note', role: 'status' }, failed));
+          notifyError(failed);
         }
       }, 'quiet');
       return h('div', { class: 'recording-share' },

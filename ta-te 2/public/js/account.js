@@ -1,5 +1,5 @@
 import { t, lang, store } from './i18n.js?v=24';
-import { h, button } from './ui.js';
+import { h, button, notifyError } from './ui.js?v=2';
 import { teaName } from './galaxy.js?v=20';
 import { pushSettingsPanel } from './push.js';
 
@@ -99,7 +99,8 @@ function errorText(error) {
     recovery_invalid: 'accountResetInvalid',
     verification_invalid: 'accountVerificationInvalid',
   };
-  return t(messages[error.message] || 'accountRequestFailed');
+  notifyError(t(messages[error.message] || 'accountRequestFailed'));
+  return '';
 }
 
 export function accountPage(root) {
@@ -119,7 +120,7 @@ export function accountPage(root) {
   let refreshInFlight = false;
   let verificationChannel = null;
   if(query.get('verified')==='1') message=t('accountEmailVerified');
-  else if(query.get('verification')==='invalid') message=t('accountVerificationInvalid');
+  else if(query.get('verification')==='invalid') { message=t('accountVerificationInvalid'); notifyError(message); }
 
   const render = () => {
     const title = h('h1', {}, t('account'));
@@ -233,6 +234,7 @@ export function accountPage(root) {
           message = mode==='register'&&payload.user.email
             ? (payload.emailVerificationSent?t('accountVerificationSent'):payload.emailServiceConfigured?t('accountVerificationDeliveryFailed'):t('accountVerificationUnavailable'))
             : t('accountSignedIn');
+          if (mode==='register' && payload.user.email && !payload.emailVerificationSent) notifyError(message);
         } catch (error) {
           message = errorText(error);
         } finally {
@@ -294,7 +296,7 @@ export function accountPage(root) {
       button(busy ? t('pleaseWait') : t('accountSaveEmail'), () => {}, 'primary', { type: 'submit', disabled: busy }));
     const passwordResetButton = button(busy ? t('pleaseWait') : t('accountChangePasswordByEmail'), async () => {
       if (busy) return;
-      if (!user.email || !user.emailVerified) { message = t('accountVerifyEmailForReset'); render(); return; }
+      if (!user.email || !user.emailVerified) { message = t('accountVerifyEmailForReset'); notifyError(message); render(); return; }
       busy = true;
       try {
         await request('/api/auth/password-reset/request', { email: user.email });
@@ -313,7 +315,7 @@ export function accountPage(root) {
       event.preventDefault();
       if (busy) return;
       const name = String(new FormData(displayNameForm).get('displayName') || '').trim();
-      if (name.length > 30) { message = t('accountDisplayNameInvalid'); render(); return; }
+      if (name.length > 30) { message = t('accountDisplayNameInvalid'); notifyError(message); render(); return; }
       busy = true;
       try {
         await request('/api/profile/settings', { settings: { name } });
@@ -416,7 +418,7 @@ export function accountPage(root) {
       catch { educationPending = 0; }
     }
     render();
-  }).catch(() => { message = t('accountOffline'); render(); });
+  }).catch(() => { message = t('accountOffline'); notifyError(message); render(); });
   return () => {
     disposed = true;
     verificationChannel?.close();
