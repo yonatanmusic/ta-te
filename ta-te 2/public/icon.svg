@@ -5,7 +5,7 @@
       <stop offset="1" stop-color="#e0283e"/>
     </linearGradient>
   </defs>
-  <rect width="160" height="160" rx="28" fill="#150f36"/>
+  <rect width="160" height="160" rx="28" fill="#30245f"/>
   <g transform="translate(0 10)">
   <!-- Open teacup body -->
   <path d="M38 62 h84 l-10 50 q-3 14 -32 14 h0 q-29 0 -32 -14z" fill="url(#cup)" stroke="#9388cf" stroke-width="3"/>
