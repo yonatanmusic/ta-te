@@ -528,3 +528,40 @@ a.node:hover .planet, a.node:focus-visible .planet { transform: scale(1.12); }
 .password-toggle{flex:0 0 2.8rem;min-width:2.8rem;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--soft);border-radius:.8rem;background:var(--card);color:var(--ink);font-size:1.15rem;cursor:pointer}
 .password-toggle:hover{background:var(--soft)}
 .password-toggle:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+
+
+/* Compact, temporary error toasts, independent of push/browser notifications. */
+.toast-stack {
+  position: fixed;
+  z-index: 10000;
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(100% - 24px, 30rem);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.error-toast {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 14px;
+  border: 1px solid #fda4af;
+  border-radius: 12px;
+  background: #b42332;
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .24);
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.error-toast.is-visible { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .error-toast { transition: none; }
+}
