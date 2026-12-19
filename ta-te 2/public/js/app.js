@@ -1,5 +1,5 @@
 import { t, lang, setLang, store } from './i18n.js?v=23';
-import { h, button, cellBlock, cellName } from './ui.js?v=2';
+import { h, button, cellBlock, cellName, notifyError } from './ui.js?v=2';
 import { logo } from './logo.js';
 import { CELLS, LEVELS } from './rhythm.js';
 import { play } from './audio.js?v=25';
@@ -110,7 +110,7 @@ function render() {
         return payload.assignment;
       })
       .then(assignment => { if (!cancelled) stopPractice = practice(root, 'say', assignment); })
-      .catch(() => { if (!cancelled) root.replaceChildren(h('h1', {}, 'Assignment unavailable'), h('p', {}, 'Open Education from your account and check that you are still enrolled in this class.'), h('a', { href: '/education.html' }, 'Back to Education')); });
+      .catch(() => { if (!cancelled) { notifyError('Assignment unavailable. Check your class enrolment in Education.'); root.replaceChildren(h('h1', {}, 'Assignment unavailable'), h('p', {}, 'Open Education from your account and check that you are still enrolled in this class.'), h('a', { href: '/education.html' }, 'Back to Education')); } });
     cleanup = () => { cancelled = true; stopPractice?.(); };
   }
   else if (['say', 'match', 'build', 'tap'].includes(page)) cleanup = practice(root, page);
