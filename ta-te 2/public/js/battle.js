@@ -1,5 +1,5 @@
 import { t, store, lang } from './i18n.js?v=22';
-import { h, button, strip, cellBlock, cellName } from './ui.js';
+import { h, button, strip, cellBlock, cellName, notifyError } from './ui.js?v=2';
 import { noteList } from './rhythm.js';
 import { play, openMic, audio, tapSound } from './audio.js';
 import { detectOnsets, score } from './listen.js';
@@ -96,6 +96,7 @@ export function battle(root, stage) {
   };
 
   function calibrate(message) {
+    if (message === t('calFail')) notifyError(message);
     halt();
     const bar = ['q', 'q', 'q', 'q', 'q', 'q', 'q', 'q'];
     const view = strip(bar);
@@ -108,7 +109,7 @@ export function battle(root, stage) {
       audio();
       levels.length = 0;
       let opened;
-      try { opened = await openMic(level); } catch { tapping = true; choose(t('noMicTap')); return; }
+      try { opened = await openMic(level); } catch { notifyError(t('noMicTap')); tapping = true; choose(t('noMicTap')); return; }
       if (mine !== run) { opened.cancel(); return; }
       mic = opened;
       take = play(bar, { bpm: CAL_BPM, sound: false,
