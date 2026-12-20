@@ -323,6 +323,27 @@ function normalizeGuestProgress(value) {
   return { planets: planets.sort((a, b) => a.stage - b.stage), rhythmPoints, unlockedStage, settings };
 }
 
+export async function verifyOwnerPassword(env, player, password, request) {
+  if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
+    return { ok: false, error: 'reauthentication_required', status: 401 };
+  }
+  const identifier = 'owner-reauth:' + player.id;
+  if (await isRateLimited(env, request, identifier)) {
+    return { ok: false, error: 'rate_limited', status: 429 };
+  }
+  const credentials = await env.DB.prepare('SELECT password_hash,password_salt FROM players WHERE id=?')
+    .bind(player.id).first();
+  const candidate = credentials ? await passwordHash(password, credentials.password_salt) : '';
+  if (!credentials || !safeEqual(candidate, credentials.password_hash)) {
+    if (!await recordFailedAttempt(env, request, identifier)) {
+      return { ok: false, error: 'rate_limited', status: 429 };
+    }
+    return { ok: false, error: 'credentials_invalid', status: 401 };
+  }
+  await clearLoginAttempts(env, request, identifier);
+  return { ok: true };
+}
+
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
