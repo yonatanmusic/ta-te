@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect } from "vitest";
-import { decryptEmail, prepareLegacyEmailBatch, verifyLegacyEmailVault, finalizeLegacyEmailVault } from "../src/email-vault.js";
+import { decryptEmail, encryptEmail, emailLookupHash, prepareLegacyEmailBatch, verifyLegacyEmailVault, finalizeLegacyEmailVault } from "../src/email-vault.js";
 import { handleAccountApi, purgeExpiredAccountData } from "../src/account.js";
 
 const json = (value) => JSON.stringify(value);
@@ -682,5 +682,62 @@ describe("scheduled account data cleanup", () => {
     expect(sessions.results.map(x => x.token_hash)).not.toContain(expiredSession);
     expect(challenges.results.map(x => x.token_hash)).toContain("d".repeat(64));
     expect(challenges.results.map(x => x.token_hash)).not.toContain("c".repeat(64));
+  });
+});
+
+
+describe("unverified email ownership", () => {
+  it("does not let an unverified registration squat on an email address", async () => {
+    const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const email = "claim-" + suffix + "@example.com";
+    const accountEnv = Object.assign(Object.create(env), {
+      EMAIL_VAULT_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    });
+    let syntheticIp = 1;
+    const registerWithEmail = (username) => handleAccountApi(new Request("https://ta-te.test/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2." + syntheticIp++ },
+      body: json({
+        username, email, password: "Rhythm-Tea-2026!",
+        termsAccepted: true, privacyAcknowledged: true, agePermissionConfirmed: true,
+      }),
+    }), accountEnv);
+
+    const first = await registerWithEmail("cf_" + suffix);
+    expect(first.status).toBe(201);
+    const firstUser = (await first.json()).user;
+    const second = await registerWithEmail("cs_" + suffix);
+    expect(second.status).toBe(201);
+    const secondUser = (await second.json()).user;
+
+    const lookupHash = await emailLookupHash(accountEnv, email);
+    const firstToken = "a".repeat(64);
+    const secondToken = "b".repeat(64);
+    const firstTokenHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(firstToken)))]
+      .map((value) => value.toString(16).padStart(2, "0")).join("");
+    const secondTokenHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secondToken)))]
+      .map((value) => value.toString(16).padStart(2, "0")).join("");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,'verify',?,?,?,1)")
+        .bind(firstTokenHash, firstUser.id, expiresAt, await encryptEmail(accountEnv, email, "email_challenges:" + firstTokenHash), lookupHash),
+      env.DB.prepare("INSERT INTO email_challenges (token_hash,player_id,email,purpose,expires_at,email_ciphertext,email_lookup_hash,email_key_version) VALUES (?,?,NULL,'verify',?,?,?,1)")
+        .bind(secondTokenHash, secondUser.id, expiresAt, await encryptEmail(env, email, "email_challenges:" + secondTokenHash), lookupHash),
+    ]);
+
+    const verify = (token) => handleAccountApi(new Request("https://ta-te.test/api/auth/verify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json({ token }),
+    }), accountEnv);
+    expect((await verify(firstToken)).status).toBe(200);
+    const secondVerification = await verify(secondToken);
+    expect(secondVerification.status).toBe(400);
+    expect((await secondVerification.json()).error).toBe("verification_invalid");
+
+    const rows = await env.DB.prepare("SELECT id,email_verified FROM players WHERE id IN (?,?)")
+      .bind(firstUser.id, secondUser.id).all();
+    expect(rows.results.filter((row) => row.email_verified === 1)).toHaveLength(1);
+    expect(rows.results).toHaveLength(2);
   });
 });
