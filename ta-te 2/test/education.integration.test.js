@@ -524,7 +524,7 @@ describe("owner account deletion",()=>{
   expect(prepared.impact.recordings).toBe(1);
   const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username",password:"Rhythm-Tea-2026!"})});
   expect(mismatch.status).toBe(400);
-  const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
+  const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
   expect(deleted.status).toBe(200);
   expect((await deleted.json()).ok).toBe(true);
   expect(deletedPaths).toEqual([recordingPath]);
