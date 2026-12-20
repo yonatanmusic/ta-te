@@ -44,7 +44,7 @@ jobs:
 
   dry-run:
     name: Validate Cloudflare deployment (no production changes)
-    if: github.ref == 'refs/heads/chore/github-actions-auto-deploy'
+    if: github.ref == 'refs/heads/chore/github-actions-auto-deploy' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
