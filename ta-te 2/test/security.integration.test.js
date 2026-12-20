@@ -10,6 +10,8 @@ describe("Ta-Te response security headers", () => {
     expect(response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(response.headers.get("Permissions-Policy")).toContain("microphone=(self)");
     expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    expect(response.headers.get("Content-Security-Policy-Report-Only")).toContain("default-src 'self'");
+    expect(response.headers.get("Content-Security-Policy")).toBeNull();
   });
 
   it("includes HSTS so browsers enforce HTTPS for the deployed site", async () => {
