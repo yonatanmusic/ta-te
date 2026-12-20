@@ -39,13 +39,23 @@ const action=(label,fn,kind='button')=>el('button',{type:kind,className:'educati
 const rhythmLabel=id=>slots(id).map(slot=>WORDS[lang]?.[slot.key]??WORDS.en[slot.key]??String(slot.key)).filter(Boolean).join(' · ');
 const rhythmCellLabel=id=>id+' — '+rhythmLabel(id);
 async function api(path,data){
-  const r=await fetch(path,{method:data?'POST':'GET',credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
+  let requestData=data;
+  if(path.startsWith('/api/owner/')&&data){
+    const password=window.prompt(tr('For security, re-enter your current account password:','לצורך אבטחה, יש להזין שוב את סיסמת החשבון הנוכחית:'));
+    if(password===null)throw new Error('reauthentication_cancelled');
+    requestData={...data,password};
+  }
+  const r=await fetch(path,{method:requestData?'POST':'GET',credentials:'same-origin',headers:requestData?{'Content-Type':'application/json'}:{},body:requestData?JSON.stringify(requestData):undefined});
   const payload=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(payload.error||'request_failed');
   return payload;
 }
 const errorMessage={
  not_signed_in:'Please sign in first, then open Education again.',
+ reauthentication_required:'Re-enter your current password to confirm this Owner action.',
+ reauthentication_cancelled:'The Owner action was cancelled.',
+ credentials_invalid:'The password was incorrect. No changes were made.',
+ rate_limited:'Too many attempts. Please wait before trying again.',
  owner_access_required:'This area is only available to an Owner.',
  already_owner:'That account is already an Owner.',
  account_not_found:'No account with that username was found.',
