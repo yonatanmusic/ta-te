@@ -105,13 +105,8 @@ jobs:
           workingDirectory: "ta-te 2"
           command: whoami
 
-      - name: Apply additive D1 migrations before deploying code
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: "c22e2e2186c33f01d578f0c0af2add22"
-          workingDirectory: "ta-te 2"
-          command: d1 migrations apply ta-te-progress --remote
+      # D1 migrations are applied separately through the connected Cloudflare account.
+      # The CI token remains scoped to Worker deployment and intentionally has no D1 Write permission.
 
       - name: Deploy existing Production Worker
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
