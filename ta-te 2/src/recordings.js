@@ -64,5 +64,16 @@ export async function purgeExpiredRecordings(env, fetcher = fetch) {
       failed++;
     }
   }
+  const reservations = await env.DB.prepare(
+    'SELECT id, storage_path FROM recording_upload_reservations WHERE expires_at <= ? ORDER BY expires_at LIMIT 100'
+  ).bind(now).all();
+  for (const reservation of reservations.results || []) {
+    try {
+      if (reservation.storage_path) await deleteStudentRecording(env,reservation.storage_path,fetcher);
+      await env.DB.prepare('DELETE FROM recording_upload_reservations WHERE id=?').bind(reservation.id).run();
+    } catch {
+      failed++;
+    }
+  }
   return { deleted, failed, skipped: false };
 }
