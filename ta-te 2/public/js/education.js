@@ -36,12 +36,44 @@ const card=(title,...children)=>el('section',{className:'education-card'},el('h2
 const field=(label,input)=>el('label',{},label,input);
 const input=(name,placeholder,type='text')=>el('input',{name,placeholder,type,required:true});
 const action=(label,fn,kind='button')=>el('button',{type:kind,className:'education-button',onclick:fn},label);
+function requestOwnerPassword(){
+ return new Promise(resolve=>{
+  const dialog=el('dialog',{className:'education-card',style:'border:1px solid var(--border);border-radius:16px;background:var(--panel);color:var(--text);padding:24px;max-width:420px;width:calc(100% - 32px);'});
+  const password=el('input',{type:'password',name:'owner-password',autocomplete:'current-password',required:true,autofocus:true});
+  let settled=false;
+  const finish=value=>{
+   if(settled)return;
+   settled=true;
+   if(dialog.open)dialog.close();
+   dialog.remove();
+   resolve(value);
+  };
+  const form=el('form',{className:'education-form',onsubmit:event=>{event.preventDefault();finish(password.value);}},
+   el('p',{},tr('For security, re-enter your current account password:','לצורך אבטחה, יש להזין שוב את סיסמת החשבון הנוכחית:')),
+   field(tr('Current password','סיסמה נוכחית'),password),
+   el('div',{className:'education-actions'},
+    action(tr('Cancel','ביטול'),()=>finish(null)),
+    action(tr('Confirm','אישור'),()=>{},'submit')
+   )
+  );
+  dialog.append(form);
+  if(typeof dialog.showModal!=='function'){
+   dialog.remove();
+   resolve(window.prompt(tr('Re-enter your current password:','הזן שוב את סיסמתך הנוכחית:')));
+   return;
+  }
+  dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);},{once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+  password.focus();
+ });
+}
 const rhythmLabel=id=>slots(id).map(slot=>WORDS[lang]?.[slot.key]??WORDS.en[slot.key]??String(slot.key)).filter(Boolean).join(' · ');
 const rhythmCellLabel=id=>id+' — '+rhythmLabel(id);
 async function api(path,data){
   let requestData=data;
   if(path.startsWith('/api/owner/')&&data){
-    const password=window.prompt(tr('For security, re-enter your current account password:','לצורך אבטחה, יש להזין שוב את סיסמת החשבון הנוכחית:'));
+    const password=await requestOwnerPassword();
     if(password===null)throw new Error('reauthentication_cancelled');
     requestData={...data,password};
   }
