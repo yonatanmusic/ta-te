@@ -154,7 +154,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   }
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({name:"Shared teaching"})});
   const {class:klass}=await created.json();
-  const invite=await api("/api/classes/"+klass.id+"/teachers",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({username:second.user.username,password:"Rhythm-Tea-2026!"})});
+  const invite=await api("/api/classes/"+klass.id+"/teachers",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({username:second.user.username})});
   expect(invite.status).toBe(201);
   const incoming=await (await api("/api/education/teacher-invitations",{headers:{Cookie:second.cookie}})).json();
   expect(incoming.invitations).toHaveLength(1);
