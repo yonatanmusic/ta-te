@@ -6,6 +6,10 @@
     "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
     "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
     "SUPABASE_BUCKET": "student-recordings",
+    "RECORDING_MAX_FILE_BYTES": "20971520",
+    "RECORDING_STUDENT_QUOTA_BYTES": "31457280",
+    "RECORDING_TOTAL_QUOTA_BYTES": "157286400",
+    "RECORDING_DAILY_UPLOAD_LIMIT": "10",
     "VAPID_PUBLIC_KEY": "BHm01XV0LtraWSBixqoPwOOFKlDm3G44a-48wTvQa54pPTYBN2Ip19NvD6sY5g7_YHJ8yT6qFjKd9NTWCp_zrzQ",
     "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
   },
@@ -77,6 +81,10 @@
       "GMAIL_SMTP_USER": "tate.netpage@gmail.com",
       "SUPABASE_URL": "https://ouvrslgsfjpbgbqjolex.supabase.co",
       "SUPABASE_BUCKET": "student-recordings-preview",
+      "RECORDING_MAX_FILE_BYTES": "20971520",
+      "RECORDING_STUDENT_QUOTA_BYTES": "31457280",
+      "RECORDING_TOTAL_QUOTA_BYTES": "15728640",
+      "RECORDING_DAILY_UPLOAD_LIMIT": "10",
       "VAPID_PUBLIC_KEY": "BEwJiYvBwSJoYS6hTT0lzYpF-ekSQ5WMIpY6G4tsIuqtkGXmdkhCnSQLscIyhTuYutBx0VLiA_zr0wR0EXaVq_Q",
       "VAPID_SUBJECT": "mailto:tate.netpage@gmail.com"
     },
