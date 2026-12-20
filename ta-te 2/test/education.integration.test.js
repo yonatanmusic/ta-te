@@ -367,7 +367,7 @@ describe("owner, classes, and rhythm assignments",()=>{
 
 describe("recording quota simulations",()=>{
  const fixture=async(prefix,studentPrefixes)=>{
-  const teacher=await register(prefix+"teacher");
+  const teacher=await register(prefix.slice(0,8)+"t");
   await env.DB.prepare("INSERT INTO teacher_roles(player_id) VALUES (?)").bind(teacher.user.id).run();
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Quota simulation class"})});
   expect(created.status).toBe(201);
@@ -405,22 +405,25 @@ describe("recording quota simulations",()=>{
    RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+20),
    RECORDING_DAILY_UPLOAD_LIMIT:"10"
   });
-  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  let storageCalls=0;
+  vi.stubGlobal("fetch",async()=>{storageCalls++;return new Response(null,{status:200});});
   try{
    expect((await upload(students[0],assignmentId,storeEnv,10)).status).toBe(201);
+   const afterFirst=storageCalls;
    expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(429);
+   expect(storageCalls).toBe(afterFirst);
    expect((await upload(students[1],assignmentId,storeEnv,5)).status).toBe(201);
    expect((await upload(students[2],assignmentId,storeEnv,5)).status).toBe(201);
-   const callsBefore=0;
+   const beforeGlobalDenial=storageCalls;
    expect((await upload(students[2],assignmentId,storeEnv,1)).status).toBe(429);
+   expect(storageCalls).toBe(beforeGlobalDenial);
    const totals=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE student_id IN (?,?,?)").bind(students[0].user.id,students[1].user.id,students[2].user.id).first();
    expect(Number(totals.n)).toBe(20);
-   expect(callsBefore).toBe(0);
   }finally{vi.unstubAllGlobals();}
  });
 
  it("enforces the daily upload-count cap independently of byte quotas",async()=>{
-  const {students,assignmentId}=await fixture("daily",["dailystudent"]);
+  const {students,assignmentId}=await fixture("daily",["dailystu"]);
   const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
   const storeEnv=storageEnv({
    RECORDING_MAX_FILE_BYTES:"10",
@@ -436,7 +439,7 @@ describe("recording quota simulations",()=>{
  });
 
  it("allows only one of two simultaneous uploads to reserve the same remaining quota",async()=>{
-  const {students,assignmentId}=await fixture("race",["racestudent"]);
+  const {students,assignmentId}=await fixture("race",["racestu"]);
   const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
   const storeEnv=storageEnv({
    RECORDING_MAX_FILE_BYTES:"10",
@@ -459,7 +462,7 @@ describe("recording quota simulations",()=>{
  });
 
  it("rejects an oversized streamed body before contacting Storage",async()=>{
-  const {students,assignmentId}=await fixture("size",["sizestudent"]);
+  const {students,assignmentId}=await fixture("size",["sizestu"]);
   const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"4"});
   const calls=[];
   vi.stubGlobal("fetch",async(url,options)=>{calls.push({url:String(url),options});return new Response(null,{status:200});});
@@ -471,7 +474,7 @@ describe("recording quota simulations",()=>{
  });
 
  it("keeps quota reserved after failed storage cleanup and releases it only after retry succeeds",async()=>{
-  const {students,assignmentId}=await fixture("retry",["retrystudent"]);
+  const {students,assignmentId}=await fixture("retry",["retrystu"]);
   const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"10",RECORDING_STUDENT_QUOTA_BYTES:"10",RECORDING_TOTAL_QUOTA_BYTES:"100"});
   const calls=[];
   vi.stubGlobal("fetch",async(url,options)=>{
