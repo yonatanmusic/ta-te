@@ -1,4 +1,6 @@
 const encoder = new TextEncoder();
+const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const validAddress = (value) => typeof value === 'string' && value.length <= 254 && EMAIL_PATTERN.test(value);
 
 function base64Utf8(value) {
   const bytes = encoder.encode(String(value ?? ''));
@@ -155,7 +157,7 @@ export async function sendGmail(env, { to, subject, text }, socketConnector, fet
 
   const username = env.GMAIL_SMTP_USER || from;
   const password = smtpAppPassword(env);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)) throw new Error('gmail_address_invalid');
+  if (!validAddress(username)) throw new Error('gmail_address_invalid');
   const connector = socketConnector || (await import('cloudflare:sockets')).connect;
   let socket;
   const channelRef = { current: null };
@@ -194,14 +196,14 @@ export async function sendResend(env, { to, subject, text }, fetcher = fetch) {
   if (!resendConfigured(env)) return { sent: false, reason: 'not_configured' };
   const recipient = String(to || '').trim();
   const from = String(env.RESEND_FROM || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) ||
+  if ( !validAddress(recipient) ||
       !from || from.length > 320 || /[\r\n\0]/.test(from)) {
     throw new Error('resend_address_invalid');
   }
   const payload = { from, to: [recipient], subject: safeHeader(subject), text: String(text ?? '') };
   if (env.RESEND_REPLY_TO) {
     const replyTo = String(env.RESEND_REPLY_TO).trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo) || /[\r\n\0]/.test(replyTo)) {
+    if ( !validAddress(replyTo) || /[\r\n\0]/.test(replyTo)) {
       throw new Error('resend_reply_to_invalid');
     }
     payload.reply_to = replyTo;

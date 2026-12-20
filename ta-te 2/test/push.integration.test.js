@@ -35,6 +35,7 @@ describe("push subscription safeguards", () => {
       for (let index = 0; index < 10; index++) {
         const response = await subscribe("https://fcm.googleapis.com/fcm/send/device-" + index);
         expect(response.status).toBe(200);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
       }
       const refresh = await subscribe("https://fcm.googleapis.com/fcm/send/device-0");
       expect(refresh.status).toBe(200);

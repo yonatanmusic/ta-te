@@ -8,7 +8,7 @@ const json=value=>JSON.stringify(value);
 let registrationIp=1;
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
- const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp,"X-Test-Client":"education-registration-"+(registrationIp++)},body:json({username,password:"Rhythm-Tea-2026!",termsAccepted:true,privacyAcknowledged:true,agePermissionConfirmed:true})});
+ const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp++},body:json({username,password:"Rhythm-Tea-2026!",termsAccepted:true,privacyAcknowledged:true,agePermissionConfirmed:true})});
  expect(r.status).toBe(201);
  return {user:(await r.json()).user,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};
 };
@@ -35,7 +35,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const forbidden=await api("/api/owner/overview",{headers:{Cookie:student.cookie}});
   expect(forbidden.status).toBe(403);
   const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
-  expect(overview.emailVaultMigration?.complete).toBe(true);
+  expect(overview).not.toHaveProperty("emailVaultMigration");
   expect(overview.applications).toHaveLength(1);
   expect(overview.applications[0].username).toBe(teacher.user.username);
   expect(overview.users.length).toBeGreaterThanOrEqual(4);
@@ -392,4 +392,25 @@ describe("owner account deletion",()=>{
   expect(replay.status).toBe(410);
   expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
  });
+});
+
+
+describe("class-code guessing protection", () => {
+  it("rate-limits repeated class-code guesses for one signed-in account", async () => {
+    const student = await register("guess");
+    const attempt = () => api("/api/classes/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: student.cookie },
+      body: json({ code: "ABCDEFGH" }),
+    });
+    for (let index = 0; index < 9; index++) {
+      const response = await attempt();
+      expect(response.status).toBe(404);
+      expect((await response.json()).error).toBe("class_not_found_or_closed");
+    }
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBe("120");
+    expect((await blocked.json()).error).toBe("join_request_rate_limited");
+  });
 });

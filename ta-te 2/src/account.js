@@ -1,5 +1,5 @@
 import { sendEmail, isEmailConfigured } from './email.js';
-import { decryptEmail, emailLookupHash, encryptEmail, playerEmail, prepareLegacyEmailBatch, verifyLegacyEmailVault, finalizeLegacyEmailVault } from './email-vault.js';
+import { decryptEmail, emailLookupHash, encryptEmail, playerEmail } from './email-vault.js';
 
 const SESSION_DAYS = 30;
 // Cloudflare Workers Web Crypto rejects PBKDF2 derivations above 100,000 iterations.
@@ -100,7 +100,8 @@ const body = async (request) => {
 };
 const cleanName = (value) => String(value || '').trim().toLowerCase();
 const validName = (value) => /^[a-z0-9_-]{3,20}$/.test(value);
-export const validEmail = (value) => !value || (value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_\`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+export const validEmail = (value) => !value || (value.length <= 254 && EMAIL_PATTERN.test(value));
 const result = (r) => r?.results || [];
 
 async function currentPlayer(request, env) {
@@ -176,10 +177,8 @@ const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000;
 
-function rateLimitClientKey(env, request) {
-  if (env.TESTING === '1') {
-    return request.headers.get('X-Test-Client') || request.headers.get('CF-Connecting-IP') || 'test-client';
-  }
+function rateLimitClientKey(_env, request) {
+  // Never trust a caller-controlled test header or a TESTING flag for rate-limit identity.
   return request.headers.get('CF-Connecting-IP') || 'unknown';
 }
 
@@ -327,38 +326,8 @@ function normalizeGuestProgress(value) {
 export async function handleAccountApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile') && path !== '/api/owner/email-vault-migration') return null;
+  if (!path.startsWith('/api/auth/') && !path.startsWith('/api/progress') && !path.startsWith('/api/shop') && !path.startsWith('/api/profile')) return null;
   if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'origin_not_allowed' }, 403);
-
-  if (path === '/api/owner/email-vault-migration') {
-    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
-    if (request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
-      return json({ error: 'origin_not_allowed' }, 403);
-    }
-    const owner = await currentPlayer(request, env);
-    if (!owner) return json({ error: 'not_signed_in' }, 401);
-    const permission = await env.DB.prepare('SELECT 1 AS allowed FROM owner_roles WHERE player_id=?').bind(owner.id).first();
-    if (!permission) return json({ error: 'owner_access_required' }, 403);
-    if (!env.EMAIL_VAULT_KEY) return json({ error: 'email_security_unavailable' }, 503);
-    let data;
-    try { data = await body(request); } catch { return json({ error: 'invalid_request' }, 400); }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: 'invalid_request' }, 400);
-    if (data.confirm !== 'TA-TE-EMAIL-VAULT-MIGRATION') return json({ error: 'migration_confirmation_required' }, 400);
-    try {
-      if (data.action === 'prepare') return json(await prepareLegacyEmailBatch(env, data.limit));
-      if (data.action === 'verify') return json(await verifyLegacyEmailVault(env));
-      if (data.action === 'finalize') {
-        if (data.finalizeConfirm !== 'CLEAR-PLAINTEXT-EMAILS') return json({ error: 'finalize_confirmation_required' }, 400);
-        return json(await finalizeLegacyEmailVault(env));
-      }
-      return json({ error: 'migration_action_invalid' }, 400);
-    } catch (error) {
-      const message = String(error?.message || 'email_migration_failed');
-      const status = message.includes('not_configured') ? 503 : 409;
-      return json({ error: message.split(':')[0] }, status);
-    }
-  }
-
 
 
   if(path==='/api/auth/verify-email'&&request.method==='POST') {

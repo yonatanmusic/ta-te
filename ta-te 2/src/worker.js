@@ -89,12 +89,6 @@ export default {
     const url = new URL(request.url);
     const pushResponse = await handlePushApi(request, env);
     if (pushResponse) return withSecurityHeaders(pushResponse, request);
-    // The owner-only email migration route is implemented in account.js, but
-    // education.js also owns /api/owner/*; dispatch this exact path first.
-    if (url.pathname === '/api/owner/email-vault-migration') {
-      const migrationResponse = await handleAccountApi(request, env);
-      if (migrationResponse) return withSecurityHeaders(migrationResponse, request);
-    }
     const educationResponse = await handleEducationApi(request, env, ctx);
     if (educationResponse) return withSecurityHeaders(educationResponse, request);
     const accountResponse = await handleAccountApi(request, env);
