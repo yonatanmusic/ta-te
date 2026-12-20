@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { purgeExpiredRecordings } from "../src/recordings.js";
 
-function fakeEnv(rows) {
+function fakeEnv(rows, reservationRows = []) {
   const deletedRows = [];
+  const deletedReservations = [];
   const env = {
     SUPABASE_URL: "https://storage.example.test",
     SUPABASE_SECRET_KEY: "x",
@@ -11,10 +12,12 @@ function fakeEnv(rows) {
       prepare(sql) {
         return {
           bind(...values) {
+            if (sql.includes("recording_upload_reservations") && sql.startsWith("SELECT")) return { all: async () => ({ results: reservationRows }) };
             if (sql.startsWith("SELECT")) return { all: async () => ({ results: rows }) };
             if (sql.startsWith("DELETE")) return {
               run: async () => {
-                deletedRows.push(values[0]);
+                if (sql.includes("recording_upload_reservations")) deletedReservations.push(values[0]);
+                else deletedRows.push(values[0]);
                 return { meta: { changes: 1 } };
               },
             };
@@ -24,7 +27,7 @@ function fakeEnv(rows) {
       },
     },
   };
-  return { env, deletedRows };
+  return { env, deletedRows, deletedReservations };
 }
 
 describe("recording retention cleanup", () => {
@@ -44,6 +47,22 @@ describe("recording retention cleanup", () => {
     const result = await purgeExpiredRecordings(env, fetcher);
     expect(result).toEqual({ deleted: 1, failed: 1, skipped: false });
     expect(deletedRows).toEqual(["recording-ok"]);
+  });
+
+  it("retries expired in-flight reservations and only releases their quota after object deletion", async () => {
+    const { env, deletedReservations } = fakeEnv([], [
+      { id: "reservation-ok", storage_path: "class/assignment/student/orphan.webm" },
+      { id: "reservation-failed", storage_path: "class/assignment/student/stuck.webm" },
+    ]);
+    const fetcher = async (url, options) => {
+      expect(options.method).toBe("DELETE");
+      return url.endsWith("/stuck.webm")
+        ? new Response("storage unavailable", { status: 503 })
+        : new Response(null, { status: 204 });
+    };
+    const result = await purgeExpiredRecordings(env, fetcher);
+    expect(result).toEqual({ deleted: 0, failed: 1, skipped: false });
+    expect(deletedReservations).toEqual(["reservation-ok"]);
   });
 
   it("reports a skipped cleanup when storage credentials are absent", async () => {
