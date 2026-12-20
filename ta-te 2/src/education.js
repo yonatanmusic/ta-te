@@ -17,7 +17,7 @@ const recordingLimit = (value, fallback) => {
 };
 async function readBoundedRecording(request, maxBytes) {
   const declared = request.headers.get('Content-Length');
-  if (declared !== null && (!/^\\d+$/.test(declared) || Number(declared) > maxBytes)) {
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
     throw new Error('too_large');
   }
   const reader = request.body?.getReader();
@@ -159,7 +159,14 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
 
   // Every state-changing Owner action requires the current password again.
   // Read a clone so the existing route handlers can continue parsing the original body.
-  if(path.startsWith('/api/owner/')&&request.method==='POST') {
+  const sensitiveOwnerAction=path==='/api/owner/owners'
+    || /^\/api\/owner\/owners\/[a-f0-9-]{36}$/.test(path)
+    || /^\/api\/owner\/accounts\/[a-f0-9-]{36}\/deletion-challenge$/.test(path)
+    || path==='/api/owner/accounts/delete'
+    || path==='/api/owner/email-test'
+    || /^\/api\/owner\/teachers\/[a-f0-9-]{36}$/.test(path)
+    || /^\/api\/owner\/teacher-applications\/[a-f0-9-]{36}$/.test(path);
+  if(sensitiveOwnerAction&&request.method==='POST') {
     if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
     let ownerAction;
     try { ownerAction=await body(request.clone()); }
@@ -251,7 +258,9 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
     const [classes,assignments,recordings,invites]=await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS n FROM classes WHERE created_by=?').bind(targetId).first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM class_assignments WHERE created_by=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)').bind(targetId,targetId).first(),
-      env.DB.prepare(`SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)`).bind(targetId,targetId,targetId).first(),
+      env.DB.prepare(`SELECT
+        (SELECT COUNT(*) FROM student_recordings WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?))
+        + (SELECT COUNT(*) FROM recording_upload_reservations WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)) AS n`).bind(targetId,targetId,targetId,targetId,targetId,targetId).first(),
       env.DB.prepare('SELECT COUNT(*) AS n FROM class_teacher_invites WHERE invited_by=?').bind(targetId).first(),
     ]);
     await env.DB.prepare(`DELETE FROM owner_account_deletion_challenges WHERE expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') OR actor_player_id=?`).bind(player.id).run();
@@ -283,10 +292,15 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
     const targetIsOwner=Boolean(await isOwner(env,target.id));
     const ownerCount=await env.DB.prepare('SELECT COUNT(*) AS n FROM owner_roles').first();
     if(targetIsOwner&&Number(ownerCount?.n||0)<=1) return json({error:'last_owner_required'},409);
-    const recordings=(await env.DB.prepare(`SELECT id,storage_path FROM student_recordings
+    const recordings=(await env.DB.prepare(`SELECT storage_path FROM student_recordings
       WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)
-      OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?) ORDER BY storage_path`)
-      .bind(target.id,target.id,target.id).all()).results||[];
+      OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)
+      UNION ALL
+      SELECT storage_path FROM recording_upload_reservations
+      WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?)
+      OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)
+      ORDER BY storage_path`)
+      .bind(target.id,target.id,target.id,target.id,target.id,target.id).all()).results||[];
     try {
       for(const recording of recordings) await recordingDeleter(env,recording.storage_path);
     } catch(error) {
@@ -409,7 +423,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
   }
 
 
-  const recordingUploadMatch=path.match(/^\\/api\\/assignments\\/([a-f0-9-]{36})\\/recordings$/);
+  const recordingUploadMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})\/recordings$/);
   if(recordingUploadMatch&&request.method==='POST') {
     if(!env.SUPABASE_URL||!env.SUPABASE_SECRET_KEY) return json({error:'recording_storage_not_configured'},503);
     const assignmentId=recordingUploadMatch[1];
