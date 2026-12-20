@@ -311,6 +311,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
       await env.DB.batch([
         env.DB.prepare('DELETE FROM class_teacher_invites WHERE invited_by=?').bind(target.id),
         env.DB.prepare('DELETE FROM owner_role_audit WHERE actor_player_id=? OR target_player_id=?').bind(target.id,target.id),
+        env.DB.prepare(`DELETE FROM recording_upload_reservations WHERE student_id=? OR class_id IN (SELECT id FROM classes WHERE created_by=?) OR assignment_id IN (SELECT id FROM class_assignments WHERE created_by=?)`).bind(target.id,target.id,target.id),
         env.DB.prepare('DELETE FROM classes WHERE created_by=?').bind(target.id),
         env.DB.prepare('DELETE FROM class_assignments WHERE created_by=?').bind(target.id),
         env.DB.prepare('DELETE FROM owner_account_deletion_challenges WHERE target_player_id=? OR token_hash=?').bind(target.id,challengeHash),
