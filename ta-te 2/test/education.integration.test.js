@@ -41,7 +41,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(overview.users.length).toBeGreaterThanOrEqual(4);
 
   const appId=overview.applications[0].id;
-  const approve=await api("/api/owner/teacher-applications/"+appId,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve"})});
+  const approve=await api("/api/owner/teacher-applications/"+appId,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve",password:"Rhythm-Tea-2026!"})});
   expect(approve.status).toBe(200);
 
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Beginner Rhythm",description:"Foundations"})});
@@ -148,12 +148,12 @@ describe("owner, classes, and rhythm assignments",()=>{
    expect(app.status).toBe(201);
    const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
    const pending=overview.applications.find(x=>x.username===t.user.username);
-   const approved=await api("/api/owner/teacher-applications/"+pending.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve"})});
+   const approved=await api("/api/owner/teacher-applications/"+pending.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve",password:"Rhythm-Tea-2026!"})});
    expect(approved.status).toBe(200);
   }
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({name:"Shared teaching"})});
   const {class:klass}=await created.json();
-  const invite=await api("/api/classes/"+klass.id+"/teachers",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({username:second.user.username})});
+  const invite=await api("/api/classes/"+klass.id+"/teachers",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({username:second.user.username,password:"Rhythm-Tea-2026!"})});
   expect(invite.status).toBe(201);
   const incoming=await (await api("/api/education/teacher-invitations",{headers:{Cookie:second.cookie}})).json();
   expect(incoming.invitations).toHaveLength(1);
@@ -180,7 +180,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const request=(cookie,ip)=>new Request("https://ta-te.test/api/owner/email-test",{
    method:"POST",
    headers:{Cookie:cookie,Origin:"https://ta-te.test","Content-Type":"application/json","CF-Connecting-IP":ip},
-   body:"{}",
+   body:json({password:"Rhythm-Tea-2026!"}),
   });
   const sent=await handleEducationApi(request(owner.cookie,"203.0.113.70"),mailEnv,undefined,sender);
   expect(sent.status).toBe(200);
@@ -220,21 +220,34 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(emails[0].text).not.toContain(applicant.user.username);
   expect(emails[0].text).not.toContain("private application message");
  });
+ it("requires a fresh correct password before Owner grants and does not mutate state on failure",async()=>{
+  const owner=await register("owner"),target=await register("target");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const call=password=>api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:target.user.username,...(password===undefined?{}:{password})})});
+  expect((await call(undefined)).status).toBe(401);
+  expect((await call("Incorrect-Password-2026!")).status).toBe(401);
+  expect(await env.DB.prepare("SELECT player_id FROM owner_roles WHERE player_id=?").bind(target.user.id).first()).toBeNull();
+  const accepted=await call("Rhythm-Tea-2026!");
+  expect(accepted.status).toBe(201);
+  expect(await env.DB.prepare("SELECT player_id FROM owner_roles WHERE player_id=?").bind(target.user.id).first()).not.toBeNull();
+ });
+
  it("supports multiple Owners, restricts management to Owners, and protects the final Owner",async()=>{
   const owner=await register("owner"),second=await register("second"),outsider=await register("outsider");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   const forbidden=await api("/api/owner/owners",{headers:{Cookie:outsider.cookie}});
   expect(forbidden.status).toBe(403);
-  const promoted=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:second.user.username})});
+  const promoted=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:second.user.username,password:"Rhythm-Tea-2026!"})});
   expect(promoted.status).toBe(201);
   const secondOwnerView=await api("/api/owner/overview",{headers:{Cookie:second.cookie}});
   expect(secondOwnerView.status).toBe(200);
   const roster=await (await api("/api/owner/owners",{headers:{Cookie:second.cookie}})).json();
   expect(roster.owners).toHaveLength(2);
-  const revoke=await api("/api/owner/owners/"+owner.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  const revoke=await api("/api/owner/owners/"+owner.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke",password:"Rhythm-Tea-2026!"})});
   expect(revoke.status).toBe(200);
-  const lastOwner=await api("/api/owner/owners/"+second.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  const lastOwner=await api("/api/owner/owners/"+second.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke",password:"Rhythm-Tea-2026!"})});
   expect(lastOwner.status).toBe(409);
   const nonOwnerPromote=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:outsider.cookie},body:json({username:outsider.user.username})});
   expect(nonOwnerPromote.status).toBe(403);
@@ -372,13 +385,13 @@ describe("owner account deletion",()=>{
    .bind(crypto.randomUUID(),assignmentId,klass.id,target.user.id,recordingPath,new Date(Date.now()+86400000).toISOString()).run();
   const deletedPaths=[];
   const headers={"Content-Type":"application/json",Cookie:owner.cookie,Origin:"https://ta-te.test"};
-  const challengeResponse=await api("/api/owner/accounts/"+target.user.id+"/deletion-challenge",{method:"POST",headers,body:json({})});
+  const challengeResponse=await api("/api/owner/accounts/"+target.user.id+"/deletion-challenge",{method:"POST",headers,body:json({password:"Rhythm-Tea-2026!"})});
   expect(challengeResponse.status).toBe(201);
   const prepared=await challengeResponse.json();
   expect(prepared.impact.classes).toBe(1);
   expect(prepared.impact.assignments).toBe(1);
   expect(prepared.impact.recordings).toBe(1);
-  const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username"})});
+  const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username",password:"Rhythm-Tea-2026!"})});
   expect(mismatch.status).toBe(400);
   const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
   expect(deleted.status).toBe(200);
@@ -388,7 +401,7 @@ describe("owner account deletion",()=>{
   expect(await env.DB.prepare("SELECT id FROM classes WHERE id=?").bind(klass.id).first()).toBeNull();
   expect(await env.DB.prepare("SELECT id FROM class_assignments WHERE id=?").bind(assignmentId).first()).toBeNull();
   expect(await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(target.user.id).first()).toBeNull();
-  const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})});
+  const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})});
   expect(replay.status).toBe(410);
   expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
  });
