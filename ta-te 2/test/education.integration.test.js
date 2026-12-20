@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect, vi } from "vitest";
 import { handleEducationApi, notifyOwners } from "../src/education.js";
+import { purgeExpiredRecordings } from "../src/recordings.js";
 
 const api=(path,options={},ctx)=>exports.default.fetch(new Request("https://ta-te.test"+path,options),env,ctx);
 const educationApi=(path,options={},ctx,emailSender,recordingDeleter)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx,emailSender,recordingDeleter);
@@ -362,6 +363,136 @@ describe("owner, classes, and rhythm assignments",()=>{
  });
 
 
+});
+
+describe("recording quota simulations",()=>{
+ const fixture=async(prefix,studentPrefixes)=>{
+  const teacher=await register(prefix+"teacher");
+  await env.DB.prepare("INSERT INTO teacher_roles(player_id) VALUES (?)").bind(teacher.user.id).run();
+  const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Quota simulation class"})});
+  expect(created.status).toBe(201);
+  const {class:klass}=await created.json();
+  const students=[];
+  for(const studentPrefix of studentPrefixes){
+   const student=await register(studentPrefix);
+   const joined=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({code:klass.joinCode})});
+   expect(joined.status).toBe(201);
+   const requestId=(await joined.json()).request.id;
+   const approved=await api("/api/classes/"+klass.id+"/requests",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({requestId,decision:"approve"})});
+   expect(approved.status).toBe(200);
+   students.push(student);
+  }
+  const assignment=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Quota test",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee","ee","ee","ee"],targetSuccesses:2})});
+  expect(assignment.status).toBe(201);
+  return {teacher,students,klass,assignmentId:(await assignment.json()).assignment.id};
+ };
+ const storageEnv=(extra={})=>Object.assign(Object.create(env),{
+  SUPABASE_URL:"https://storage.example",
+  SUPABASE_SECRET_KEY:"test-only-secret",
+  SUPABASE_BUCKET:"student-recordings",
+  ...extra
+ });
+ const upload=(student,assignmentId,storeEnv,size)=>handleEducationApi(new Request("https://ta-te.test/api/assignments/"+assignmentId+"/recordings",{
+  method:"POST",headers:{Cookie:student.cookie,"Content-Type":"audio/webm"},body:new Uint8Array(size)
+ }),storeEnv);
+
+ it("enforces per-student and combined byte quotas at exact boundaries",async()=>{
+  const {students,assignmentId}=await fixture("quota",["qstudent","qstudent","qstudent"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"10",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+20),
+   RECORDING_DAILY_UPLOAD_LIMIT:"10"
+  });
+  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  try{
+   expect((await upload(students[0],assignmentId,storeEnv,10)).status).toBe(201);
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(429);
+   expect((await upload(students[1],assignmentId,storeEnv,5)).status).toBe(201);
+   expect((await upload(students[2],assignmentId,storeEnv,5)).status).toBe(201);
+   const callsBefore=0;
+   expect((await upload(students[2],assignmentId,storeEnv,1)).status).toBe(429);
+   const totals=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE student_id IN (?,?,?)").bind(students[0].user.id,students[1].user.id,students[2].user.id).first();
+   expect(Number(totals.n)).toBe(20);
+   expect(callsBefore).toBe(0);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("enforces the daily upload-count cap independently of byte quotas",async()=>{
+  const {students,assignmentId}=await fixture("daily",["dailystudent"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"100",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+100),
+   RECORDING_DAILY_UPLOAD_LIMIT:"1"
+  });
+  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  try{
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(201);
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(429);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("allows only one of two simultaneous uploads to reserve the same remaining quota",async()=>{
+  const {students,assignmentId}=await fixture("race",["racestudent"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"6",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+6),
+   RECORDING_DAILY_UPLOAD_LIMIT:"10"
+  });
+  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  try{
+   const responses=await Promise.all([
+    upload(students[0],assignmentId,storeEnv,6),
+    upload(students[0],assignmentId,storeEnv,6)
+   ]);
+   expect(responses.map(response=>response.status).sort()).toEqual([201,429]);
+   const reservations=await env.DB.prepare("SELECT COUNT(*) AS n FROM recording_upload_reservations WHERE student_id=?").bind(students[0].user.id).first();
+   expect(Number(reservations.n)).toBe(0);
+   const recordings=await env.DB.prepare("SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=?").bind(students[0].user.id).first();
+   expect(Number(recordings.n)).toBe(1);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("rejects an oversized streamed body before contacting Storage",async()=>{
+  const {students,assignmentId}=await fixture("size",["sizestudent"]);
+  const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"4"});
+  const calls=[];
+  vi.stubGlobal("fetch",async(url,options)=>{calls.push({url:String(url),options});return new Response(null,{status:200});});
+  try{
+   const response=await upload(students[0],assignmentId,storeEnv,5);
+   expect(response.status).toBe(413);
+   expect(calls).toHaveLength(0);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("keeps quota reserved after failed storage cleanup and releases it only after retry succeeds",async()=>{
+  const {students,assignmentId}=await fixture("retry",["retrystudent"]);
+  const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"10",RECORDING_STUDENT_QUOTA_BYTES:"10",RECORDING_TOTAL_QUOTA_BYTES:"100"});
+  const calls=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+   calls.push(options.method);
+   return options.method==="POST"?new Response("failed",{status:503}):new Response("failed",{status:503});
+  });
+  try{
+   const response=await upload(students[0],assignmentId,storeEnv,4);
+   expect(response.status).toBe(502);
+   const held=await env.DB.prepare("SELECT id,storage_path FROM recording_upload_reservations WHERE student_id=?").bind(students[0].user.id).first();
+   expect(held).not.toBeNull();
+   expect(calls).toEqual(["POST","DELETE"]);
+   await env.DB.prepare("UPDATE recording_upload_reservations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(held.id).run();
+   const cleanup=await purgeExpiredRecordings(storeEnv,async(_url,options)=>{
+    expect(options.method).toBe("DELETE");
+    return new Response(null,{status:204});
+   });
+   expect(cleanup.failed).toBe(0);
+   expect(await env.DB.prepare("SELECT id FROM recording_upload_reservations WHERE id=?").bind(held.id).first()).toBeNull();
+  }finally{vi.unstubAllGlobals();}
+ });
 });
 
 
