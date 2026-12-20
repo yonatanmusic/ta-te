@@ -512,8 +512,13 @@ describe("owner account deletion",()=>{
    env.DB.prepare("INSERT INTO class_assignments(id,class_id,created_by,title,meter,level,bars,bpm,pattern_json) VALUES (?,?,?,'Synthetic assignment','4/4',1,1,80,'[\"ee\",\"ee\",\"ee\",\"ee\"]')").bind(assignmentId,klass.id,target.user.id),
   ]);
   const recordingPath=klass.id+"/"+assignmentId+"/"+target.user.id+"/synthetic.webm";
-  await env.DB.prepare("INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,'audio/webm',12,?)")
-   .bind(crypto.randomUUID(),assignmentId,klass.id,target.user.id,recordingPath,new Date(Date.now()+86400000).toISOString()).run();
+  const reservationPath=klass.id+"/"+assignmentId+"/"+target.user.id+"/inflight.webm";
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,'audio/webm',12,?)")
+    .bind(crypto.randomUUID(),assignmentId,klass.id,target.user.id,recordingPath,new Date(Date.now()+86400000).toISOString()),
+   env.DB.prepare("INSERT INTO recording_upload_reservations (id,student_id,assignment_id,class_id,storage_path,size_bytes,expires_at) VALUES (?,?,?,?,?,?,?)")
+    .bind(crypto.randomUUID(),target.user.id,assignmentId,klass.id,reservationPath,12,new Date(Date.now()+3600000).toISOString())
+  ]);
   const deletedPaths=[];
   const headers={"Content-Type":"application/json",Cookie:owner.cookie,Origin:"https://ta-te.test"};
   const challengeResponse=await api("/api/owner/accounts/"+target.user.id+"/deletion-challenge",{method:"POST",headers,body:json({password:"Rhythm-Tea-2026!"})});
@@ -521,17 +526,18 @@ describe("owner account deletion",()=>{
   const prepared=await challengeResponse.json();
   expect(prepared.impact.classes).toBe(1);
   expect(prepared.impact.assignments).toBe(1);
-  expect(prepared.impact.recordings).toBe(1);
+  expect(prepared.impact.recordings).toBe(2);
   const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username",password:"Rhythm-Tea-2026!"})});
   expect(mismatch.status).toBe(400);
   const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
   expect(deleted.status).toBe(200);
   expect((await deleted.json()).ok).toBe(true);
-  expect(deletedPaths).toEqual([recordingPath]);
+  expect(deletedPaths).toEqual([recordingPath,reservationPath].sort());
   expect(await env.DB.prepare("SELECT id FROM players WHERE id=?").bind(target.user.id).first()).toBeNull();
   expect(await env.DB.prepare("SELECT id FROM classes WHERE id=?").bind(klass.id).first()).toBeNull();
   expect(await env.DB.prepare("SELECT id FROM class_assignments WHERE id=?").bind(assignmentId).first()).toBeNull();
   expect(await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(target.user.id).first()).toBeNull();
+  expect(await env.DB.prepare("SELECT id FROM recording_upload_reservations WHERE student_id=?").bind(target.user.id).first()).toBeNull();
   const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})});
   expect(replay.status).toBe(410);
   expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
