@@ -1,12 +1,52 @@
 import { CELLS, METERS, barTicks } from '../public/js/rhythm.js';
 import { sendGmail, isGmailConfigured } from './email.js';
-import { allowRateLimitedAction } from './account.js';
+import { allowRateLimitedAction, verifyOwnerPassword } from './account.js';
 import { playerEmail } from './email-vault.js';
 import { uploadStudentRecording, getStudentRecording, deleteStudentRecording } from './recordings.js';
 import { sendPushToPlayers } from './push.js';
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 const encoder = new TextEncoder();
+const DEFAULT_RECORDING_MAX_FILE_BYTES = 20 * 1024 * 1024;
+const DEFAULT_RECORDING_STUDENT_QUOTA_BYTES = 30 * 1024 * 1024;
+const DEFAULT_RECORDING_TOTAL_QUOTA_BYTES = 150 * 1024 * 1024;
+const DEFAULT_RECORDING_DAILY_UPLOAD_LIMIT = 10;
+const recordingLimit = (value, fallback) => {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+async function readBoundedRecording(request, maxBytes) {
+  const declared = request.headers.get('Content-Length');
+  if (declared !== null && (!/^\\d+$/.test(declared) || Number(declared) > maxBytes)) {
+    throw new Error('too_large');
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('invalid_body');
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('too_large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) throw new Error('invalid_body');
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
 const digest = async (value) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))].map((b) => b.toString(16).padStart(2,'0')).join('');
 const body = async (request) => {
   const declared = request.headers.get('Content-Length');
@@ -116,6 +156,17 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
   }
   const player=await playerFor(request,env);
   if(!player) return json({error:'not_signed_in'},401);
+
+  // Every state-changing Owner action requires the current password again.
+  // Read a clone so the existing route handlers can continue parsing the original body.
+  if(path.startsWith('/api/owner/')&&request.method==='POST') {
+    if(!await isOwner(env,player.id)) return json({error:'owner_access_required'},403);
+    let ownerAction;
+    try { ownerAction=await body(request.clone()); }
+    catch { return json({error:'invalid_request'},400); }
+    const reauth=await verifyOwnerPassword(env,player,ownerAction.password,request);
+    if(!reauth.ok) return json({error:reauth.error},reauth.status);
+  }
 
   if(path==='/api/education/me'&&request.method==='GET') {
     const [owner,teacher,application,classes]=await Promise.all([
@@ -358,7 +409,7 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
   }
 
 
-  const recordingUploadMatch=path.match(/^\/api\/assignments\/([a-f0-9-]{36})\/recordings$/);
+  const recordingUploadMatch=path.match(/^\\/api\\/assignments\\/([a-f0-9-]{36})\\/recordings$/);
   if(recordingUploadMatch&&request.method==='POST') {
     if(!env.SUPABASE_URL||!env.SUPABASE_SECRET_KEY) return json({error:'recording_storage_not_configured'},503);
     const assignmentId=recordingUploadMatch[1];
@@ -368,30 +419,83 @@ export async function handleEducationApi(request,env,ctx,emailSender=sendGmail,r
     const mimeType=String(request.headers.get('Content-Type')||'').toLowerCase().trim();
     const allowedTypes=new Set(['audio/webm','audio/webm;codecs=opus','audio/mp4','audio/ogg','audio/wav','audio/mpeg']);
     if(!allowedTypes.has(mimeType)) return json({error:'recording_type_not_allowed'},415);
-    const declaredLength=Number(request.headers.get('Content-Length')||0);
-    if(declaredLength>20971520) return json({error:'recording_too_large'},413);
+
+    const maxFileBytes=recordingLimit(env.RECORDING_MAX_FILE_BYTES,DEFAULT_RECORDING_MAX_FILE_BYTES);
     let bytes;
-    try { bytes=await request.arrayBuffer(); } catch { return json({error:'recording_upload_invalid'},400); }
-    if(!bytes.byteLength||bytes.byteLength>20971520) return json({error:'recording_size_invalid'},413);
+    try { bytes=await readBoundedRecording(request,maxFileBytes); }
+    catch(error) {
+      return json({error:error?.message==='too_large'?'recording_too_large':'recording_upload_invalid'},error?.message==='too_large'?413:400);
+    }
+    const totalQuota=recordingLimit(env.RECORDING_TOTAL_QUOTA_BYTES,DEFAULT_RECORDING_TOTAL_QUOTA_BYTES);
+    const studentQuota=recordingLimit(env.RECORDING_STUDENT_QUOTA_BYTES,DEFAULT_RECORDING_STUDENT_QUOTA_BYTES);
+    const dailyLimit=recordingLimit(env.RECORDING_DAILY_UPLOAD_LIMIT,DEFAULT_RECORDING_DAILY_UPLOAD_LIMIT);
     const extension=({'audio/webm':'webm','audio/webm;codecs=opus':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3'})[mimeType];
     const id=crypto.randomUUID();
     const storagePath=[assignment.class_id,assignmentId,player.id,id+'.'+extension].join('/');
     const expiresAt=new Date(Date.now()+30*86400000).toISOString();
+    const reservationExpiresAt=new Date(Date.now()+6*60*60*1000).toISOString();
+    const now=new Date().toISOString();
+    const dayAgo=new Date(Date.now()-86400000).toISOString();
+
+    // One conditional INSERT is the quota gate. D1 serializes the statement, so
+    // concurrent uploads cannot both reserve the same remaining capacity.
+    let reservation;
+    try {
+      reservation=await env.DB.prepare(`INSERT INTO recording_upload_reservations
+        (id,student_id,assignment_id,class_id,storage_path,size_bytes,expires_at)
+        SELECT ?,?,?,?,?,?,?
+        WHERE
+          COALESCE((SELECT SUM(size_bytes) FROM student_recordings WHERE expires_at>?),0)
+            + COALESCE((SELECT SUM(size_bytes) FROM recording_upload_reservations),0) + ? <= ?
+          AND COALESCE((SELECT SUM(size_bytes) FROM student_recordings WHERE student_id=? AND expires_at>?),0)
+            + COALESCE((SELECT SUM(size_bytes) FROM recording_upload_reservations WHERE student_id=?),0) + ? <= ?
+          AND COALESCE((SELECT COUNT(*) FROM student_recordings WHERE student_id=? AND created_at>?),0)
+            + COALESCE((SELECT COUNT(*) FROM recording_upload_reservations WHERE student_id=? AND created_at>?),0) < ?`)
+        .bind(id,player.id,assignmentId,assignment.class_id,storagePath,bytes.byteLength,reservationExpiresAt,
+          now,bytes.byteLength,totalQuota,
+          player.id,now,player.id,bytes.byteLength,studentQuota,
+          player.id,dayAgo,player.id,dayAgo,dailyLimit).run();
+    } catch {
+      return json({error:'recording_quota_unavailable'},503);
+    }
+    if(!Number(reservation.meta?.changes||0)) {
+      return json({error:'recording_quota_exceeded'},429,{'Retry-After':'3600'});
+    }
+
+    let storageUploaded=false;
     try {
       await uploadStudentRecording(env,storagePath,bytes,mimeType);
-      try {
-        await env.DB.prepare('INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,?,?,?)')
-          .bind(id,assignmentId,assignment.class_id,player.id,storagePath,mimeType,bytes.byteLength,expiresAt).run();
-      } catch {
-        try { await deleteStudentRecording(env,storagePath); } catch {}
-        return json({error:'recording_metadata_save_failed'},500);
+      storageUploaded=true;
+      const finalized=await env.DB.batch([
+        env.DB.prepare(`INSERT INTO student_recordings
+          (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at)
+          SELECT ?,?,?,?,?,?,?,?
+          WHERE EXISTS (SELECT 1 FROM recording_upload_reservations WHERE id=? AND student_id=?)`)
+          .bind(id,assignmentId,assignment.class_id,player.id,storagePath,mimeType,bytes.byteLength,expiresAt,id,player.id),
+        env.DB.prepare('DELETE FROM recording_upload_reservations WHERE id=? AND student_id=?').bind(id,player.id),
+      ]);
+      if(!Number(finalized?.[0]?.meta?.changes||0)) {
+        try { await deleteStudentRecording(env,storagePath); } catch { /* Reservation remains for scheduled cleanup. */ }
+        return json({error:'recording_reservation_expired'},409);
       }
-      const teachers=await env.DB.prepare("SELECT teacher_id FROM class_teachers WHERE class_id=? AND status='active'").bind(assignment.class_id).all();
-      if(ctx?.waitUntil) ctx.waitUntil(sendPushToPlayers(env,(teachers.results||[]).map(x=>x.teacher_id),{title:'Ta-Te: new student recording',body:'A student submitted a recording for an assignment.',url:'/education.html',tag:'recording-'+id}).catch(()=>{}));
-      return json({ok:true,recording:{id,expiresAt}},201);
     } catch {
+      if(storageUploaded) {
+        try {
+          await deleteStudentRecording(env,storagePath);
+          await env.DB.prepare('DELETE FROM recording_upload_reservations WHERE id=? AND student_id=?').bind(id,player.id).run();
+        } catch { /* Keep the reservation so the scheduled cleanup retries and quota remains accounted for. */ }
+      } else {
+        try {
+          await deleteStudentRecording(env,storagePath);
+          await env.DB.prepare('DELETE FROM recording_upload_reservations WHERE id=? AND student_id=?').bind(id,player.id).run();
+        } catch { /* Keep the reservation for scheduled cleanup. */ }
+      }
       return json({error:'recording_storage_upload_failed'},502);
     }
+
+    const teachers=await env.DB.prepare("SELECT teacher_id FROM class_teachers WHERE class_id=? AND status='active'").bind(assignment.class_id).all();
+    if(ctx?.waitUntil) ctx.waitUntil(sendPushToPlayers(env,(teachers.results||[]).map(x=>x.teacher_id),{title:'Ta-Te: new student recording',body:'A student submitted a recording for an assignment.',url:'/education.html',tag:'recording-'+id}).catch(()=>{}));
+    return json({ok:true,recording:{id,expiresAt}},201);
   }
 
   const classRecordingsMatch=path.match(/^\/api\/classes\/([a-f0-9-]{36})\/recordings$/);
