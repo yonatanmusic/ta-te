@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, it, expect, vi } from "vitest";
 import { handleEducationApi, notifyOwners } from "../src/education.js";
+import { purgeExpiredRecordings } from "../src/recordings.js";
 
 const api=(path,options={},ctx)=>exports.default.fetch(new Request("https://ta-te.test"+path,options),env,ctx);
 const educationApi=(path,options={},ctx,emailSender,recordingDeleter)=>handleEducationApi(new Request("https://ta-te.test"+path,options),env,ctx,emailSender,recordingDeleter);
@@ -9,8 +10,9 @@ let registrationIp=1;
 const register=async prefix=>{
  const username=prefix+"_"+crypto.randomUUID().replaceAll("-","").slice(0,9);
  const r=await api("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json","CF-Connecting-IP":"203.0.113."+registrationIp++},body:json({username,password:"Rhythm-Tea-2026!",termsAccepted:true,privacyAcknowledged:true,agePermissionConfirmed:true})});
- expect(r.status).toBe(201);
- return {user:(await r.json()).user,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};
+ const payload=await r.clone().json().catch(()=>({}));
+ expect(r.status,JSON.stringify(payload)).toBe(201);
+ return {user:payload.user,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};
 };
 
 describe("owner, classes, and rhythm assignments",()=>{
@@ -41,7 +43,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(overview.users.length).toBeGreaterThanOrEqual(4);
 
   const appId=overview.applications[0].id;
-  const approve=await api("/api/owner/teacher-applications/"+appId,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve"})});
+  const approve=await api("/api/owner/teacher-applications/"+appId,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve",password:"Rhythm-Tea-2026!"})});
   expect(approve.status).toBe(200);
 
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Beginner Rhythm",description:"Foundations"})});
@@ -148,7 +150,7 @@ describe("owner, classes, and rhythm assignments",()=>{
    expect(app.status).toBe(201);
    const overview=await (await api("/api/owner/overview",{headers:{Cookie:owner.cookie}})).json();
    const pending=overview.applications.find(x=>x.username===t.user.username);
-   const approved=await api("/api/owner/teacher-applications/"+pending.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve"})});
+   const approved=await api("/api/owner/teacher-applications/"+pending.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({decision:"approve",password:"Rhythm-Tea-2026!"})});
    expect(approved.status).toBe(200);
   }
   const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:first.cookie},body:json({name:"Shared teaching"})});
@@ -180,7 +182,7 @@ describe("owner, classes, and rhythm assignments",()=>{
   const request=(cookie,ip)=>new Request("https://ta-te.test/api/owner/email-test",{
    method:"POST",
    headers:{Cookie:cookie,Origin:"https://ta-te.test","Content-Type":"application/json","CF-Connecting-IP":ip},
-   body:"{}",
+   body:json({password:"Rhythm-Tea-2026!"}),
   });
   const sent=await handleEducationApi(request(owner.cookie,"203.0.113.70"),mailEnv,undefined,sender);
   expect(sent.status).toBe(200);
@@ -220,21 +222,34 @@ describe("owner, classes, and rhythm assignments",()=>{
   expect(emails[0].text).not.toContain(applicant.user.username);
   expect(emails[0].text).not.toContain("private application message");
  });
+ it("requires a fresh correct password before Owner grants and does not mutate state on failure",async()=>{
+  const owner=await register("owner"),target=await register("target");
+  await env.DB.prepare("DELETE FROM owner_roles").run();
+  await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
+  const call=password=>api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:target.user.username,...(password===undefined?{}:{password})})});
+  expect((await call(undefined)).status).toBe(401);
+  expect((await call("Incorrect-Password-2026!")).status).toBe(401);
+  expect(await env.DB.prepare("SELECT player_id FROM owner_roles WHERE player_id=?").bind(target.user.id).first()).toBeNull();
+  const accepted=await call("Rhythm-Tea-2026!");
+  expect(accepted.status).toBe(201);
+  expect(await env.DB.prepare("SELECT player_id FROM owner_roles WHERE player_id=?").bind(target.user.id).first()).not.toBeNull();
+ });
+
  it("supports multiple Owners, restricts management to Owners, and protects the final Owner",async()=>{
   const owner=await register("owner"),second=await register("second"),outsider=await register("outsider");
   await env.DB.prepare("DELETE FROM owner_roles").run();
   await env.DB.prepare("INSERT INTO owner_roles(player_id) VALUES (?)").bind(owner.user.id).run();
   const forbidden=await api("/api/owner/owners",{headers:{Cookie:outsider.cookie}});
   expect(forbidden.status).toBe(403);
-  const promoted=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:second.user.username})});
+  const promoted=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:owner.cookie},body:json({username:second.user.username,password:"Rhythm-Tea-2026!"})});
   expect(promoted.status).toBe(201);
   const secondOwnerView=await api("/api/owner/overview",{headers:{Cookie:second.cookie}});
   expect(secondOwnerView.status).toBe(200);
   const roster=await (await api("/api/owner/owners",{headers:{Cookie:second.cookie}})).json();
   expect(roster.owners).toHaveLength(2);
-  const revoke=await api("/api/owner/owners/"+owner.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  const revoke=await api("/api/owner/owners/"+owner.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke",password:"Rhythm-Tea-2026!"})});
   expect(revoke.status).toBe(200);
-  const lastOwner=await api("/api/owner/owners/"+second.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke"})});
+  const lastOwner=await api("/api/owner/owners/"+second.user.id,{method:"POST",headers:{"Content-Type":"application/json",Cookie:second.cookie},body:json({action:"revoke",password:"Rhythm-Tea-2026!"})});
   expect(lastOwner.status).toBe(409);
   const nonOwnerPromote=await api("/api/owner/owners",{method:"POST",headers:{"Content-Type":"application/json",Cookie:outsider.cookie},body:json({username:outsider.user.username})});
   expect(nonOwnerPromote.status).toBe(403);
@@ -351,6 +366,139 @@ describe("owner, classes, and rhythm assignments",()=>{
 
 });
 
+describe("recording quota simulations",()=>{
+ const fixture=async(prefix,studentPrefixes)=>{
+  const teacher=await register(prefix.slice(0,8)+"t");
+  await env.DB.prepare("INSERT INTO teacher_roles(player_id) VALUES (?)").bind(teacher.user.id).run();
+  const created=await api("/api/classes",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({name:"Quota simulation class"})});
+  expect(created.status).toBe(201);
+  const {class:klass}=await created.json();
+  const students=[];
+  for(const studentPrefix of studentPrefixes){
+   const student=await register(studentPrefix);
+   const joined=await api("/api/classes/join",{method:"POST",headers:{"Content-Type":"application/json",Cookie:student.cookie},body:json({code:klass.joinCode})});
+   expect(joined.status).toBe(201);
+   const requestId=(await joined.json()).request.id;
+   const approved=await api("/api/classes/"+klass.id+"/requests",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({requestId,decision:"approve"})});
+   expect(approved.status).toBe(200);
+   students.push(student);
+  }
+  const assignment=await api("/api/classes/"+klass.id+"/assignments",{method:"POST",headers:{"Content-Type":"application/json",Cookie:teacher.cookie},body:json({title:"Quota test",level:1,meter:"4/4",bars:1,bpm:80,pattern:["ee","ee","ee","ee"],targetSuccesses:2})});
+  expect(assignment.status).toBe(201);
+  return {teacher,students,klass,assignmentId:(await assignment.json()).assignment.id};
+ };
+ const storageEnv=(extra={})=>Object.assign(Object.create(env),{
+  SUPABASE_URL:"https://storage.example",
+  SUPABASE_SECRET_KEY:"test-only-secret",
+  SUPABASE_BUCKET:"student-recordings",
+  ...extra
+ });
+ const upload=(student,assignmentId,storeEnv,size)=>handleEducationApi(new Request("https://ta-te.test/api/assignments/"+assignmentId+"/recordings",{
+  method:"POST",headers:{Cookie:student.cookie,"Content-Type":"audio/webm"},body:new Uint8Array(size)
+ }),storeEnv);
+
+ it("enforces per-student and combined byte quotas at exact boundaries",async()=>{
+  const {students,assignmentId}=await fixture("quota",["qstudent","qstudent","qstudent"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"10",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+20),
+   RECORDING_DAILY_UPLOAD_LIMIT:"10"
+  });
+  let storageCalls=0;
+  vi.stubGlobal("fetch",async()=>{storageCalls++;return new Response(null,{status:200});});
+  try{
+   expect((await upload(students[0],assignmentId,storeEnv,10)).status).toBe(201);
+   const afterFirst=storageCalls;
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(429);
+   expect(storageCalls).toBe(afterFirst);
+   expect((await upload(students[1],assignmentId,storeEnv,5)).status).toBe(201);
+   expect((await upload(students[2],assignmentId,storeEnv,5)).status).toBe(201);
+   const beforeGlobalDenial=storageCalls;
+   expect((await upload(students[2],assignmentId,storeEnv,1)).status).toBe(429);
+   expect(storageCalls).toBe(beforeGlobalDenial);
+   const totals=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE student_id IN (?,?,?)").bind(students[0].user.id,students[1].user.id,students[2].user.id).first();
+   expect(Number(totals.n)).toBe(20);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("enforces the daily upload-count cap independently of byte quotas",async()=>{
+  const {students,assignmentId}=await fixture("daily",["dailystu"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"100",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+100),
+   RECORDING_DAILY_UPLOAD_LIMIT:"1"
+  });
+  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  try{
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(201);
+   expect((await upload(students[0],assignmentId,storeEnv,1)).status).toBe(429);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("allows only one of two simultaneous uploads to reserve the same remaining quota",async()=>{
+  const {students,assignmentId}=await fixture("race",["racestu"]);
+  const current=await env.DB.prepare("SELECT COALESCE(SUM(size_bytes),0) AS n FROM student_recordings WHERE expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").first();
+  const storeEnv=storageEnv({
+   RECORDING_MAX_FILE_BYTES:"10",
+   RECORDING_STUDENT_QUOTA_BYTES:"6",
+   RECORDING_TOTAL_QUOTA_BYTES:String(Number(current.n||0)+6),
+   RECORDING_DAILY_UPLOAD_LIMIT:"10"
+  });
+  vi.stubGlobal("fetch",async()=>new Response(null,{status:200}));
+  try{
+   const responses=await Promise.all([
+    upload(students[0],assignmentId,storeEnv,6),
+    upload(students[0],assignmentId,storeEnv,6)
+   ]);
+   expect(responses.map(response=>response.status).sort()).toEqual([201,429]);
+   const reservations=await env.DB.prepare("SELECT COUNT(*) AS n FROM recording_upload_reservations WHERE student_id=?").bind(students[0].user.id).first();
+   expect(Number(reservations.n)).toBe(0);
+   const recordings=await env.DB.prepare("SELECT COUNT(*) AS n FROM student_recordings WHERE student_id=?").bind(students[0].user.id).first();
+   expect(Number(recordings.n)).toBe(1);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("rejects an oversized streamed body before contacting Storage",async()=>{
+  const {students,assignmentId}=await fixture("size",["sizestu"]);
+  const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"4"});
+  const calls=[];
+  vi.stubGlobal("fetch",async(url,options)=>{calls.push({url:String(url),options});return new Response(null,{status:200});});
+  try{
+   const response=await upload(students[0],assignmentId,storeEnv,5);
+   expect(response.status).toBe(413);
+   expect(calls).toHaveLength(0);
+  }finally{vi.unstubAllGlobals();}
+ });
+
+ it("keeps quota reserved after failed storage cleanup and releases it only after retry succeeds",async()=>{
+  const {students,assignmentId}=await fixture("retry",["retrystu"]);
+  const storeEnv=storageEnv({RECORDING_MAX_FILE_BYTES:"10",RECORDING_STUDENT_QUOTA_BYTES:"10",RECORDING_TOTAL_QUOTA_BYTES:"100"});
+  const calls=[];
+  vi.stubGlobal("fetch",async(url,options)=>{
+   calls.push(options.method);
+   return options.method==="POST"?new Response("failed",{status:503}):new Response("failed",{status:503});
+  });
+  try{
+   const response=await upload(students[0],assignmentId,storeEnv,4);
+   expect(response.status).toBe(502);
+   const held=await env.DB.prepare("SELECT id,storage_path FROM recording_upload_reservations WHERE student_id=?").bind(students[0].user.id).first();
+   expect(held).not.toBeNull();
+   expect(calls).toEqual(["POST","DELETE"]);
+   await env.DB.prepare("UPDATE recording_upload_reservations SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(held.id).run();
+   const cleanup=await purgeExpiredRecordings(storeEnv,async(_url,options)=>{
+    expect(options.method).toBe("DELETE");
+    return new Response(null,{status:204});
+   });
+   expect(cleanup.failed).toBe(0);
+   expect(await env.DB.prepare("SELECT id FROM recording_upload_reservations WHERE id=?").bind(held.id).first()).toBeNull();
+  }finally{vi.unstubAllGlobals();}
+ });
+});
+
 
 describe("owner account deletion",()=>{
  it("requires a short-lived username confirmation and removes linked account/class data",async()=>{
@@ -368,27 +516,33 @@ describe("owner account deletion",()=>{
    env.DB.prepare("INSERT INTO class_assignments(id,class_id,created_by,title,meter,level,bars,bpm,pattern_json) VALUES (?,?,?,'Synthetic assignment','4/4',1,1,80,'[\"ee\",\"ee\",\"ee\",\"ee\"]')").bind(assignmentId,klass.id,target.user.id),
   ]);
   const recordingPath=klass.id+"/"+assignmentId+"/"+target.user.id+"/synthetic.webm";
-  await env.DB.prepare("INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,'audio/webm',12,?)")
-   .bind(crypto.randomUUID(),assignmentId,klass.id,target.user.id,recordingPath,new Date(Date.now()+86400000).toISOString()).run();
+  const reservationPath=klass.id+"/"+assignmentId+"/"+target.user.id+"/inflight.webm";
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO student_recordings (id,assignment_id,class_id,student_id,storage_path,mime_type,size_bytes,expires_at) VALUES (?,?,?,?,?,'audio/webm',12,?)")
+    .bind(crypto.randomUUID(),assignmentId,klass.id,target.user.id,recordingPath,new Date(Date.now()+86400000).toISOString()),
+   env.DB.prepare("INSERT INTO recording_upload_reservations (id,student_id,assignment_id,class_id,storage_path,size_bytes,expires_at) VALUES (?,?,?,?,?,?,?)")
+    .bind(crypto.randomUUID(),target.user.id,assignmentId,klass.id,reservationPath,12,new Date(Date.now()+3600000).toISOString())
+  ]);
   const deletedPaths=[];
   const headers={"Content-Type":"application/json",Cookie:owner.cookie,Origin:"https://ta-te.test"};
-  const challengeResponse=await api("/api/owner/accounts/"+target.user.id+"/deletion-challenge",{method:"POST",headers,body:json({})});
+  const challengeResponse=await api("/api/owner/accounts/"+target.user.id+"/deletion-challenge",{method:"POST",headers,body:json({password:"Rhythm-Tea-2026!"})});
   expect(challengeResponse.status).toBe(201);
   const prepared=await challengeResponse.json();
   expect(prepared.impact.classes).toBe(1);
   expect(prepared.impact.assignments).toBe(1);
-  expect(prepared.impact.recordings).toBe(1);
-  const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username"})});
+  expect(prepared.impact.recordings).toBe(2);
+  const mismatch=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:"not_the_username",password:"Rhythm-Tea-2026!"})});
   expect(mismatch.status).toBe(400);
-  const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
+  const deleted=await educationApi("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})},undefined,undefined,async(_env,path)=>{deletedPaths.push(path);return true;});
   expect(deleted.status).toBe(200);
   expect((await deleted.json()).ok).toBe(true);
-  expect(deletedPaths).toEqual([recordingPath]);
+  expect(deletedPaths).toEqual([recordingPath,reservationPath].sort());
   expect(await env.DB.prepare("SELECT id FROM players WHERE id=?").bind(target.user.id).first()).toBeNull();
   expect(await env.DB.prepare("SELECT id FROM classes WHERE id=?").bind(klass.id).first()).toBeNull();
   expect(await env.DB.prepare("SELECT id FROM class_assignments WHERE id=?").bind(assignmentId).first()).toBeNull();
   expect(await env.DB.prepare("SELECT token_hash FROM sessions WHERE player_id=?").bind(target.user.id).first()).toBeNull();
-  const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username})});
+  expect(await env.DB.prepare("SELECT id FROM recording_upload_reservations WHERE student_id=?").bind(target.user.id).first()).toBeNull();
+  const replay=await api("/api/owner/accounts/delete",{method:"POST",headers,body:json({challenge:prepared.challenge,username:target.user.username,password:"Rhythm-Tea-2026!"})});
   expect(replay.status).toBe(410);
   expect(Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_roles WHERE player_id IN (?,?)").bind(owner.user.id,backup.user.id).first()).n)).toBe(2);
  });

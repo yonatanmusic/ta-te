@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "wrangler": "^4.173.1",
-    "vitest": "4.1.11",
+    "vitest": "4.1.12",
     "@cloudflare/vitest-plugin": "^1.11.3"
   }
 }
