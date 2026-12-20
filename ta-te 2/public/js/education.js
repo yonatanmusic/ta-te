@@ -59,7 +59,7 @@ function requestOwnerPassword(){
   dialog.append(form);
   if(typeof dialog.showModal!=='function'){
    dialog.remove();
-   resolve(window.prompt(tr('Re-enter your current password:','הזן שוב את סיסמתך הנוכחית:')));
+   resolve(null);
    return;
   }
   dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);},{once:true});
